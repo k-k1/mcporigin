@@ -31,18 +31,23 @@ func TestRedactURL(t *testing.T) {
 
 func TestRedactText(t *testing.T) {
 	cases := map[string]string{
-		"Plain title":                                      "Plain title",
-		"Mail me at a@b.example":                           "Mail me at a@b.example",
-		"See https://u:s@h.example/mcp?token=s#f":          "See https://h.example/mcp?token=…",
-		"Use (//u:s@h.example/mcp?token=s)":                "Use (//h.example/mcp?token=…",
-		"or h.example/mcp?token=s now":                     "or h.example/mcp?token=… now",
-		"login u:s@h.example please":                       "login h.example please",
-		`{"url":"https://h.example/?k=s"}`:                 `{"url":"https://h.example/?k=…`,
-		"Why? Because.":                                    "Why? Because.",
-		"https://a.example/path,https://u:s@b.example/mcp": "https://a.example/path,https://b.example/mcp",
-		"x//u:s@b.example,//u:t@c.example/?k=v":            "x//b.example,//c.example/?k=…",
-		"https://a.example/p?q=1https://u:s@b.example/":    "https://a.example/p?q=…https://b.example/",
-		"a\n\tb https://h.example/?k=s":                    "a b https://h.example/?k=…",
+		"Plain title":                                       "Plain title",
+		"Mail me at a@b.example":                            "Mail me at a@b.example",
+		"See https://u:s@h.example/mcp?token=s#f":           "See https://h.example/mcp?token=…",
+		"Use (//u:s@h.example/mcp?token=s)":                 "Use (//h.example/mcp?token=…",
+		"or h.example/mcp?token=s now":                      "or h.example/mcp?token=… now",
+		"login u:s@h.example please":                        "login h.example please",
+		`{"url":"https://h.example/?k=s"}`:                  `{"url":"https://h.example/?k=…`,
+		"Why? Because.":                                     "Why? Because.",
+		"https://h.example/mcp?token=abc//secret":           "https://h.example/mcp?token=…",
+		"https://h.example/mcp?token=a,https://b.example/s": "https://h.example/mcp?token=…",
+		"https://h.example/mcp#x//secret":                   "https://h.example/mcp",
+		"see?token=a//secret":                               "see?token=…",
+		"x#//secret":                                        "x",
+		"https://a.example/path,https://u:s@b.example/mcp":  "https://a.example/path,https://b.example/mcp",
+		"x//u:s@b.example,//u:t@c.example/?k=v":             "x//b.example,//c.example/?k=…",
+		"https://a.example/p?q=1https://u:s@b.example/":     "https://a.example/p?q=…",
+		"a\n\tb https://h.example/?k=s":                     "a b https://h.example/?k=…",
 	}
 	for in, want := range cases {
 		if got := RedactText(in); got != want {

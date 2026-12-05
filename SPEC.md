@@ -232,8 +232,10 @@ still does not have the shape `$defs/redactedUrl` describes (a backslash, a sing
 A publisher can paste the same URL into its `title` or `description`. In those, every word (split
 at white space) is cut at each place a URL begins (`scheme://` or `//`), and each piece from there
 to the next such place is redacted as a URL, so adjacent URLs (`https://a/x,https://u:s@b/`) are
-redacted each. Text before the first loses a `name:secret@` and the values of a `?key=value`
-query. White space in a text
+redacted each. Once a piece has a `?` or `#`, the rest of the word is its query or fragment and
+is redacted with it: a `//` or `https://` inside a query value never starts another URL. Text
+before the first URL loses a `name:secret@` and the values of a `?key=value` query; when it has a
+`?` or `#` itself, the whole word is redacted as one URL. White space in a text
 that needed redaction is collapsed to single spaces.
 
 A secret in a URL's path is not recognised and is published as the Registry publishes it.

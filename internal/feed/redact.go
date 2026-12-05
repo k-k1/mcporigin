@@ -74,7 +74,8 @@ var userinfoLike = regexp.MustCompile(`[^\s:@/]+:[^\s@/]+@`)
 // paste the same secret-bearing URL there as in a remote. Each whitespace-separated word is cut
 // at every place a URL begins ("scheme://" or "//"), so that adjacent URLs
 // ("https://a/x,https://u:s@b/") are each redacted; every piece from such a place to the next is
-// redacted as a URL. What comes before the first loses a "name:secret@" and the values of a
+// redacted as a URL, except that once a piece has a "?" or "#", the rest of the word belongs to
+// its query or fragment and is redacted with it. What comes before the first loses a "name:secret@" and the values of a
 // "?key=value" query.
 func RedactText(s string) string {
 	if s == "" || !strings.ContainsAny(s, "/@?") {
@@ -96,18 +97,26 @@ func RedactText(s string) string {
 
 func redactWord(w string) string {
 	starts := urlStart.FindAllStringIndex(w, -1)
-	end := len(w)
-	if len(starts) > 0 {
-		end = starts[0][0]
+	if len(starts) == 0 {
+		return redactPlain(w)
+	}
+	// A query or a fragment runs to the end of the word: a "//" or "https://" inside a query
+	// value is part of that value, never the start of another URL.
+	if strings.ContainsAny(w[:starts[0][0]], "?#") {
+		return RedactURL(w)
 	}
 	var b strings.Builder
-	b.WriteString(redactPlain(w[:end]))
-	for i, loc := range starts {
-		next := len(w)
+	b.WriteString(redactPlain(w[:starts[0][0]]))
+	for i := 0; i < len(starts); i++ {
+		from, next := starts[i][0], len(w)
 		if i+1 < len(starts) {
 			next = starts[i+1][0]
 		}
-		b.WriteString(RedactURL(w[loc[0]:next]))
+		if strings.ContainsAny(w[from:next], "?#") {
+			next = len(w)
+			i = len(starts)
+		}
+		b.WriteString(RedactURL(w[from:next]))
 	}
 	return b.String()
 }
