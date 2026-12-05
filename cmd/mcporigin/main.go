@@ -1,5 +1,6 @@
 // Command mcporigin builds mcporigin's data: sync lists the Registry, read takes the unauthenticated
-// readings, judge computes the facts and tiers of SPEC.md, publish writes the feed.
+// readings, judge computes the facts and tiers of SPEC.md, publish writes the feed, site
+// combines the feed with the website into the directory the host deploys.
 package main
 
 import (
@@ -36,6 +37,8 @@ func main() {
 		err = runJudge(os.Args[2:])
 	case "publish":
 		err = runPublish(os.Args[2:])
+	case "site":
+		err = runSite(os.Args[2:])
 	default:
 		usage()
 	}
@@ -46,7 +49,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|read|judge|publish [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|read|judge|publish|site [flags]")
 	os.Exit(2)
 }
 

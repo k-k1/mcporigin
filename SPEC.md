@@ -166,7 +166,8 @@ catalog and the publication info. The schema is published with the feed, at its 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
 one that ignored `?cursor=` would send a generic client round page 1 forever. A function in front
 of the files maps `/v0/servers` to page `0` and `/v0/servers?cursor=X` to page `X`. `limit` is not
-honoured.
+honoured. An empty cursor is page `0`; a cursor that is not a page number as `nextCursor` writes it
+(digits, no leading zero) answers 400, and one past the last page 404, both with a JSON body.
 
 **Cursors hold within one publication.** Every page carries the publication's `generatedAt` in its
 `_meta["dev.mcporigin/origin"]`. A client that pages compares it with the first page's; when it

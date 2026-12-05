@@ -1,0 +1,32 @@
+# Cloudflare Pages response headers. A header set by two matching rules is joined with a comma, so
+# Cache-Control is set by exactly one rule per path. The Function at /v0/servers sets its own.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Pages: short-lived, so a new deploy shows at once; the host revalidates with ETag.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+/server/*
+  Cache-Control: public, max-age=0, must-revalidate
+/docs/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Scripts and styles are not fingerprinted: a few minutes, then revalidate.
+/assets/*
+  Cache-Control: public, max-age=300, must-revalidate
+
+# The data changes once a day. Five minutes keeps a client that pages from mixing two
+# publications for long; generatedAt tells it when it did (docs, paging).
+/v0/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+/api.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+/schema/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
