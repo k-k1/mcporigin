@@ -71,35 +71,53 @@ var urlStart = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://|//`)
 var userinfoLike = regexp.MustCompile(`[^\s:@/]+:[^\s@/]+@`)
 
 // RedactText redacts URLs inside publisher-written text (title, description): a publisher can
-// paste the same secret-bearing URL there as in a remote. Each whitespace-separated word is
-// checked: from where a URL begins in it, the rest of the word is redacted as a URL; a word
-// without one loses a "name:secret@" and the values of a "?key=value" query.
+// paste the same secret-bearing URL there as in a remote. Each whitespace-separated word is cut
+// at every place a URL begins ("scheme://" or "//"), so that adjacent URLs
+// ("https://a/x,https://u:s@b/") are each redacted; every piece from such a place to the next is
+// redacted as a URL. What comes before the first loses a "name:secret@" and the values of a
+// "?key=value" query.
 func RedactText(s string) string {
-	if s == "" {
-		return s
-	}
-	if !strings.ContainsAny(s, "/@?") {
+	if s == "" || !strings.ContainsAny(s, "/@?") {
 		return s
 	}
 	words := strings.FieldsFunc(s, unicode.IsSpace)
 	changed := false
 	for i, w := range words {
-		r := w
-		if loc := urlStart.FindStringIndex(w); loc != nil {
-			r = w[:loc[0]] + RedactURL(w[loc[0]:])
-		} else {
-			r = userinfoLike.ReplaceAllString(r, "")
-			if q := strings.IndexByte(r, '?'); q >= 0 && strings.Contains(r[q:], "=") {
-				r = RedactURL(r) // no scheme: the word up to "?" is treated as host and path
-			}
-		}
-		if r != w {
+		if r := redactWord(w); r != w {
 			words[i], changed = r, true
 		}
 	}
 	if !changed {
 		return s
 	}
-	// Whitespace is normalised to single spaces only when something was redacted.
+	// White space is collapsed to single spaces only when something was redacted.
 	return strings.Join(words, " ")
+}
+
+func redactWord(w string) string {
+	starts := urlStart.FindAllStringIndex(w, -1)
+	end := len(w)
+	if len(starts) > 0 {
+		end = starts[0][0]
+	}
+	var b strings.Builder
+	b.WriteString(redactPlain(w[:end]))
+	for i, loc := range starts {
+		next := len(w)
+		if i+1 < len(starts) {
+			next = starts[i+1][0]
+		}
+		b.WriteString(RedactURL(w[loc[0]:next]))
+	}
+	return b.String()
+}
+
+// redactPlain treats text without a URL start: "name:secret@" goes, and a "?key=value" query is
+// redacted as a URL's.
+func redactPlain(p string) string {
+	r := userinfoLike.ReplaceAllString(p, "")
+	if q := strings.IndexByte(r, '?'); q >= 0 && strings.Contains(r[q:], "=") {
+		r = RedactURL(r) // the text up to "?" is treated as host and path
+	}
+	return r
 }

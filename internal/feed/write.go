@@ -207,12 +207,16 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 
 	d := Dump{Info: info, Servers: make([]CatalogServer, len(servers))}
 	nd := NotableDump{Info: info, Servers: []NotableServer{}}
+	omitted := 0
 	for i, s := range servers {
 		d.Servers[i] = Catalog(s)
-		if n, ok := Notable(s); ok {
+		n, ok, o := Notable(s)
+		if ok {
 			nd.Servers = append(nd.Servers, n)
 		}
+		omitted += o
 	}
+	nd.Info.DeletedOmitted = &omitted
 	if err := w.json(APIFile, d); err != nil {
 		return err
 	}

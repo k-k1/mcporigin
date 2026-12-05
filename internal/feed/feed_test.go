@@ -66,7 +66,7 @@ func fixture(n int) ([]registry.Entry, map[string]*reading.Reading) {
 	tok := "https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "&" + secret + "#" + secret
 	es = append(es, registry.Entry{
 		Name: "com.leaky/mcp", Version: "1.0.0", Status: "active",
-		Title:       "Leaky See https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "#" + secret,
+		Title:       "Leaky https://a.example/path,https://u:" + secret + "@b.example/mcp See https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "#" + secret,
 		Description: "Use (//u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + ") or mcp.leaky.com/mcp?token=" + secret + " or u:" + secret + "@mcp.leaky.com, \"url\":\"https://mcp.leaky.com/?k=" + secret + "\"",
 		WebsiteURL:  "https://leaky.com/?key=" + secret,
 		Remotes:     []registry.Remote{{Type: "streamable-http", URL: tok}, {Type: "streamable-http", URL: tok + "2"}},
@@ -553,7 +553,7 @@ func TestNotable(t *testing.T) {
 	want := map[string]int{}
 	for _, s := range Build(es, loadOverlay(t), rs) {
 		for _, r := range s.Meta.Origin.Remotes {
-			if r.Tier != judge.TierUnconfirmed {
+			if r.Tier != judge.TierUnconfirmed && s.Meta.Official.Status != "deleted" {
 				want[s.Server.Name]++
 			}
 		}
@@ -572,6 +572,25 @@ func TestNotable(t *testing.T) {
 	}
 	if got["com.notion/mcp"] != 1 {
 		t.Errorf("notion's first-party remote missing from notable.json")
+	}
+	// A deleted entry is a warning everywhere, but left out of notable.json and counted.
+	const deleted = "com.example003/x"
+	if got[deleted] != 0 {
+		t.Errorf("deleted %s is in notable.json", deleted)
+	}
+	if nd.Info.DeletedOmitted == nil || *nd.Info.DeletedOmitted != 3 {
+		t.Errorf("deletedOmitted %v, want 3 (example003, 007, 011)", nd.Info.DeletedOmitted)
+	}
+	sb, err := os.ReadFile(filepath.Join(dir, ByNameDir, Shard(deleted)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sf ShardFile
+	if err := json.Unmarshal(sb, &sf); err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := sf.Servers[deleted]; !ok || e.Meta.Official.Status != "deleted" || e.Meta.Origin.Remotes[0].Tier != judge.TierWarning {
+		t.Errorf("deleted %s in its shard: %v %+v", deleted, ok, e.Meta)
 	}
 }
 

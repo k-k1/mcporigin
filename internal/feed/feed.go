@@ -37,6 +37,9 @@ type Info struct {
 	Remotes       int         `json:"remotes"`
 	PageSize      int         `json:"pageSize,omitempty"`
 	Pages         int         `json:"pages,omitempty"`
+	// DeletedOmitted is set in notable.json only: the notable remotes of deleted servers it leaves
+	// out.
+	DeletedOmitted *int `json:"deletedOmitted,omitempty"`
 }
 
 // OverlayInfo identifies the overlay the feed was judged with.
@@ -240,7 +243,8 @@ func Catalog(s Server) CatalogServer {
 }
 
 // NotableServer is one server in notable.json: its remotes that are first-party, third-party or
-// a warning, with everything a page has about them.
+// a warning, with everything a page has about them. Deleted servers are left out: notable.json is
+// what to show, and a deleted entry is not; pages, shards and api.json keep it as a warning.
 type NotableServer struct {
 	Name       string         `json:"name"`
 	Version    string         `json:"version"`
@@ -250,16 +254,25 @@ type NotableServer struct {
 	Remotes    []RemoteOrigin `json:"remotes"`
 }
 
-// Notable returns s as notable.json lists it, and false when none of its remotes is notable.
-func Notable(s Server) (NotableServer, bool) {
-	n := NotableServer{Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title,
+// Notable returns s as notable.json lists it, and false when none of its remotes is notable. A
+// deleted server is never listed; omitted counts the notable remotes it would have had.
+func Notable(s Server) (n NotableServer, ok bool, omitted int) {
+	if s.Meta.Official.Status == "deleted" {
+		for _, r := range s.Meta.Origin.Remotes {
+			if r.Tier != judge.TierUnconfirmed {
+				omitted++
+			}
+		}
+		return NotableServer{}, false, omitted
+	}
+	n = NotableServer{Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title,
 		WebsiteURL: s.Server.WebsiteURL, Status: s.Meta.Official.Status}
 	for _, r := range s.Meta.Origin.Remotes {
 		if r.Tier != judge.TierUnconfirmed {
 			n.Remotes = append(n.Remotes, r)
 		}
 	}
-	return n, len(n.Remotes) > 0
+	return n, len(n.Remotes) > 0, 0
 }
 
 // Shard returns the by-name shard of a server name: the first two hex digits of the SHA-256 of

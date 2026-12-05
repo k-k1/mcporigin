@@ -113,7 +113,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 |---|---|
 | `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
 | `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
-| `/v0/notable.json` | Every remote whose tier is `first-party`, `third-party` or `warning`, with everything a page has about it (`$defs/notable`). |
+| `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with everything a page has about it (`$defs/notable`). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in `api.json`, where a client holding a stale reference finds them. |
 | `/api.json` | The catalog: every server in one unindented file, for search (`$defs/dump`). |
 | `/v0/origin.json` | The publication info alone (`$defs/info`). |
 | `/schema/feed.schema.json` | The schema. |
@@ -208,7 +208,8 @@ fact values, reasons and reading outcomes are on the pages, in the shards and, f
 in `notable.json`.
 
 Measured on 2026-12-06 (58,589 servers, 60,011 remotes): `api.json` 18.3 MiB (1.9 MiB
-compressed), 6.7 MiB under the cap; `notable.json` 2.6 MiB for 3,051 remotes of 2,994 servers;
+compressed), 6.7 MiB under the cap; `notable.json` 1.2 MiB for 1,330 remotes of 1,299
+servers (1,721 remotes of deleted servers left out);
 the largest shard 0.3 MiB; 846 files. The Registry grows fast; when `api.json` nears the cap it
 will be split, and this section will say how. It is not shipped compressed: the host compresses on
 the fly.
@@ -229,8 +230,10 @@ still does not have the shape `$defs/redactedUrl` describes (a backslash, a sing
 `https:/user@host`, any other scheme without `//`) is published as `…`.
 
 A publisher can paste the same URL into its `title` or `description`. In those, every word (split
-at white space) that contains `scheme://` or `//` is redacted from there to its end as a URL; a word
-without one loses a `name:secret@` and the values of a `?key=value` query. White space in a text
+at white space) is cut at each place a URL begins (`scheme://` or `//`), and each piece from there
+to the next such place is redacted as a URL, so adjacent URLs (`https://a/x,https://u:s@b/`) are
+redacted each. Text before the first loses a `name:secret@` and the values of a `?key=value`
+query. White space in a text
 that needed redaction is collapsed to single spaces.
 
 A secret in a URL's path is not recognised and is published as the Registry publishes it.

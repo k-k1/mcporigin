@@ -510,6 +510,11 @@
         "pages": {
           "type": "integer",
           "minimum": 1
+        },
+        "deletedOmitted": {
+          "description": "notable.json only: the first-party, third-party and warning remotes of deleted servers it leaves out.",
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -845,7 +850,7 @@
       }
     },
     "notable": {
-      "description": "v0/notable.json: every server with a remote whose tier is first-party, third-party or warning; only those remotes, each as on a page.",
+      "description": "v0/notable.json: every active or deprecated server with a remote whose tier is first-party, third-party or warning; only those remotes, each as on a page. Deleted servers are left out (info.deletedOmitted counts their remotes); pages, shards and api.json keep them.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -854,7 +859,14 @@
       ],
       "properties": {
         "info": {
-          "$ref": "#/$defs/info"
+          "allOf": [
+            {
+              "$ref": "#/$defs/info"
+            }
+          ],
+          "required": [
+            "deletedOmitted"
+          ]
         },
         "servers": {
           "type": "array",
@@ -885,8 +897,7 @@
               "status": {
                 "enum": [
                   "active",
-                  "deprecated",
-                  "deleted"
+                  "deprecated"
                 ]
               },
               "remotes": {
