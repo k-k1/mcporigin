@@ -5,6 +5,9 @@
 package feed
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+
 	"github.com/k-k1/mcporigin/internal/judge"
 	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/reading"
@@ -16,7 +19,7 @@ import (
 const SchemaVersion = 1
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.1-draft"
+const SpecVersion = "0.2-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -125,7 +128,7 @@ func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*r
 	for _, e := range entries {
 		s := Server{
 			Server: ServerJSON{
-				Name: e.Name, Version: e.Version, Title: e.Title, Description: e.Description,
+				Name: e.Name, Version: e.Version, Title: RedactText(e.Title), Description: RedactText(e.Description),
 				WebsiteURL: RedactURL(e.WebsiteURL), Remotes: []RemoteJSON{},
 			},
 			Meta: ServerMeta{
@@ -193,15 +196,27 @@ type CatalogServer struct {
 	Remotes    []CatalogRemote `json:"remotes"`
 }
 
-// CatalogRemote is one remote in api.json: the facts are reduced to their results.
+// CatalogRemote is one remote in api.json: the facts are reduced to their results, and auth is
+// left out when its kind is unknown.
 type CatalogRemote struct {
-	Index      int         `json:"index"`
-	URL        string      `json:"url"`
-	Tier       string      `json:"tier"`
-	RelativeTo *RelativeTo `json:"relativeTo,omitempty"`
-	Auth       judge.Auth  `json:"auth"`
-	Results    string      `json:"results"`
-	ReadAt     string      `json:"readAt,omitempty"`
+	Index      int            `json:"index"`
+	URL        string         `json:"url"`
+	Tier       string         `json:"tier"`
+	RelativeTo *RelativeTo    `json:"relativeTo,omitempty"`
+	Auth       *judge.Auth    `json:"auth,omitempty"`
+	Facts      CatalogResults `json:"facts"`
+	ReadAt     string         `json:"readAt,omitempty"`
+}
+
+// CatalogResults are the seven facts' results, keyed by SPEC.md's letters.
+type CatalogResults struct {
+	N string `json:"N"`
+	H string `json:"H"`
+	R string `json:"R"`
+	O string `json:"O"`
+	C string `json:"C"`
+	L string `json:"L"`
+	S string `json:"S"`
 }
 
 // Catalog returns s as api.json lists it.
@@ -211,29 +226,45 @@ func Catalog(s Server) CatalogServer {
 		Status: s.Meta.Official.Status, Remotes: make([]CatalogRemote, len(s.Meta.Origin.Remotes)),
 	}
 	for i, r := range s.Meta.Origin.Remotes {
+		f := r.Facts
 		c.Remotes[i] = CatalogRemote{
-			Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, Auth: r.Auth,
-			Results: Results(&r.Facts), ReadAt: r.ReadAt,
+			Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, ReadAt: r.ReadAt,
+			Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
+		}
+		if r.Auth.Kind != judge.AuthUnknown {
+			a := r.Auth
+			c.Remotes[i].Auth = &a
 		}
 	}
 	return c
 }
 
-// Results encodes the seven facts' results in the order N H R O C L S, one character each:
-// "p" pass, "f" fail, "u" unknown, "-" n/a. "ppp-ppp" reads: R is n/a, everything else passes.
-func Results(f *judge.Facts) string {
-	b := make([]byte, 0, 7)
-	for _, x := range []judge.Fact{f.N, f.H, f.R, f.O, f.C, f.L, f.S} {
-		switch x.Result {
-		case judge.Pass:
-			b = append(b, 'p')
-		case judge.Fail:
-			b = append(b, 'f')
-		case judge.NA:
-			b = append(b, '-')
-		default:
-			b = append(b, 'u')
+// NotableServer is one server in notable.json: its remotes that are first-party, third-party or
+// a warning, with everything a page has about them.
+type NotableServer struct {
+	Name       string         `json:"name"`
+	Version    string         `json:"version"`
+	Title      string         `json:"title,omitempty"`
+	WebsiteURL string         `json:"websiteUrl,omitempty"`
+	Status     string         `json:"status"`
+	Remotes    []RemoteOrigin `json:"remotes"`
+}
+
+// Notable returns s as notable.json lists it, and false when none of its remotes is notable.
+func Notable(s Server) (NotableServer, bool) {
+	n := NotableServer{Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title,
+		WebsiteURL: s.Server.WebsiteURL, Status: s.Meta.Official.Status}
+	for _, r := range s.Meta.Origin.Remotes {
+		if r.Tier != judge.TierUnconfirmed {
+			n.Remotes = append(n.Remotes, r)
 		}
 	}
-	return string(b)
+	return n, len(n.Remotes) > 0
+}
+
+// Shard returns the by-name shard of a server name: the first two hex digits of the SHA-256 of
+// the name's UTF-8 bytes. "com.notion/mcp" is in shard "56" (its SHA-256 begins 5604fe60).
+func Shard(name string) string {
+	h := sha256.Sum256([]byte(name))
+	return hex.EncodeToString(h[:1])
 }

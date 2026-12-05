@@ -270,8 +270,23 @@ func organisationFact(ov *overlay.Overlay, d, gh, hostReg, issuerReg string, r F
 		nsOrg = ov.ByGitHub(gh)
 	}
 	hostOrg := ov.ByDomain(hostReg)
+	var issuerOrg *overlay.Organisation
+	if issuerReg != "" {
+		issuerOrg = ov.ByDomain(issuerReg)
+	}
+	if nsOrg == nil && hostOrg == nil && issuerOrg == nil {
+		// No organisation is involved: O says nothing, which is not a bad sign.
+		return Fact{Result: NA, HostDomain: hostReg}
+	}
 	if nsOrg == nil || hostOrg == nil || nsOrg != hostOrg {
-		return Fact{Result: Fail, HostDomain: hostReg}
+		f := Fact{Result: Fail, HostDomain: hostReg, IssuerDomain: issuerReg}
+		for _, o := range []*overlay.Organisation{nsOrg, hostOrg, issuerOrg} {
+			if o != nil {
+				f.Organisation, f.Detail = o.ID, "not every part belongs to "+o.Name
+				break
+			}
+		}
+		return f
 	}
 	f := Fact{Organisation: nsOrg.ID, HostDomain: hostReg, IssuerDomain: issuerReg}
 	switch {

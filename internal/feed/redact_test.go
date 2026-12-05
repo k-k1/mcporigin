@@ -1,6 +1,9 @@
 package feed
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRedactURL(t *testing.T) {
 	cases := map[string]string{
@@ -22,6 +25,34 @@ func TestRedactURL(t *testing.T) {
 	for in, want := range cases {
 		if got := RedactURL(in); got != want {
 			t.Errorf("RedactURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRedactText(t *testing.T) {
+	cases := map[string]string{
+		"Plain title":                             "Plain title",
+		"Mail me at a@b.example":                  "Mail me at a@b.example",
+		"See https://u:s@h.example/mcp?token=s#f": "See https://h.example/mcp?token=…",
+		"Use (//u:s@h.example/mcp?token=s)":       "Use (//h.example/mcp?token=…",
+		"or h.example/mcp?token=s now":            "or h.example/mcp?token=… now",
+		"login u:s@h.example please":              "login h.example please",
+		`{"url":"https://h.example/?k=s"}`:        `{"url":"https://h.example/?k=…`,
+		"Why? Because.":                           "Why? Because.",
+		"a\n\tb https://h.example/?k=s":           "a b https://h.example/?k=…",
+	}
+	for in, want := range cases {
+		if got := RedactText(in); got != want {
+			t.Errorf("RedactText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Every URL RedactURL returns has the schema's shape.
+func TestRedactURLShape(t *testing.T) {
+	for _, in := range []string{"https://a@b@c/?x", "//@/?&&", "a:b:c@d?e=f#g", "\\\\x@y", "https://h/?a=b=c&&d", " https://u:p@h"} {
+		if out := RedactURL(in); !publishable.MatchString(out) || strings.Contains(out, "@h") {
+			t.Errorf("RedactURL(%q) = %q", in, out)
 		}
 	}
 }

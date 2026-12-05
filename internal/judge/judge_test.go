@@ -133,3 +133,30 @@ func TestAuthOf(t *testing.T) {
 		t.Errorf("AuthOf(full) = %+v", a)
 	}
 }
+
+// O is n/a when no organisation is involved, and fails only when one is but not every part
+// belongs to it.
+func TestOrganisationFact(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url string
+		rd        *reading.Reading
+		want, org string
+	}{
+		{"com.qovery/mcp-server", "https://mcp-api-ai.qovery.com/mcp", nil, NA, ""},
+		{"com.example/x", "https://mcp.example.com/mcp", open, NA, ""},
+		{"com.notion/mcp", "https://mcp.notion.com/mcp", oauth("https://mcp.notion.com"), Pass, "notion"},
+		{"com.notion/mcp", "https://mcp.notion.com/mcp", nil, Unknown, "notion"},
+		// A Notion namespace on someone else's host.
+		{"com.notion/mcp", "https://notion.example.com/mcp", open, Fail, "notion"},
+		// Someone's server whose tokens come from Google.
+		{"com.example/x", "https://mcp.example.com/mcp", oauth("https://accounts.google.com"), Fail, "google"},
+		// Notion's namespace and host, an issuer outside Notion.
+		{"com.notion/mcp", "https://mcp.notion.com/mcp", oauth("https://auth.other.com"), Fail, "notion"},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd).Facts.O
+		if got.Result != c.want || got.Organisation != c.org {
+			t.Errorf("%s %s: O %+v, want %s %q", c.name, c.url, got, c.want, c.org)
+		}
+	}
+}

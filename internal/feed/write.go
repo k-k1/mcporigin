@@ -3,6 +3,7 @@ package feed
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,10 +12,22 @@ import (
 
 // Layout of the published directory (SPEC.md, Feed).
 const (
-	PagesDir = "v0/servers/pages" // <n>.json; page 0 is the first, nextCursor names the next
-	APIFile  = "api.json"
-	InfoFile = "v0/origin.json"
+	PagesDir    = "v0/servers/pages" // <n>.json; page 0 is the first, nextCursor names the next
+	ByNameDir   = "v0/by-name"       // <shard>.json, see Shard
+	APIFile     = "api.json"
+	NotableFile = "v0/notable.json"
+	InfoFile    = "v0/origin.json"
 )
+
+// Limits of the host (Cloudflare Pages): a file larger than MaxFileBytes or a site with more than
+// MaxFiles files cannot be deployed. Write fails before it replaces the previous publication.
+var (
+	MaxFileBytes = 25 << 20
+	MaxFiles     = 20000
+)
+
+// ErrLimit is returned when the feed would not fit the host's limits.
+var ErrLimit = errors.New("feed exceeds the host's limits")
 
 // Page is one page of the Registry's generic API.
 type Page struct {
@@ -39,18 +52,46 @@ type Dump struct {
 	Servers []CatalogServer `json:"servers"`
 }
 
-// Write builds the published directory in a temporary sibling of dir and renames it into place,
-// so that a failed run never leaves a half-written feed. extra maps further paths inside dir
-// (such as the schema) to their content.
+// NotableDump is notable.json.
+type NotableDump struct {
+	Info    Info            `json:"info"`
+	Servers []NotableServer `json:"servers"`
+}
+
+// ShardFile is one by-name file: server name to its page entry.
+type ShardFile struct {
+	Info    Info              `json:"info"`
+	Servers map[string]Server `json:"servers"`
+}
+
+// swapHook runs between moving the previous publication aside and moving the new one in. Tests
+// use it to fail there.
+var swapHook = func() error { return nil }
+
+// Write builds the published directory in a temporary sibling of dir and swaps it into place.
+// A failed run leaves the previous publication as it was. The swap is two renames: dir to
+// ".<name>.old", then the new directory to dir. Should the process die between them, dir is
+// missing and ".<name>.old" holds the previous publication; the next Write (or Recover) moves it
+// back before doing anything else. extra maps further paths inside dir (such as the schema) to
+// their content.
 func Write(dir string, servers []Server, info Info, pageSize int, extra map[string][]byte) error {
 	if pageSize < 1 {
 		return fmt.Errorf("page size %d", pageSize)
 	}
-	parent := filepath.Dir(filepath.Clean(dir))
+	dir = filepath.Clean(dir)
+	if err := Recover(dir); err != nil {
+		return err
+	}
+	parent, base := filepath.Dir(dir), filepath.Base(dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(parent, ".publish-*")
+	// Temporary directories of runs that died are named after dir and removed here.
+	stale, _ := filepath.Glob(filepath.Join(parent, "."+base+".publish-*"))
+	for _, s := range stale {
+		os.RemoveAll(s)
+	}
+	tmp, err := os.MkdirTemp(parent, "."+base+".publish-*")
 	if err != nil {
 		return err
 	}
@@ -63,7 +104,64 @@ func Write(dir string, servers []Server, info Info, pageSize int, extra map[stri
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		return err
 	}
+	w := &writer{root: tmp}
+	if err := w.feed(servers, info, pageSize, extra); err != nil {
+		return err
+	}
 
+	old := oldPath(dir)
+	moved := false
+	if _, err := os.Stat(dir); err == nil {
+		if err := os.Rename(dir, old); err != nil {
+			return err
+		}
+		moved = true
+	}
+	if err := swapHook(); err != nil {
+		if moved {
+			os.Rename(old, dir)
+		}
+		return err
+	}
+	if err := os.Rename(tmp, dir); err != nil {
+		if moved {
+			os.Rename(old, dir)
+		}
+		return err
+	}
+	ok = true
+	if moved {
+		return os.RemoveAll(old)
+	}
+	return nil
+}
+
+func oldPath(dir string) string {
+	return filepath.Join(filepath.Dir(dir), "."+filepath.Base(dir)+".old")
+}
+
+// Recover finishes a swap that was interrupted: with dir missing, the previous publication is
+// moved back from ".<name>.old"; with both present, the swap had completed and the old one goes.
+func Recover(dir string) error {
+	dir = filepath.Clean(dir)
+	old := oldPath(dir)
+	if _, err := os.Stat(old); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return os.Rename(old, dir)
+	} else if err != nil {
+		return err
+	}
+	return os.RemoveAll(old)
+}
+
+type writer struct {
+	root  string
+	files int
+}
+
+func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[string][]byte) error {
 	info.Servers, info.Remotes = len(servers), 0
 	for _, s := range servers {
 		info.Remotes += len(s.Meta.Origin.Remotes)
@@ -83,49 +181,56 @@ func Write(dir string, servers []Server, info Info, pageSize int, extra map[stri
 		if n+1 < info.Pages {
 			p.Metadata.NextCursor = strconv.Itoa(n + 1)
 		}
-		if err := writeFile(tmp, filepath.Join(PagesDir, strconv.Itoa(n)+".json"), p); err != nil {
+		if err := w.json(filepath.Join(PagesDir, strconv.Itoa(n)+".json"), p); err != nil {
+			return err
+		}
+	}
+
+	shards := map[string]map[string]Server{}
+	for _, s := range servers {
+		k := Shard(s.Server.Name)
+		if shards[k] == nil {
+			shards[k] = map[string]Server{}
+		}
+		shards[k][s.Server.Name] = s
+	}
+	for i := range 256 {
+		k := fmt.Sprintf("%02x", i)
+		m := shards[k]
+		if m == nil {
+			m = map[string]Server{}
+		}
+		if err := w.json(filepath.Join(ByNameDir, k+".json"), ShardFile{Info: info, Servers: m}); err != nil {
 			return err
 		}
 	}
 
 	d := Dump{Info: info, Servers: make([]CatalogServer, len(servers))}
+	nd := NotableDump{Info: info, Servers: []NotableServer{}}
 	for i, s := range servers {
 		d.Servers[i] = Catalog(s)
+		if n, ok := Notable(s); ok {
+			nd.Servers = append(nd.Servers, n)
+		}
 	}
-	if err := writeFile(tmp, APIFile, d); err != nil {
+	if err := w.json(APIFile, d); err != nil {
 		return err
 	}
-	if err := writeFile(tmp, InfoFile, info); err != nil {
+	if err := w.json(NotableFile, nd); err != nil {
+		return err
+	}
+	if err := w.json(InfoFile, info); err != nil {
 		return err
 	}
 	for rel, b := range extra {
-		if err := writeBytes(tmp, rel, b); err != nil {
+		if err := w.bytes(rel, b); err != nil {
 			return err
 		}
-	}
-
-	// Swap: move the old directory aside, the new one in, then drop the old one.
-	old := ""
-	if _, err := os.Stat(dir); err == nil {
-		old = tmp + ".old"
-		if err := os.Rename(dir, old); err != nil {
-			return err
-		}
-	}
-	if err := os.Rename(tmp, dir); err != nil {
-		if old != "" {
-			os.Rename(old, dir)
-		}
-		return err
-	}
-	ok = true
-	if old != "" {
-		return os.RemoveAll(old)
 	}
 	return nil
 }
 
-func writeFile(root, rel string, v any) error {
+func (w *writer) json(rel string, v any) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	// "&", "<" and ">" in URLs and descriptions stay readable; the feed is never embedded in HTML.
@@ -133,11 +238,17 @@ func writeFile(root, rel string, v any) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	return writeBytes(root, rel, buf.Bytes())
+	return w.bytes(rel, buf.Bytes())
 }
 
-func writeBytes(root, rel string, b []byte) error {
-	p := filepath.Join(root, filepath.FromSlash(rel))
+func (w *writer) bytes(rel string, b []byte) error {
+	if len(b) > MaxFileBytes {
+		return fmt.Errorf("%w: %s is %d bytes, over %d", ErrLimit, rel, len(b), MaxFileBytes)
+	}
+	if w.files++; w.files > MaxFiles {
+		return fmt.Errorf("%w: more than %d files", ErrLimit, MaxFiles)
+	}
+	p := filepath.Join(w.root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

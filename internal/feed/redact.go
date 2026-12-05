@@ -1,41 +1,105 @@
 package feed
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
 
-// Ellipsis replaces every query value in a published URL.
+// Ellipsis replaces every query value in a published URL, and a whole URL that cannot be
+// published safely.
 const Ellipsis = "…"
+
+// publishable is the shape every published URL must have after redaction; it is the schema's
+// $defs/redactedUrl pattern: "scheme://authority", "//authority" or neither (then no ":" before
+// the path, and the path does not start with "//", which would be an authority), the authority
+// without "@", no backslash anywhere (browsers read "\" as "/"), and a query of "key=…" or "…"
+// items.
+var publishable = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#@\\]*(/[^?#\\]*)?|//[^/?#@\\]*(/[^?#\\]*)?|[^:/?#@\\]*(/([^/?#\\][^?#\\]*)?)?)(\?([^=&#\\]*=)?…(&([^=&#\\]*=)?…)*)?$`)
 
 // RedactURL returns raw without its userinfo and fragment, and with every query value replaced by
 // "…": "https://u:p@h/mcp?token=s&x=1#f" becomes "https://h/mcp?token=…&x=…". A query item
 // without "=" may itself be a secret and is replaced whole. Keys are kept so that a client can see
 // that the URL needs a value it has to supply. It works on the string, not through url.Parse, so
-// that a URL Go refuses (a template variable in the host) is redacted too.
+// that a URL Go refuses (a template variable in the host) is redacted too. Anything that still
+// does not have the shape of a redacted URL (a backslash, an "@" left in the authority) is
+// replaced by "…" whole: an unusual URL is lost rather than a secret published.
 func RedactURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
 	s, _, _ := strings.Cut(raw, "#")
 	s, query, hasQuery := strings.Cut(s, "?")
-	if scheme, rest, ok := strings.Cut(s, "://"); ok {
-		authority, path := rest, ""
-		if i := strings.IndexByte(rest, '/'); i >= 0 {
-			authority, path = rest[:i], rest[i:]
-		}
-		if i := strings.LastIndexByte(authority, '@'); i >= 0 {
-			authority = authority[i+1:]
-		}
-		s = scheme + "://" + authority + path
+	// The authority starts after "scheme://", after a leading "//" (scheme-relative), or, in a
+	// string with neither, at the start. It ends at the first "/".
+	start := 0
+	if i := strings.Index(s, "://"); i >= 0 {
+		start = i + 3
+	} else if strings.HasPrefix(s, "//") {
+		start = 2
 	}
-	if !hasQuery {
+	end := len(s)
+	if i := strings.IndexByte(s[start:], '/'); i >= 0 {
+		end = start + i
+	}
+	if i := strings.LastIndexByte(s[start:end], '@'); i >= 0 {
+		s = s[:start] + s[start+i+1:]
+	}
+	if hasQuery {
+		items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' })
+		for i, it := range items {
+			if k, _, ok := strings.Cut(it, "="); ok {
+				items[i] = k + "=" + Ellipsis
+			} else {
+				items[i] = Ellipsis
+			}
+		}
+		if len(items) > 0 {
+			s += "?" + strings.Join(items, "&")
+		}
+	}
+	if !publishable.MatchString(s) {
+		return Ellipsis
+	}
+	return s
+}
+
+// urlStart finds where a URL begins inside free text: "scheme://" or a scheme-relative "//".
+var urlStart = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://|//`)
+
+// userinfoLike is "name:secret@host" without a scheme.
+var userinfoLike = regexp.MustCompile(`[^\s:@/]+:[^\s@/]+@`)
+
+// RedactText redacts URLs inside publisher-written text (title, description): a publisher can
+// paste the same secret-bearing URL there as in a remote. Each whitespace-separated word is
+// checked: from where a URL begins in it, the rest of the word is redacted as a URL; a word
+// without one loses a "name:secret@" and the values of a "?key=value" query.
+func RedactText(s string) string {
+	if s == "" {
 		return s
 	}
-	items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' })
-	for i, it := range items {
-		if k, _, ok := strings.Cut(it, "="); ok {
-			items[i] = k + "=" + Ellipsis
+	if !strings.ContainsAny(s, "/@?") {
+		return s
+	}
+	words := strings.FieldsFunc(s, unicode.IsSpace)
+	changed := false
+	for i, w := range words {
+		r := w
+		if loc := urlStart.FindStringIndex(w); loc != nil {
+			r = w[:loc[0]] + RedactURL(w[loc[0]:])
 		} else {
-			items[i] = Ellipsis
+			r = userinfoLike.ReplaceAllString(r, "")
+			if q := strings.IndexByte(r, '?'); q >= 0 && strings.Contains(r[q:], "=") {
+				r = RedactURL(r) // no scheme: the word up to "?" is treated as host and path
+			}
+		}
+		if r != w {
+			words[i], changed = r, true
 		}
 	}
-	if len(items) == 0 {
+	if !changed {
 		return s
 	}
-	return s + "?" + strings.Join(items, "&")
+	// Whitespace is normalised to single spaces only when something was redacted.
+	return strings.Join(words, " ")
 }

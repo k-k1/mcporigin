@@ -3,8 +3,10 @@ package feed
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,8 +66,18 @@ func fixture(n int) ([]registry.Entry, map[string]*reading.Reading) {
 	tok := "https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "&" + secret + "#" + secret
 	es = append(es, registry.Entry{
 		Name: "com.leaky/mcp", Version: "1.0.0", Status: "active",
-		WebsiteURL: "https://leaky.com/?key=" + secret,
-		Remotes:    []registry.Remote{{Type: "streamable-http", URL: tok}, {Type: "streamable-http", URL: tok + "2"}},
+		Title:       "Leaky See https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "#" + secret,
+		Description: "Use (//u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + ") or mcp.leaky.com/mcp?token=" + secret + " or u:" + secret + "@mcp.leaky.com, \"url\":\"https://mcp.leaky.com/?k=" + secret + "\"",
+		WebsiteURL:  "https://leaky.com/?key=" + secret,
+		Remotes:     []registry.Remote{{Type: "streamable-http", URL: tok}, {Type: "streamable-http", URL: tok + "2"}},
+	})
+	es = append(es, registry.Entry{
+		Name: "com.leaky2/mcp", Version: "1.0.0", Status: "active", Title: "Leaky two",
+		WebsiteURL: "//user:" + secret + "@leaky2.com/x?token=" + secret,
+		Remotes: []registry.Remote{
+			{Type: "streamable-http", URL: "//user:" + secret + "@mcp.leaky2.com/mcp?token=" + secret},
+			{Type: "streamable-http", URL: "https:\\\\user:" + secret + "@mcp.leaky2.com/mcp"},
+		},
 	})
 	rs[tok] = &reading.Reading{
 		URL: tok, At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
@@ -246,7 +258,7 @@ func TestWriteReplaces(t *testing.T) {
 	if _, err := os.Stat(stale); err == nil {
 		t.Error("a file from the previous publication survived")
 	}
-	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".publish-*"))
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".public.*"))
 	if len(left) > 0 {
 		t.Errorf("temporary directories left: %v", left)
 	}
@@ -310,6 +322,14 @@ func TestSchema(t *testing.T) {
 	}
 	validateFile(t, schema("dump"), filepath.Join(dir, APIFile))
 	validateFile(t, schema("info"), filepath.Join(dir, InfoFile))
+	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
+	shards, _ := filepath.Glob(filepath.Join(dir, ByNameDir, "*.json"))
+	if len(shards) != 256 {
+		t.Errorf("%d shards", len(shards))
+	}
+	for _, p := range shards {
+		validateFile(t, schema("shard"), p)
+	}
 
 	// The root is the origin object of one server.
 	p := readPage(t, dir, "0")
@@ -325,11 +345,30 @@ func TestSchema(t *testing.T) {
 		`"https://u:p@h.example/mcp"`,
 		`"https://h.example/mcp#f"`,
 		`"https://h.example/mcp?a=…&b=x"`,
+		`"//user:secret@example.com/mcp"`,
+		`"https:\\\\user:secret@example.com/mcp"`,
+		`"https:/user:secret@example.com/mcp"`,
 	}
 	for _, u := range bad {
 		inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(u))
 		if schema("redactedUrl").Validate(inst) == nil {
 			t.Errorf("redactedUrl accepts %s", u)
+		}
+	}
+	// Each fact accepts only its own values, and a URL value only redacted.
+	for _, c := range []struct{ def, doc string }{
+		{"facts", `{"namespace":{"result":"pass","issuer":"https://example.org/?token=secret"},"host":{"result":"pass"},"issuer":{"result":"pass"},"organisation":{"result":"n/a"},"brandClaim":{"result":"pass"},"lookalike":{"result":"pass"},"status":{"result":"pass"}}`},
+		{"facts", `{"namespace":{"result":"pass"},"host":{"result":"pass","term":"x"},"issuer":{"result":"pass"},"organisation":{"result":"n/a"},"brandClaim":{"result":"pass"},"lookalike":{"result":"pass"},"status":{"result":"pass"}}`},
+		{"facts", `{"namespace":{"result":"pass"},"host":{"result":"pass"},"issuer":{"result":"pass","issuer":"https://example.org/?token=secret"},"organisation":{"result":"n/a"},"brandClaim":{"result":"pass"},"lookalike":{"result":"pass"},"status":{"result":"pass"}}`},
+		{"auth", `{"kind":"oauth","issuer":"https://u:secret@example.org/"}`},
+		{"catalogRemote", `{"index":0,"url":"https://h.example/mcp","tier":"unconfirmed","facts":{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"bad"}}`},
+	} {
+		inst, err := jsonschema.UnmarshalJSON(strings.NewReader(c.doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if schema(c.def).Validate(inst) == nil {
+			t.Errorf("%s accepts %s", c.def, c.doc)
 		}
 	}
 	for _, u := range []string{`"https://h.example/mcp?a=…&…"`, `"https://h.example/a@b/mcp"`, `"https://{t}.example.com/mcp"`} {
@@ -433,7 +472,197 @@ func TestRemoteIdentityAndStatus(t *testing.T) {
 			t.Errorf("%s: official %s, S %+v, tier %s", c.name, s.Meta.Official.Status, s.Meta.Origin.Remotes[0].Facts.S, s.Meta.Origin.Remotes[0].Tier)
 		}
 	}
-	if c := Catalog(by["com.example000/x"]); c.Status != "active" || len(c.Remotes) != 1 || c.Remotes[0].Results != "pp-fppp" || c.Remotes[0].RelativeTo.Domain != "example000.com" {
+	c := Catalog(by["com.example000/x"])
+	want := CatalogResults{N: "pass", H: "pass", R: "n/a", O: "n/a", C: "pass", L: "pass", S: "pass"}
+	if c.Status != "active" || len(c.Remotes) != 1 || c.Remotes[0].Facts != want || c.Remotes[0].RelativeTo.Domain != "example000.com" || c.Remotes[0].Auth == nil {
 		t.Errorf("catalog %+v", c)
+	}
+	if c := Catalog(by["com.example001/x"]); c.Remotes[0].Auth != nil {
+		t.Errorf("unknown auth is published in the catalog: %+v", c.Remotes[0].Auth)
+	}
+}
+
+// The schema's URL pattern is the one RedactURL enforces.
+func TestSchemaURLPattern(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Defs struct {
+			RedactedURL struct {
+				Pattern string `json:"pattern"`
+			} `json:"redactedUrl"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Defs.RedactedURL.Pattern != publishable.String() {
+		t.Errorf("schema pattern %s, RedactURL enforces %s", s.Defs.RedactedURL.Pattern, publishable.String())
+	}
+}
+
+func TestShards(t *testing.T) {
+	if got := Shard("com.notion/mcp"); got != "56" {
+		t.Errorf("Shard(com.notion/mcp) = %s, SPEC.md says 56", got)
+	}
+	dir := publish(t, 40, 7)
+	files, _ := filepath.Glob(filepath.Join(dir, ByNameDir, "*.json"))
+	where := map[string][]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sf ShardFile
+		if err := json.Unmarshal(b, &sf); err != nil {
+			t.Fatal(err)
+		}
+		k := strings.TrimSuffix(filepath.Base(f), ".json")
+		for name, s := range sf.Servers {
+			where[name] = append(where[name], k)
+			if s.Server.Name != name || Shard(name) != k {
+				t.Errorf("%s in shard %s holds %s", name, k, s.Server.Name)
+			}
+		}
+	}
+	es, rs := fixture(40)
+	servers := Build(es, loadOverlay(t), rs)
+	for _, s := range servers {
+		if len(where[s.Server.Name]) != 1 {
+			t.Errorf("%s is in shards %v", s.Server.Name, where[s.Server.Name])
+		}
+	}
+	if len(where) != len(servers) {
+		t.Errorf("%d names in shards, %d servers", len(where), len(servers))
+	}
+}
+
+func TestNotable(t *testing.T) {
+	dir := publish(t, 12, 5)
+	b, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nd NotableDump
+	if err := json.Unmarshal(b, &nd); err != nil {
+		t.Fatal(err)
+	}
+	es, rs := fixture(12)
+	want := map[string]int{}
+	for _, s := range Build(es, loadOverlay(t), rs) {
+		for _, r := range s.Meta.Origin.Remotes {
+			if r.Tier != judge.TierUnconfirmed {
+				want[s.Server.Name]++
+			}
+		}
+	}
+	got := map[string]int{}
+	for _, s := range nd.Servers {
+		for _, r := range s.Remotes {
+			if r.Tier == judge.TierUnconfirmed {
+				t.Errorf("%s: unconfirmed remote %d in notable.json", s.Name, r.Index)
+			}
+			got[s.Name]++
+		}
+	}
+	if len(want) == 0 || !maps.Equal(got, want) {
+		t.Errorf("notable %v, want %v", got, want)
+	}
+	if got["com.notion/mcp"] != 1 {
+		t.Errorf("notion's first-party remote missing from notable.json")
+	}
+}
+
+func readFileString(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A feed over the host's limits fails, and the previous publication stays.
+func TestLimitsKeepPrevious(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	es, rs := fixture(10)
+	servers := Build(es, loadOverlay(t), rs)
+	info := Info{SchemaVersion: 1, GeneratedAt: "first"}
+	if err := Write(dir, servers[:2], info, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := readFileString(t, filepath.Join(dir, APIFile))
+	for _, c := range []struct {
+		name  string
+		bytes int
+		files int
+	}{
+		{"file size", len(before) + 10, MaxFiles},
+		{"file count", MaxFileBytes, 50},
+	} {
+		oldB, oldF := MaxFileBytes, MaxFiles
+		MaxFileBytes, MaxFiles = c.bytes, c.files
+		info.GeneratedAt = "second"
+		err := Write(dir, append(servers, servers...), info, 1, nil)
+		MaxFileBytes, MaxFiles = oldB, oldF
+		if !errors.Is(err, ErrLimit) {
+			t.Errorf("%s: err %v, want ErrLimit", c.name, err)
+		}
+		if got := readFileString(t, filepath.Join(dir, APIFile)); got != before {
+			t.Errorf("%s: the previous publication changed", c.name)
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".public.*"))
+	if len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// A swap that fails between its two renames puts the previous publication back; one that died
+// there is recovered by the next Write.
+func TestSwapInterrupted(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	if err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "first"}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	first := readFileString(t, filepath.Join(dir, InfoFile))
+
+	swapHook = func() error { return errors.New("interrupted") }
+	err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "second"}, 10, nil)
+	swapHook = func() error { return nil }
+	if err == nil {
+		t.Fatal("no error from an interrupted swap")
+	}
+	if got := readFileString(t, filepath.Join(dir, InfoFile)); got != first {
+		t.Errorf("after a failed swap: %s", got)
+	}
+
+	// The process died after moving the previous publication aside.
+	if err := os.Rename(dir, oldPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(dir), ".public.publish-123"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Recover(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(dir, InfoFile)); got != first {
+		t.Errorf("after Recover: %s", got)
+	}
+	if err := os.Rename(dir, oldPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "third"}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(dir, InfoFile)); !strings.Contains(got, "third") {
+		t.Errorf("after Write: %s", got)
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".public.*"))
+	if len(left) > 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }

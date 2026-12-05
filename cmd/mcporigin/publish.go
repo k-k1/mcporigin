@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
@@ -14,6 +15,9 @@ import (
 	"github.com/k-k1/mcporigin/internal/reading"
 	"github.com/k-k1/mcporigin/internal/registry"
 )
+
+// warnBytes is where publish starts warning about api.json's size.
+const warnBytes = 20 << 20
 
 func runPublish(args []string) error {
 	fs := flag.NewFlagSet("publish", flag.ExitOnError)
@@ -63,5 +67,10 @@ func runPublish(args []string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
+	// Write refuses a file over the host's cap; warn well before the catalog gets there.
+	if fi, err := os.Stat(filepath.Join(*out, feed.APIFile)); err == nil && fi.Size() > warnBytes {
+		fmt.Fprintf(os.Stderr, "publish: warning: %s is %.1f MiB, over %d MiB; the host's cap is %d MiB (SPEC.md, Feed)\n",
+			feed.APIFile, float64(fi.Size())/(1<<20), warnBytes>>20, feed.MaxFileBytes>>20)
+	}
 	return nil
 }

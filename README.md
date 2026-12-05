@@ -45,7 +45,9 @@ first-party, or why it is not.
 
 - `v0/servers/pages/<cursor>.json`: the Registry's generic API, 100 servers a page, each entry
   annotated under `_meta["dev.mcporigin/origin"]` with every remote's tier, facts and reading;
-- `api.json`: every server in one flat file for catalogs, the facts reduced to their results;
+- `v0/by-name/<shard>.json`: the same entries in 256 files keyed by name, for lookups;
+- `v0/notable.json`: every first-party, third-party and warning remote with its facts;
+- `api.json`: every server in one flat file for search, the facts reduced to their results;
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info and the schema.
 
 URLs are published with every query value replaced by `…`. `SPEC.md` (Feed) describes the layout
