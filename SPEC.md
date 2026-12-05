@@ -280,13 +280,37 @@ still does not have the shape `$defs/redactedUrl` describes (a backslash, a sing
 
 A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
 for URLs: a word (split at white space) is replaced whole by `…` when it holds a scheme separator
-`://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after it in the word), or a
-query or fragment with a value (a `?` or `#` followed later in the word by `=`). Ordinary words
+`://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after it in the word), a
+query or fragment with a value (a `?` or `#` followed later in the word by `=`), or a credential
+prefix or a JSON Web Token as in a path segment above (the entropy rule does not apply to text,
+where public addresses and hashes are written on purpose). Ordinary words
 stay: `#1`, `$0.01/query`, `ibl.ai/agent-chat`, `X/Twitter`, and e-mail addresses, which are not
 secrets and which the Registry publishes. A scheme-less URL with a bare fragment (`h.example/x#y`)
 or a scheme-relative one with a user name but no password (`//name@h.example`) is published as
 written. White space in a text that needed redaction is collapsed to single spaces.
 
-A secret in a URL's path is not recognised and is published as the Registry publishes it.
+A path segment of a remote URL or a `websiteUrl` that looks like a credential is replaced whole by
+`…` (`https://h.example/mcp/c/…`). A segment looks like one when it holds:
+
+- a known credential prefix followed by at least 16 token characters (letters, digits, `_`, `.`,
+  `-`) of which one is a digit, the prefix at the start of the segment or after a character that is
+  not a letter or digit: `sk-`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `ghp_`, `gho_`,
+  `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `glpat-`, `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`,
+  `xapp-`, `AKIA`, `ASIA`, `AIza`, `ya29.`, `hf_`, `npm_`, `pplx-`, `gsk_`, `shpat_`, `shpss_`,
+  `sq0atp-`, `sq0csp-`, `SG.`, `r8_`, `tvly-`, `lin_api_`, `ntn_`, `dop_v1_`;
+- a JSON Web Token: `eyJ` and at least 8 base64url characters, a `.`, and at least 8 more; or
+- a run of 32 or more ASCII letters and digits that is not hexadecimal (in either case, with or
+  without `0x`), mixes upper case, lower case and digits, and has a Shannon entropy of at least 4
+  bits a character: the shape of a random base62 or base64 key.
+
+Hexadecimal runs, UUIDs and shorter or single-case ids are kept. On 2026-12-06 every long run in
+the Registry's published paths was an id: MongoDB-style object ids (24 hex), gist, page and server
+ids (32 hex), UUIDs of documentation sites and Forge apps, a 64-hex widget id, checksummed
+addresses, 20-character project ids. Redacting them would cost the paths a reader needs to
+recognise a server and protect nothing a publisher meant to keep. The rule changed one remote of
+60,057 (a signed token in the path) and no `websiteUrl`. An issuer's path is kept: an issuer is
+what an authorization server states about itself in public metadata, and a client compares it
+verbatim (Atlassian's has a 32-character tenant id). A secret in a path with none of these shapes
+is not recognised and is published as the Registry publishes it.
 Reading errors are published only as their kind: their text carries URLs and, for transport
 errors, the reader's own address.

@@ -53,7 +53,8 @@ first-party, or why it is not.
 - `api.json`: every server in one flat file for search, the facts reduced to their results;
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info and the schema.
 
-URLs are published with every query value replaced by `…`. `SPEC.md` (Feed) describes the layout
+URLs are published with every query value, and every path segment shaped like a credential, replaced
+by `…`. `SPEC.md` (Feed) describes the layout
 and every field.
 
 ## The website

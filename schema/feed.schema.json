@@ -110,7 +110,7 @@
       }
     },
     "redactedUrl": {
-      "description": "A URL as published: no userinfo, no fragment, no backslash, and every query value replaced by \"…\" (an item without \"=\" is replaced whole). A URL that cannot be brought to this shape is published as \"…\".",
+      "description": "A URL as published: no userinfo, no fragment, no backslash, and every query value replaced by \"…\" (an item without \"=\" is replaced whole). A path segment of a remote or website URL shaped like a credential is replaced by \"…\" (SPEC.md, Redaction); an issuer keeps its path. A URL that cannot be brought to this shape is published as \"…\".",
       "type": "string",
       "pattern": "^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#@\\\\]*(/[^?#\\\\]*)?|//[^/?#@\\\\]*(/[^?#\\\\]*)?|[^:/?#@\\\\]*(/([^/?#\\\\][^?#\\\\]*)?)?)(\\?([^=&#\\\\]*=)?…(&([^=&#\\\\]*=)?…)*)?$"
     },
