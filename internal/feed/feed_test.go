@@ -236,7 +236,7 @@ func TestPaging(t *testing.T) {
 
 func TestEmptyFeed(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "public")
-	if err := Write(dir, nil, Info{SchemaVersion: 1}, 10, nil); err != nil {
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	p := readPage(t, dir, "0")
@@ -254,7 +254,7 @@ func TestWriteReplaces(t *testing.T) {
 	if err := os.WriteFile(stale, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(dir, nil, Info{SchemaVersion: 1}, 10, nil); err != nil {
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stale); err == nil {
@@ -610,7 +610,7 @@ func TestLimitsKeepPrevious(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "public")
 	es, rs := fixture(10)
 	servers := Build(es, loadOverlay(t), rs)
-	info := Info{SchemaVersion: 1, GeneratedAt: "first"}
+	info := Info{SchemaVersion: SchemaVersion, GeneratedAt: "first"}
 	if err := Write(dir, servers[:2], info, 10, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -645,13 +645,13 @@ func TestLimitsKeepPrevious(t *testing.T) {
 // there is recovered by the next Write.
 func TestSwapInterrupted(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "public")
-	if err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "first"}, 10, nil); err != nil {
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion, GeneratedAt: "first"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	first := readFileString(t, filepath.Join(dir, InfoFile))
 
 	swapHook = func() error { return errors.New("interrupted") }
-	err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "second"}, 10, nil)
+	err := Write(dir, nil, Info{SchemaVersion: SchemaVersion, GeneratedAt: "second"}, 10, nil)
 	swapHook = func() error { return nil }
 	if err == nil {
 		t.Fatal("no error from an interrupted swap")
@@ -676,7 +676,7 @@ func TestSwapInterrupted(t *testing.T) {
 	if err := os.Rename(dir, oldPath(dir)); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(dir, nil, Info{SchemaVersion: 1, GeneratedAt: "third"}, 10, nil); err != nil {
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion, GeneratedAt: "third"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFileString(t, filepath.Join(dir, InfoFile)); !strings.Contains(got, "third") {
@@ -685,5 +685,58 @@ func TestSwapInterrupted(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".public.*"))
 	if len(left) > 0 {
 		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Every way L can fail is published in the schema's shape, and the shape of schemaVersion 1 (an
+// L fail with similarTo) is refused.
+func TestSchemaLookalike(t *testing.T) {
+	schema := compileSchema(t)
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for url, match := range map[string]string{
+		"https://mcp.g00gle.com/mcp":     "confusable",
+		"https://mcp.gogle.com/mcp":      "editDistance",
+		"https://notion-mcp.com/mcp":     "brandTerm",
+		"https://xn--ggle-55da.com/mcp":  "idn",
+		"https://git--hub.example/mcp":   "confusable",
+		"https://stripe-payments.io/mcp": "brandTerm",
+	} {
+		r := judge.Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil)
+		if r.Facts.L.Match != match || r.Facts.L.Term == "" {
+			t.Errorf("%s: L %+v, want %s with a term", url, r.Facts.L, match)
+		}
+		b, _ := json.Marshal(r.Facts)
+		inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+		if err := schema("facts").Validate(inst); err != nil {
+			t.Errorf("%s: %s: %v", url, b, err)
+		}
+	}
+	rest := `"namespace":{"result":"pass"},"host":{"result":"pass"},"issuer":{"result":"pass"},"organisation":{"result":"n/a"},"brandClaim":{"result":"pass"},"status":{"result":"pass"}`
+	for _, l := range []string{
+		`{"result":"fail","match":"editDistance","domain":"gogle.com","organisation":"google","similarTo":"google.com"}`,
+		`{"result":"fail","match":"typo","domain":"gogle.com","organisation":"google","term":"Google"}`,
+	} {
+		inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(`{` + rest + `,"lookalike":` + l + `}`))
+		if schema("facts").Validate(inst) == nil {
+			t.Errorf("facts accepts lookalike %s", l)
+		}
+	}
+
+	// The schema states the version the code writes.
+	b, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := regexp.MustCompile(`"schemaVersion":\s*\{\s*"const":\s*(\d+)`).FindAllSubmatch(b, -1)
+	if len(ms) != 2 {
+		t.Errorf("schema states schemaVersion in %d places, want 2", len(ms))
+	}
+	for _, m := range ms {
+		if string(m[1]) != fmt.Sprint(SchemaVersion) {
+			t.Errorf("schema states schemaVersion %s, code writes %d", m[1], SchemaVersion)
+		}
 	}
 }

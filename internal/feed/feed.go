@@ -16,10 +16,10 @@ import (
 
 // SchemaVersion is the version of schema/feed.schema.json. It changes when a field is removed or
 // changes meaning; adding an optional field does not change it.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.2-draft"
+const SpecVersion = "0.3-draft"
 
 // Meta keys, as the Registry names its own.
 const (

@@ -1,7 +1,9 @@
 package judge
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/k-k1/mcporigin/internal/overlay"
@@ -157,6 +159,202 @@ func TestOrganisationFact(t *testing.T) {
 		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd).Facts.O
 		if got.Result != c.want || got.Organisation != c.org {
 			t.Errorf("%s %s: O %+v, want %s %q", c.name, c.url, got, c.want, c.org)
+		}
+	}
+}
+
+// L, calibrated on the full Registry of 2026-12-06 (SPEC.md, Calibration). The first group are
+// measured false positives of the earlier rules and must never be warnings again; the second are
+// measured look-alikes that must stay warnings; the third are spellings the Registry does not
+// hold yet, one per rule, so that removing a rule fails a test.
+func TestLookalike(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url   string
+		match, term string // match "" means L passes
+	}{
+		// Measured false positives.
+		{"info.stride/stride", "https://stride.simmons-simmons.com/mcp/", "", ""},         // one edit from "stripe", an ordinary word
+		{"page.stride/stride", "https://www.stride.page/api/mcp/stride", "", ""},          // the same
+		{"io.scripe/mcp", "https://mcp.scripe.io/mcp", "", ""},                            // the same
+		{"com.liner/search", "https://platform.liner.com/api/v1/mcp", "", ""},             // one edit from "linear", an ordinary word
+		{"com.kingsmtp/email", "https://kingmailer.org/mcp", "", ""},                      // "gmail" only inside "kingmailer"
+		{"com.profullstack/c0mpute", "https://c0mpute.com/api/mcp", "", ""},               // imitates compute.googleapis.com's label, not a brand
+		{"io.github.Compuute/compuute-scan-api", "https://scan.compuute.se/mcp/", "", ""}, // the same
+		{"land.compose.routepot/routepot", "https://routepot.compose.land/mcp", "", ""},   // one edit from "composer", a Google API name
+		{"de.firma/rechner", "https://www.firma.de/api/mcp/", "", ""},                     // German for "company", one edit from "figma"
+		{"dev.firma/mcp", "https://mcp.firma.dev/mcp", "", ""},                            // the same
+		{"app.eigma/eigma", "https://my.eigma.app/api/mcp", "", ""},                       // a wiki app, one edit from "figma"
+		{"cc.figa/figa", "https://api.figa.cc/mcp", "", ""},                               // a bills app, one edit from "figma"
+		{"io.github.jirawatp/billing-tracker", "https://bills.jirawat.dev/mcp", "", ""},   // a Thai given name that starts with "jira"
+		{"com.xn--5kvtwv52d/jizhineng-mcp", "https://mcp.xn--5kvtwv52d.com/mcp", "", ""},  // an IDN in its own script
+		{"xn--p1ai.xn--80aidomdaqek/prime-model-spb", "https://xn--80aidomdaqek.xn--p1ai/mcp", "", ""},
+		{"xn--3ds443g.xn--s7y/duan-online", "https://xn--s7y.xn--3ds443g/mcp", "", ""},
+		{"com.xn--5ckxa2e4ez471abqo49zn6s/mcp", "https://xn--5ckxa2e4ez471abqo49zn6s.com/mcp", "", ""},
+
+		// Measured look-alikes.
+		{"com.githubcard/mcp", "https://githubcard.com/mcp", "brandTerm", "GitHub"},
+		{"com.mcpgoogle/search-console", "https://mcpgoogle.com/mcp", "brandTerm", "Google"},
+		{"io.googlemapsapi/mcp-server", "https://api.googlemapsapi.io/mcp", "brandTerm", "Google"},
+		{"com.0dteconfluence/confluence", "https://mcp.0dteconfluence.com/mcp", "brandTerm", "Confluence"},
+		{"io.github.Sagar27888/google-maps-mcp-server", "https://google-maps-mcp-server.vercel.app/mcp", "brandTerm", "Google"},
+		{"locker.github/catalog", "https://github.locker/mcp", "brandTerm", "GitHub"},
+		{"dev.rithub/rithub", "https://rithub.dev/mcp", "editDistance", "GitHub"},
+
+		// One per rule.
+		{"com.g00gle/x", "https://mcp.g00gle.com/mcp", "confusable", "Google"},
+		{"com.str1pe/x", "https://mcp.str1pe.com/mcp", "confusable", "Stripe"}, // an ordinary word, spelt to imitate
+		{"com.figrna/x", "https://mcp.figrna.com/mcp", "confusable", "Figma"},
+		{"com.notlon/mcp", "https://mcp.notlon.com/mcp", "confusable", "Notion"},
+		{"com.gogle/x", "https://mcp.gogle.com/mcp", "editDistance", "Google"},
+		{"com.notion-mcp/x", "https://notion-mcp.com/mcp", "brandTerm", "Notion"},
+		{"com.jira-cloud/x", "https://jira-cloud.com/mcp", "brandTerm", "Jira"},
+		{"com.xn--ggle-55da/x", "https://xn--ggle-55da.com/mcp", "idn", "Google"}, // Cyrillic о in "gооgle"
+		// Ordinary-word brands, used whole or disguised (review of #2).
+		{"com.example/x", "https://stripe-payments.example/mcp", "brandTerm", "Stripe"},
+		{"com.example/x", "https://str1pe-payments.example/mcp", "confusable", "Stripe"},
+		{"com.example/x", "https://str1pepay.example/mcp", "confusable", "Stripe"},
+		{"com.example/x", "https://mcp.stripe.net/mcp", "brandTerm", "Stripe"}, // the brand on another suffix
+		{"com.example/x", "https://linear-login.example/mcp", "brandTerm", "Linear"},
+		{"com.example/x", "https://l1near-login.example/mcp", "confusable", "Linear"},
+		// ...but an ordinary word attached to another stays ordinary.
+		{"app.vercel.stripedwall/x", "https://stripedwall.vercel.app/mcp", "", ""},
+		{"io.linearb/x", "https://mcp.linearb.io/mcp", "", ""}, // LinearB, an engineering-metrics company
+		// Separators inserted into a brand.
+		{"com.example/x", "https://git-hub.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://git--hub.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://githu-b-login.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://no-tion.example/mcp", "confusable", "Notion"},
+		// A letter pair that renders as one letter, split by a separator (review of #2).
+		{"com.example/x", "https://fig-rna.example/mcp", "confusable", "Figma"},
+		{"com.example/x", "https://figr-na.example/mcp", "confusable", "Figma"},
+		// Ordinary words beside each other stay ordinary.
+		{"com.example/x", "https://fig-tree.example/mcp", "", ""},
+		{"com.example/x", "https://learn-more.example/mcp", "", ""},
+		{"com.example/x", "https://turn-key.example/mcp", "", ""},
+		// The organisation's own domain, and a label one edit from a five-letter brand, pass.
+		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", "", ""},
+		{"com.fignma/x", "https://mcp.fignma.com/mcp", "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil)
+		L := got.Facts.L
+		want := Pass
+		if c.match != "" {
+			want = Fail
+		}
+		if L.Result != want || L.Match != c.match || L.Term != c.term {
+			t.Errorf("%s %s: L %+v, want %s %q %q", c.name, c.url, L, want, c.match, c.term)
+		}
+		if (got.Tier == TierWarning) != (c.match != "") {
+			t.Errorf("%s %s: tier %s, reasons %v", c.name, c.url, got.Tier, got.Reasons)
+		}
+	}
+}
+
+func TestSkeleton(t *testing.T) {
+	for in, want := range map[string]string{
+		"g00gle":  "google",
+		"gооgle":  "google", // Cyrillic о
+		"github":  "glthub",
+		"g1thub":  "glthub",
+		"figrna":  "flgma",
+		"nötion":  "notlon",
+		"vvercel": "wercel",
+	} {
+		if got := skeleton(in); got != want {
+			t.Errorf("skeleton(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A Unicode host and its punycode spelling are the same domain and give the same L, reported as
+// an IDN, under an ASCII and under an internationalised public suffix alike.
+func TestLookalikeIDNSpellings(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		unicode, punycode, domain, term string
+	}{
+		{"https://gооgle.com/mcp", "https://xn--ggle-55da.com/mcp", "xn--ggle-55da.com", "Google"},
+		{"https://mcp.gооgle.рф/mcp", "https://mcp.xn--ggle-55da.xn--p1ai/mcp", "xn--ggle-55da.xn--p1ai", "Google"},
+		{"https://nоtion-mcp.com/mcp", "https://xn--ntion-mcp-02h.com/mcp", "xn--ntion-mcp-02h.com", "Notion"},
+		{"https://прайм.рф/mcp", "https://xn--80asjjf.xn--p1ai/mcp", "", ""},
+		{"https://短.在线/mcp", "https://xn--s7y.xn--3ds443g/mcp", "", ""},
+	} {
+		var facts [2]Fact
+		for i, u := range []string{c.unicode, c.punycode} {
+			facts[i] = Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, nil).Facts.L
+		}
+		if facts[0] != facts[1] {
+			t.Errorf("%s and %s differ: %+v, %+v", c.unicode, c.punycode, facts[0], facts[1])
+		}
+		L := facts[1]
+		if c.term == "" {
+			if L.Result != Pass {
+				t.Errorf("%s: L %+v, want pass", c.punycode, L)
+			}
+			continue
+		}
+		if L.Result != Fail || L.Match != "idn" || L.Domain != c.domain || L.Term != c.term {
+			t.Errorf("%s: L %+v, want idn %s %s", c.punycode, L, c.domain, c.term)
+		}
+	}
+}
+
+// Every remote of the calibration (SPEC.md, Calibration) keeps the L its classification was made
+// against: a measured false positive cannot come back unnoticed.
+func TestCalibration(t *testing.T) {
+	ov := loadOverlay(t)
+	b, err := os.ReadFile(filepath.Join("testdata", "lookalike-calibration-2026-12-06.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 8 {
+			t.Fatalf("%d fields: %q", len(f), line)
+		}
+		class, name, url, match, term := f[0], f[3], f[4], f[5], f[6]
+		n++
+		L := Judge(registry.Entry{Name: name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil).Facts.L
+		got, gotTerm := L.Match, L.Term
+		if L.Result == Pass {
+			got, gotTerm = "pass", "-"
+		}
+		if got != match || gotTerm != term {
+			t.Errorf("%s %s: L %s %q, calibrated as %s %q", name, url, got, gotTerm, match, term)
+		}
+		if (class == "FP") != (match == "pass") {
+			t.Errorf("%s: class %s but calibrated L %s", name, class, match)
+		}
+	}
+	if n != 32 {
+		t.Errorf("%d rows, want 32 (31 old fails and one new)", n)
+	}
+}
+
+// An issuer is read in the same ASCII form as the remote's host: a fullwidth or Unicode spelling
+// of the same issuer gives the same R and tier (review of #2).
+func TestIssuerSpellings(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url, ascii, other, match, tier string
+	}{
+		{"app.aalto/aalto", "https://aalto.app/mcp", "https://team.supabase.co/auth/v1", "https://team.ｓｕｐａｂａｓｅ.co/auth/v1", "identityProvider", TierFirstParty},
+		{"com.notion/mcp", "https://mcp.notion.com/mcp", "https://mcp.notion.com", "https://mcp.ＮＯＴＩＯＮ.com", "sameDomain", TierFirstParty},
+		{"com.example/x", "https://mcp.example.com/mcp", "https://accounts.google.com", "https://accounts.ｇｏｏｇｌｅ.com", "", TierWarning},
+	} {
+		var got [2]Result
+		for i, iss := range []string{c.ascii, c.other} {
+			got[i] = Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, oauth(iss))
+		}
+		for i, r := range got {
+			if r.Facts.R.Match != c.match || r.Tier != c.tier || r.Facts.R.IssuerDomain != got[0].Facts.R.IssuerDomain {
+				t.Errorf("%s issuer %d: R %+v, tier %s; want match %q, tier %s", c.name, i, r.Facts.R, r.Tier, c.match, c.tier)
+			}
 		}
 	}
 }
