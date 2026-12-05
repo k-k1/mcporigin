@@ -1,0 +1,357 @@
+// Package judge computes the facts and the tier of SPEC.md for one remote. It is pure: the
+// registry entry, the overlay and an optional reading in, a Result out.
+package judge
+
+import (
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/reading"
+	"github.com/k-k1/mcporigin/internal/registry"
+)
+
+// Fact results.
+const (
+	Pass    = "pass"
+	Fail    = "fail"
+	Unknown = "unknown"
+	NA      = "n/a"
+)
+
+// Tiers, in the order SPEC.md tries them.
+const (
+	TierWarning     = "warning"
+	TierThirdParty  = "third-party"
+	TierFirstParty  = "first-party"
+	TierUnconfirmed = "unconfirmed"
+)
+
+type Fact struct {
+	Result string `json:"result"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type Facts struct {
+	N Fact `json:"namespace"`
+	H Fact `json:"host"`
+	R Fact `json:"issuer"`
+	O Fact `json:"organisation"`
+	C Fact `json:"brandClaim"`
+	L Fact `json:"lookalike"`
+	S Fact `json:"status"`
+}
+
+type Result struct {
+	URL  string `json:"url"`
+	Tier string `json:"tier"`
+	// RelativeTo names the domain or organisation a first-party tier is relative to (SPEC.md:
+	// a client must show it).
+	RelativeTo string   `json:"relativeTo,omitempty"`
+	Reasons    []string `json:"reasons,omitempty"`
+	Facts      Facts    `json:"facts"`
+	ReadAt     string   `json:"readAt,omitempty"`
+}
+
+// Registrable returns the eTLD+1 of host by the Public Suffix List, private section included, or
+// "" when host has none (an IP literal, a bare public suffix).
+func Registrable(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	r, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return ""
+	}
+	return r
+}
+
+// NamespaceDomain returns D for a reverse-DNS namespace, or the GitHub account for an
+// io.github.* one.
+func NamespaceDomain(name string) (domain, githubAccount string) {
+	ns, _, _ := strings.Cut(name, "/")
+	if acct, ok := strings.CutPrefix(ns, "io.github."); ok {
+		return "", acct
+	}
+	labels := strings.Split(strings.ToLower(ns), ".")
+	for i, j := 0, len(labels)-1; i < j; i, j = i+1, j-1 {
+		labels[i], labels[j] = labels[j], labels[i]
+	}
+	return strings.Join(labels, "."), ""
+}
+
+func within(host, d string) bool {
+	return host == d || strings.HasSuffix(host, "."+d)
+}
+
+// Judge computes one remote's result.
+func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading) Result {
+	res := Result{URL: rem.URL}
+	f := &res.Facts
+	if rd != nil {
+		res.ReadAt = rd.At
+	}
+
+	switch e.Status {
+	case "active":
+		f.S = Fact{Result: Pass}
+	case "":
+		f.S = Fact{Result: Unknown}
+	default:
+		f.S = Fact{Result: Fail, Detail: e.Status}
+	}
+
+	u, err := url.Parse(rem.URL)
+	hostVar := strings.Contains(hostPart(rem.URL), "{")
+	host := ""
+	if err == nil && !hostVar {
+		host = strings.ToLower(u.Hostname())
+	}
+	hostReg := Registrable(host)
+	_, ipErr := netip.ParseAddr(host)
+	isIP := host != "" && ipErr == nil
+	https := err == nil && u.Scheme == "https"
+
+	d, gh := NamespaceDomain(e.Name)
+	switch {
+	case d != "":
+		f.N = Fact{Result: Pass, Detail: d}
+	default:
+		f.N = Fact{Result: Fail, Detail: "GitHub account " + gh}
+	}
+
+	switch {
+	case hostVar:
+		f.H = Fact{Result: Unknown, Detail: "variable in host"}
+	case host == "":
+		f.H = Fact{Result: Fail, Detail: "no host"}
+	case !https || isIP:
+		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal"}
+	case d == "":
+		f.H = Fact{Result: NA, Detail: host}
+	case within(host, d):
+		f.H = Fact{Result: Pass, Detail: host + " is within " + d}
+	default:
+		f.H = Fact{Result: Fail, Detail: host + " is not within " + d}
+	}
+
+	issuerReg := ""
+	switch {
+	case hostVar || host == "":
+		f.R = Fact{Result: Unknown}
+	case rd == nil:
+		f.R = Fact{Result: Unknown, Detail: "not read yet"}
+	case rd.Issuer == "" && !rd.Challenge && len(rd.AuthorizationServers) == 0:
+		f.R = Fact{Result: NA, Detail: "no OAuth challenge or metadata"}
+	case rd.Issuer == "":
+		f.R = Fact{Result: Unknown, Detail: "OAuth found but no valid authorization server metadata: " + rd.Error}
+	default:
+		iu, err := url.Parse(rd.Issuer)
+		if err == nil {
+			issuerReg = Registrable(iu.Hostname())
+		}
+		switch {
+		case issuerReg != "" && issuerReg == hostReg:
+			f.R = Fact{Result: Pass, Detail: rd.Issuer + " shares " + hostReg}
+		case issuerReg != "" && ov.ByDomain(issuerReg) != nil && ov.ByDomain(issuerReg) == ov.ByDomain(hostReg):
+			f.R = Fact{Result: Pass, Detail: rd.Issuer + " and " + hostReg + " are both " + ov.ByDomain(issuerReg).Name}
+		case issuerReg != "" && ov.IdentityProvider(issuerReg) != nil:
+			f.R = Fact{Result: Pass, Detail: rd.Issuer + " is delegated identity provider " + ov.IdentityProvider(issuerReg).Name}
+		default:
+			f.R = Fact{Result: Fail, Detail: rd.Issuer + " is not on " + hostReg}
+		}
+	}
+
+	f.O = organisationFact(ov, d, gh, hostReg, issuerReg, f.R)
+	f.C = brandClaim(ov, e, hostReg)
+	f.L = lookalike(ov, d, hostReg)
+
+	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
+	return res
+}
+
+func hostPart(raw string) string {
+	_, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return ""
+	}
+	h, _, _ := strings.Cut(rest, "/")
+	return h
+}
+
+func organisationFact(ov *overlay.Overlay, d, gh, hostReg, issuerReg string, r Fact) Fact {
+	var nsOrg *overlay.Organisation
+	if d != "" {
+		nsOrg = ov.ByDomain(Registrable(d))
+	} else {
+		nsOrg = ov.ByGitHub(gh)
+	}
+	hostOrg := ov.ByDomain(hostReg)
+	if nsOrg == nil || hostOrg == nil || nsOrg != hostOrg {
+		return Fact{Result: Fail}
+	}
+	switch r.Result {
+	case NA:
+		return Fact{Result: Pass, Detail: nsOrg.Name}
+	case Unknown:
+		return Fact{Result: Unknown, Detail: nsOrg.Name + ", issuer not read"}
+	}
+	if ov.ByDomain(issuerReg) == nsOrg {
+		return Fact{Result: Pass, Detail: nsOrg.Name}
+	}
+	return Fact{Result: Fail, Detail: "issuer outside " + nsOrg.Name}
+}
+
+var wordCache = map[string]*regexp.Regexp{}
+
+// wordRe matches term as a whole word: bounded by anything that is not a letter or digit. The
+// regexp word boundary treats "_" as a letter and would miss "notion_connect".
+func wordRe(term string) *regexp.Regexp {
+	if re, ok := wordCache[term]; ok {
+		return re
+	}
+	re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])` + regexp.QuoteMeta(term) + `($|[^\p{L}\p{N}])`)
+	wordCache[term] = re
+	return re
+}
+
+// brandClaim looks only at what an entry says it *is*: its name and title, and the site it points
+// to. Descriptions are left out because a vendor's own server routinely names the services it
+// works with, and that is not a claim to be them.
+func brandClaim(ov *overlay.Overlay, e registry.Entry, hostReg string) Fact {
+	// The namespace is left out: it is a domain, which H and L judge. "app.vercel.x" names the
+	// platform it is hosted on, not a claim to be the platform.
+	_, server, _ := strings.Cut(e.Name, "/")
+	nameTitle := server + " " + e.Title
+	siteReg := ""
+	if su, err := url.Parse(e.WebsiteURL); err == nil {
+		siteReg = Registrable(su.Hostname())
+	}
+	for i := range ov.Organisations {
+		org := &ov.Organisations[i]
+		if hostReg != "" && org.Owns(hostReg) {
+			continue
+		}
+		for _, b := range org.Brands {
+			text := nameTitle
+			if b.CommonWord {
+				text = server
+			}
+			if wordRe(b.Term).MatchString(text) {
+				return Fact{Result: Fail, Detail: "named for " + org.Name + " (" + b.Term + "), run on " + orNone(hostReg)}
+			}
+		}
+		if siteReg != "" && org.Owns(siteReg) {
+			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + orNone(hostReg)}
+		}
+	}
+	return Fact{Result: Pass}
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "an unknown host"
+	}
+	return s
+}
+
+// label returns the registrable domain without its public suffix: "notion" for "notion.com".
+func label(reg string) string {
+	suffix, _ := publicsuffix.PublicSuffix(reg)
+	return strings.TrimSuffix(strings.TrimSuffix(reg, suffix), ".")
+}
+
+func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
+	for _, reg := range []string{Registrable(d), hostReg} {
+		if reg == "" || ov.ByDomain(reg) != nil {
+			continue
+		}
+		l := label(reg)
+		if strings.HasPrefix(l, "xn--") || strings.Contains(l, ".xn--") {
+			return Fact{Result: Fail, Detail: reg + " is an IDN no organisation lists"}
+		}
+		for i := range ov.Organisations {
+			org := &ov.Organisations[i]
+			for _, od := range org.Domains {
+				if ol := label(od); len(ol) >= 5 && editDistance(l, ol) == 1 {
+					return Fact{Result: Fail, Detail: reg + " is one edit from " + od}
+				}
+			}
+			for _, b := range org.Brands {
+				t := strings.ToLower(b.Term)
+				if b.CommonWord || len(t) < 4 {
+					continue
+				}
+				if l != t && strings.Contains(l, t) {
+					return Fact{Result: Fail, Detail: reg + " contains " + org.Name + "'s brand " + b.Term}
+				}
+			}
+		}
+	}
+	return Fact{Result: Pass}
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
+}
+
+func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string, []string) {
+	var warn []string
+	if f.L.Result == Fail {
+		warn = append(warn, "look-alike: "+f.L.Detail)
+	}
+	if f.S.Detail == "deleted" {
+		warn = append(warn, "deleted from the Registry")
+	}
+	if f.R.Result == Fail {
+		warn = append(warn, "token issuer: "+f.R.Detail)
+	}
+	if !hostVar && !noHost && (!https || isIP) {
+		warn = append(warn, "not https, or an IP literal")
+	}
+	if len(warn) > 0 {
+		return TierWarning, "", warn
+	}
+	if f.C.Result == Fail {
+		return TierThirdParty, "", []string{f.C.Detail}
+	}
+	if f.S.Result == Pass {
+		if f.O.Result == Pass {
+			return TierFirstParty, f.O.Detail, nil
+		}
+		if f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA) {
+			return TierFirstParty, d, nil
+		}
+	}
+	var why []string
+	switch {
+	case f.S.Result == Fail:
+		why = append(why, "Registry status "+f.S.Detail)
+	case f.R.Result == Unknown && f.H.Result == Pass:
+		why = append(why, "token issuer not confirmed: "+strings.TrimSpace(f.R.Detail))
+	case f.N.Result == Fail:
+		why = append(why, "the namespace is a GitHub account, which does not bind a host")
+	case f.H.Result != Pass:
+		why = append(why, "host: "+f.H.Detail)
+	}
+	return TierUnconfirmed, "", why
+}

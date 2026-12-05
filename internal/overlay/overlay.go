@@ -1,0 +1,112 @@
+// Package overlay loads overlay/organisations.json and answers which organisation a registrable
+// domain or a GitHub account belongs to.
+package overlay
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Brand struct {
+	Term       string `json:"term"`
+	CommonWord bool   `json:"commonWord,omitempty"`
+}
+
+type Evidence struct {
+	Date string `json:"date"`
+	Note string `json:"note"`
+	URL  string `json:"url,omitempty"`
+}
+
+type Organisation struct {
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Domains  []string   `json:"domains"`
+	GitHub   []string   `json:"github,omitempty"`
+	Brands   []Brand    `json:"brands"`
+	Evidence []Evidence `json:"evidence"`
+}
+
+type IdentityProvider struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+}
+
+type Overlay struct {
+	Organisations              []Organisation     `json:"organisations"`
+	DelegatedIdentityProviders []IdentityProvider `json:"delegatedIdentityProviders"`
+
+	byDomain map[string]*Organisation
+	byGitHub map[string]*Organisation
+	idp      map[string]*IdentityProvider
+}
+
+// Load reads and indexes an overlay file. A domain or account listed under two organisations is an
+// error: it would make O depend on the order of the file.
+func Load(path string) (*Overlay, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var o Overlay
+	if err := json.Unmarshal(b, &o); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &o, o.index()
+}
+
+func (o *Overlay) index() error {
+	o.byDomain, o.byGitHub, o.idp = map[string]*Organisation{}, map[string]*Organisation{}, map[string]*IdentityProvider{}
+	for i := range o.Organisations {
+		org := &o.Organisations[i]
+		for _, d := range org.Domains {
+			d = strings.ToLower(d)
+			if prev, ok := o.byDomain[d]; ok {
+				return fmt.Errorf("domain %s is listed under %s and %s", d, prev.ID, org.ID)
+			}
+			o.byDomain[d] = org
+		}
+		for _, g := range org.GitHub {
+			g = strings.ToLower(g)
+			if prev, ok := o.byGitHub[g]; ok {
+				return fmt.Errorf("github account %s is listed under %s and %s", g, prev.ID, org.ID)
+			}
+			o.byGitHub[g] = org
+		}
+	}
+	for i := range o.DelegatedIdentityProviders {
+		p := &o.DelegatedIdentityProviders[i]
+		for _, d := range p.Domains {
+			o.idp[strings.ToLower(d)] = p
+		}
+	}
+	return nil
+}
+
+// ByDomain returns the organisation that owns a registrable domain, or nil.
+func (o *Overlay) ByDomain(registrable string) *Organisation {
+	return o.byDomain[strings.ToLower(registrable)]
+}
+
+// ByGitHub returns the organisation that owns a GitHub account, or nil.
+func (o *Overlay) ByGitHub(account string) *Organisation {
+	return o.byGitHub[strings.ToLower(account)]
+}
+
+// IdentityProvider returns the delegated identity provider that owns a registrable domain, or nil.
+func (o *Overlay) IdentityProvider(registrable string) *IdentityProvider {
+	return o.idp[strings.ToLower(registrable)]
+}
+
+// Owns reports whether the organisation lists the registrable domain.
+func (org *Organisation) Owns(registrable string) bool {
+	for _, d := range org.Domains {
+		if strings.EqualFold(d, registrable) {
+			return true
+		}
+	}
+	return false
+}

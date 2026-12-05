@@ -17,8 +17,8 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **design draft**. The specification and the first organisations are here. The
-> scheduled readings and the published feed do not exist yet.
+> Status: **early**. The specification, the first organisations and a daily job that reads the
+> Registry's remotes are here. The feed is not published yet.
 
 ## What it is not
 
@@ -36,6 +36,8 @@ first-party, or why it is not.
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers) |
+| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run |
 
 ## Contributing an organisation
 

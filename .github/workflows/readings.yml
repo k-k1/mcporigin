@@ -1,0 +1,72 @@
+name: readings
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Most remotes to read"
+        default: "6000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readings
+  cancel-in-progress: false
+
+jobs:
+  readings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go build -o mcporigin ./cmd/mcporigin
+
+      # The readings are the state: rebuilding them from nothing takes days of daily runs.
+      - name: Restore readings
+        uses: actions/cache/restore@v4
+        with:
+          path: data/readings.json
+          key: readings-${{ github.run_id }}
+          restore-keys: readings-
+
+      - run: ./mcporigin sync
+      - run: ./mcporigin read --max "${{ inputs.max || '6000' }}" --budget 20m
+      - run: ./mcporigin judge
+
+      - name: Save readings
+        if: always() && hashFiles('data/readings.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/readings.json
+          key: readings-${{ github.run_id }}
+
+      - name: Summary
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          s = json.load(open("data/summary.json"))
+          print(f"servers {s['servers']}, remotes {s['remotes']}, read {s['read']}\n")
+          print("| tier | remotes |\n|---|---|")
+          for k, v in sorted(s["tiers"].items()):
+              print(f"| {k} | {v} |")
+          print("\n| organisation | first-party remotes |\n|---|---|")
+          for k, v in sorted(s["organisations"].items()):
+              print(f"| {k} | {len(v)} |")
+          PY
+          gzip -k data/origin.json data/readings.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: |
+            data/origin.json.gz
+            data/readings.json.gz
+            data/summary.json
+          retention-days: 14

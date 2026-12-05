@@ -70,7 +70,21 @@
       "name": "Google",
       "domains": [
         "google.com",
-        "googleapis.com"
+        "androidmanagement.googleapis.com",
+        "bigtableadmin.googleapis.com",
+        "composer.googleapis.com",
+        "compute.googleapis.com",
+        "container.googleapis.com",
+        "datastream.googleapis.com",
+        "design.googleapis.com",
+        "developerknowledge.googleapis.com",
+        "firestore.googleapis.com",
+        "mapstools.googleapis.com",
+        "memorystore.googleapis.com",
+        "monitoring.googleapis.com",
+        "run.googleapis.com",
+        "sqladmin.googleapis.com",
+        "stitch.googleapis.com"
       ],
       "brands": [
         {
@@ -82,8 +96,16 @@
       ],
       "evidence": [
         {
+          "date": "2026-12-06",
+          "note": "googleapis.com is a public suffix (Public Suffix List, private section), so each <service>.googleapis.com host is its own registrable domain and is listed one by one. Listing googleapis.com itself would also cover hosts Google's customers control, such as virtual-hosted storage buckets."
+        },
+        {
+          "date": "2026-12-06",
+          "note": "Each listed googleapis.com host is the remote of an active Registry entry com.googleapis.<service>/mcp. Publishing under com.googleapis requires proving googleapis.com."
+        },
+        {
           "date": "2026-12-05",
-          "note": "Registry com.googleapis.<service>/mcp entries at https://<service>.googleapis.com/mcp. Google Workspace MCP servers (for example gmailmcp.googleapis.com) name https://accounts.google.com as their authorization server, on another registrable domain."
+          "note": "Google Workspace MCP servers name https://accounts.google.com as their authorization server, which is on google.com."
         }
       ]
     },
