@@ -1,5 +1,7 @@
 # mcporigin specification (draft)
 
+Version: `0.1-draft`. The feed states the version it was computed by (`specVersion`).
+
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
 client that re-checks, follow it.
@@ -100,15 +102,102 @@ and look-alikes measured against them, are what pick out the services people mea
 
 ## Feed
 
-Published as static files, in two shapes:
+Published as static files by `mcporigin publish`, computed from the same inputs as the judgement
+(the Registry list, the overlay and the readings). `schema/feed.schema.json` defines every object;
+its root is the object under `_meta["dev.mcporigin/origin"]`, and its `$defs` define a page, the
+catalog and the publication info. The schema is published with the feed, at its `$id`.
 
-- `/v0/servers`: the Registry's generic API, with each entry's
-  `_meta["dev.mcporigin/origin"]` holding the facts, the readings and the tier for each remote.
-- `/api.json`: the whole set in one file.
+### Layout
 
-The exact object is defined by `schema/feed.schema.json`, which is not written yet.
+| Path | What |
+|---|---|
+| `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
+| `/api.json` | The catalog: every server in one unindented file (`$defs/dump`). |
+| `/v0/origin.json` | The publication info alone (`$defs/info`). |
+| `/schema/feed.schema.json` | The schema. |
+
+Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
+one that ignored `?cursor=` would send a generic client round page 1 forever. A function in front
+of the files maps `/v0/servers` to page `0` and `/v0/servers?cursor=X` to page `X`. `limit` is not
+honoured. A cursor names a page of one publication; a client that pages across a new publication
+can see a server twice or miss one, and should restart when `generatedAt` changes.
+
+### Which servers
+
+Every server version `sync` keeps (the latest version of every server with a remote, deleted and
+deprecated ones included) that has at least one `streamable-http` remote. A server with only other
+remote types is not judged and not published.
+
+### A page
+
+Each item has the Registry's shape:
+
+- `server`: the subset of `server.json` mcporigin keeps: `name`, `version`, `title`,
+  `description`, `websiteUrl`, and `remotes` with `type` and `url`. Packages, remote headers and
+  variables are not kept. A client that needs them reads the full `server.json` from the Registry
+  by name and version.
+- `_meta["io.modelcontextprotocol.registry/official"]`: `status`, `updatedAt` and `isLatest`, as the
+  Registry gave them when listed.
+- `_meta["dev.mcporigin/origin"]`: `schemaVersion`, the server's `name` and `version` (so the object
+  identifies itself when taken out of its entry), and one item in `remotes` per `streamable-http`
+  remote.
+
+Each page also carries the publication info under its own `_meta["dev.mcporigin/origin"]`:
+`schemaVersion`, `specVersion` (the version this document states), `generatedAt`, the overlay's
+`sha256` and, when known, its git `commit`, and the counts.
+
+### A remote
+
+A remote is identified by the server's name, its version and `index`, its position in the
+Registry's `server.remotes[]` (other remote types keep their places, so indexes can skip).
+
+| Field | What |
+|---|---|
+| `url` | The remote URL, redacted (below). |
+| `tier` | The tier. |
+| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain}`, the namespace domain D. |
+| `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
+| `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
+| `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
+| `readAt` | When the reading was taken; absent when the remote has not been read. |
+| `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
+
+Each fact has `result` (`pass`, `fail`, `unknown`, `n/a`), a `detail` for people (not a stable
+interface), and the values it was computed from, when they exist:
+
+| Fact | Values |
+|---|---|
+| N | `namespaceDomain` (D), or `githubAccount` |
+| H | `host`, `namespaceDomain` |
+| R | `issuer` (redacted), `issuerDomain`, `hostDomain`; on a pass `match`: `sameDomain`, `organisation` (with `organisation`), or `identityProvider` (with `identityProvider`, an overlay id) |
+| O | `organisation`, when the namespace and the host belong to one; `hostDomain`, `issuerDomain` |
+| C | `hostDomain`; on a fail `organisation` and `match`: `term` (with `term`) or `websiteUrl` (with `websiteDomain`) |
+| L | on a fail `domain`, `match`: `idn`, `editDistance` (with `organisation`, `similarTo`) or `brandTerm` (with `organisation`, `term`) |
+| S | `status` |
+
+### The catalog
+
+`/api.json` is for clients that want everything at once, such as a catalog page. Cloudflare Pages
+serves at most 25 MiB per file, and the Registry's shape repeats much (each name and URL twice,
+the official metadata, a description up to a few hundred bytes): on 2026-12-06 it came to 33 MiB
+even without facts and descriptions. So the catalog is flat: `{info, servers}`, each server with
+`name`, `version`, `title`, `websiteUrl`, `status` and `remotes`, each remote with `index`, `url`,
+`tier`, `relativeTo`, `auth`, `readAt` and `results`, the seven facts' results as one string in the
+order N H R O C L S (`p` pass, `f` fail, `u` unknown, `-` n/a). Descriptions, fact values, reasons
+and reading outcomes are on the pages. On 2026-12-06 the catalog was 16 MiB (1.9 MiB compressed)
+for 58,589 servers. It is not shipped compressed: the host compresses on the fly.
+
+### Versions
+
+`schemaVersion` changes when a field is removed or changes meaning; adding an optional field does
+not change it. A client should ignore fields it does not know.
+
+### Redaction
 
 The feed never republishes a query string's values. Some publishers put a token in a remote's
-URL (`?token=…`); the Registry publishes it, but mcporigin does not repeat it. A remote is
-identified in the feed by the server's name, its version and the remote's index, and its URL is
-published with every query value replaced by `…`.
+URL (`?token=…`); the Registry publishes it, but mcporigin does not repeat it. Every URL in the
+feed (remote, `websiteUrl`, issuer) is published without userinfo or fragment and with every
+query value replaced by `…`, keys kept (`?token=…&x=…`); a query item without `=` is replaced
+whole. A secret in a URL's path is not recognised and is published as the Registry publishes it.
+Reading errors are published only as their kind: their text carries URLs and, for transport
+errors, the reader's own address.

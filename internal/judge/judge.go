@@ -32,9 +32,26 @@ const (
 	TierUnconfirmed = "unconfirmed"
 )
 
+// Fact is one fact's result, a human-readable detail, and the values it was computed from. Which
+// values a fact carries is listed in SPEC.md (Feed) and schema/feed.schema.json.
 type Fact struct {
 	Result string `json:"result"`
 	Detail string `json:"detail,omitempty"`
+
+	NamespaceDomain  string `json:"namespaceDomain,omitempty"`
+	GitHubAccount    string `json:"githubAccount,omitempty"`
+	Host             string `json:"host,omitempty"`
+	HostDomain       string `json:"hostDomain,omitempty"`
+	Issuer           string `json:"issuer,omitempty"`
+	IssuerDomain     string `json:"issuerDomain,omitempty"`
+	WebsiteDomain    string `json:"websiteDomain,omitempty"`
+	Domain           string `json:"domain,omitempty"`
+	Organisation     string `json:"organisation,omitempty"` // an overlay organisation's id
+	IdentityProvider string `json:"identityProvider,omitempty"`
+	Match            string `json:"match,omitempty"` // how a pass or fail was reached
+	Term             string `json:"term,omitempty"`
+	SimilarTo        string `json:"similarTo,omitempty"`
+	Status           string `json:"status,omitempty"`
 }
 
 type Facts struct {
@@ -142,11 +159,11 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 
 	switch e.Status {
 	case "active":
-		f.S = Fact{Result: Pass}
+		f.S = Fact{Result: Pass, Status: e.Status}
 	case "":
 		f.S = Fact{Result: Unknown}
 	default:
-		f.S = Fact{Result: Fail, Detail: e.Status}
+		f.S = Fact{Result: Fail, Detail: e.Status, Status: e.Status}
 	}
 
 	u, err := url.Parse(rem.URL)
@@ -163,9 +180,9 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	d, gh := NamespaceDomain(e.Name)
 	switch {
 	case d != "":
-		f.N = Fact{Result: Pass, Detail: d}
+		f.N = Fact{Result: Pass, Detail: d, NamespaceDomain: d}
 	default:
-		f.N = Fact{Result: Fail, Detail: "GitHub account " + gh}
+		f.N = Fact{Result: Fail, Detail: "GitHub account " + gh, GitHubAccount: gh}
 	}
 
 	switch {
@@ -174,13 +191,13 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	case host == "":
 		f.H = Fact{Result: Fail, Detail: "no host"}
 	case !https || isIP:
-		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal"}
+		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal", Host: host, NamespaceDomain: d}
 	case d == "":
-		f.H = Fact{Result: NA, Detail: host}
+		f.H = Fact{Result: NA, Detail: host, Host: host}
 	case within(host, d):
-		f.H = Fact{Result: Pass, Detail: host + " is within " + d}
+		f.H = Fact{Result: Pass, Detail: host + " is within " + d, Host: host, NamespaceDomain: d}
 	default:
-		f.H = Fact{Result: Fail, Detail: host + " is not within " + d}
+		f.H = Fact{Result: Fail, Detail: host + " is not within " + d, Host: host, NamespaceDomain: d}
 	}
 
 	issuerReg := ""
@@ -207,15 +224,24 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			issuerHost = strings.ToLower(iu.Hostname())
 			issuerReg = Registrable(issuerHost)
 		}
+		base := Fact{Issuer: rd.Issuer, IssuerDomain: issuerReg, HostDomain: hostReg}
 		switch {
 		case issuerReg != "" && issuerReg == hostReg:
-			f.R = Fact{Result: Pass, Detail: rd.Issuer + " shares " + hostReg}
+			f.R = base
+			f.R.Result, f.R.Match, f.R.Detail = Pass, "sameDomain", rd.Issuer+" shares "+hostReg
 		case issuerReg != "" && ov.ByDomain(issuerReg) != nil && ov.ByDomain(issuerReg) == ov.ByDomain(hostReg):
-			f.R = Fact{Result: Pass, Detail: rd.Issuer + " and " + hostReg + " are both " + ov.ByDomain(issuerReg).Name}
+			org := ov.ByDomain(issuerReg)
+			f.R = base
+			f.R.Result, f.R.Match, f.R.Organisation = Pass, "organisation", org.ID
+			f.R.Detail = rd.Issuer + " and " + hostReg + " are both " + org.Name
 		case issuerHost != "" && ov.IdentityProvider(issuerHost) != nil:
-			f.R = Fact{Result: Pass, Detail: rd.Issuer + " is delegated identity provider " + ov.IdentityProvider(issuerHost).Name}
+			idp := ov.IdentityProvider(issuerHost)
+			f.R = base
+			f.R.Result, f.R.Match, f.R.IdentityProvider = Pass, "identityProvider", idp.ID
+			f.R.Detail = rd.Issuer + " is delegated identity provider " + idp.Name
 		default:
-			f.R = Fact{Result: Fail, Detail: rd.Issuer + " is not on " + hostReg}
+			f.R = base
+			f.R.Result, f.R.Detail = Fail, rd.Issuer+" is not on "+hostReg
 		}
 	}
 
@@ -245,18 +271,20 @@ func organisationFact(ov *overlay.Overlay, d, gh, hostReg, issuerReg string, r F
 	}
 	hostOrg := ov.ByDomain(hostReg)
 	if nsOrg == nil || hostOrg == nil || nsOrg != hostOrg {
-		return Fact{Result: Fail}
+		return Fact{Result: Fail, HostDomain: hostReg}
 	}
-	switch r.Result {
-	case NA:
-		return Fact{Result: Pass, Detail: nsOrg.Name}
-	case Unknown:
-		return Fact{Result: Unknown, Detail: nsOrg.Name + ", issuer not read"}
+	f := Fact{Organisation: nsOrg.ID, HostDomain: hostReg, IssuerDomain: issuerReg}
+	switch {
+	case r.Result == NA:
+		f.Result, f.Detail = Pass, nsOrg.Name
+	case r.Result == Unknown:
+		f.Result, f.Detail = Unknown, nsOrg.Name+", issuer not read"
+	case ov.ByDomain(issuerReg) == nsOrg:
+		f.Result, f.Detail = Pass, nsOrg.Name
+	default:
+		f.Result, f.Detail = Fail, "issuer outside "+nsOrg.Name
 	}
-	if ov.ByDomain(issuerReg) == nsOrg {
-		return Fact{Result: Pass, Detail: nsOrg.Name}
-	}
-	return Fact{Result: Fail, Detail: "issuer outside " + nsOrg.Name}
+	return f
 }
 
 var wordCache = map[string]*regexp.Regexp{}
@@ -295,14 +323,16 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, hostReg string) Fact {
 				text = server
 			}
 			if wordRe(b.Term).MatchString(text) {
-				return Fact{Result: Fail, Detail: "named for " + org.Name + " (" + b.Term + "), run on " + orNone(hostReg)}
+				return Fact{Result: Fail, Detail: "named for " + org.Name + " (" + b.Term + "), run on " + orNone(hostReg),
+					Match: "term", Organisation: org.ID, Term: b.Term, HostDomain: hostReg}
 			}
 		}
 		if siteReg != "" && org.Owns(siteReg) {
-			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + orNone(hostReg)}
+			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + orNone(hostReg),
+				Match: "websiteUrl", Organisation: org.ID, WebsiteDomain: siteReg, HostDomain: hostReg}
 		}
 	}
-	return Fact{Result: Pass}
+	return Fact{Result: Pass, HostDomain: hostReg}
 }
 
 func orNone(s string) string {
@@ -325,13 +355,14 @@ func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
 		}
 		l := label(reg)
 		if strings.HasPrefix(l, "xn--") || strings.Contains(l, ".xn--") {
-			return Fact{Result: Fail, Detail: reg + " is an IDN no organisation lists"}
+			return Fact{Result: Fail, Detail: reg + " is an IDN no organisation lists", Match: "idn", Domain: reg}
 		}
 		for i := range ov.Organisations {
 			org := &ov.Organisations[i]
 			for _, od := range org.Domains {
 				if ol := label(od); len(ol) >= 5 && editDistance(l, ol) == 1 {
-					return Fact{Result: Fail, Detail: reg + " is one edit from " + od}
+					return Fact{Result: Fail, Detail: reg + " is one edit from " + od,
+						Match: "editDistance", Domain: reg, Organisation: org.ID, SimilarTo: od}
 				}
 			}
 			for _, b := range org.Brands {
@@ -340,7 +371,8 @@ func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
 					continue
 				}
 				if l != t && strings.Contains(l, t) {
-					return Fact{Result: Fail, Detail: reg + " contains " + org.Name + "'s brand " + b.Term}
+					return Fact{Result: Fail, Detail: reg + " contains " + org.Name + "'s brand " + b.Term,
+						Match: "brandTerm", Domain: reg, Organisation: org.ID, Term: b.Term}
 				}
 			}
 		}

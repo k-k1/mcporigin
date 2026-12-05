@@ -1,0 +1,439 @@
+package feed
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/reading"
+	"github.com/k-k1/mcporigin/internal/registry"
+)
+
+const secret = "secretvalue"
+
+func loadOverlay(t *testing.T) *overlay.Overlay {
+	t.Helper()
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ov
+}
+
+// fixture returns n ordinary entries plus the special ones the tests look for.
+func fixture(n int) ([]registry.Entry, map[string]*reading.Reading) {
+	rs := map[string]*reading.Reading{}
+	var es []registry.Entry
+	for i := range n {
+		status := []string{"active", "active", "deprecated", "deleted"}[i%4]
+		u := fmt.Sprintf("https://mcp.example%03d.com/mcp", i)
+		es = append(es, registry.Entry{
+			Name: fmt.Sprintf("com.example%03d/x", i), Version: "1.0.0", Status: status,
+			Description: "A server & <its> description", UpdatedAt: "2026-12-01T00:00:00Z",
+			Remotes: []registry.Remote{{Type: "streamable-http", URL: u}},
+		})
+		if i%3 == 0 {
+			rs[u] = &reading.Reading{URL: u, At: "2026-12-05T00:00:00Z", Status: 200}
+		}
+	}
+	// Remote index identity: an sse remote first, then two streamable ones.
+	es = append(es, registry.Entry{
+		Name: "com.notion/mcp", Version: "2.0.0", Title: "Notion", Status: "active",
+		Remotes: []registry.Remote{
+			{Type: "sse", URL: "https://mcp.notion.com/sse"},
+			{Type: "streamable-http", URL: "https://mcp.notion.com/mcp"},
+			{Type: "streamable-http", URL: "https://mcp.notion.com/v2/mcp"},
+		},
+	})
+	rs["https://mcp.notion.com/mcp"] = &reading.Reading{
+		URL: "https://mcp.notion.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+		AuthorizationServers: []string{"https://mcp.notion.com"}, Issuer: "https://mcp.notion.com", S256: true, DCR: true,
+	}
+	// Secrets wherever a URL or an error can carry one.
+	tok := "https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "&" + secret + "#" + secret
+	es = append(es, registry.Entry{
+		Name: "com.leaky/mcp", Version: "1.0.0", Status: "active",
+		WebsiteURL: "https://leaky.com/?key=" + secret,
+		Remotes:    []registry.Remote{{Type: "streamable-http", URL: tok}, {Type: "streamable-http", URL: tok + "2"}},
+	})
+	rs[tok] = &reading.Reading{
+		URL: tok, At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+		PRMURL: "https://mcp.leaky.com/.well-known/oauth-protected-resource?x=" + secret, Resource: tok,
+		AuthorizationServers: []string{"https://auth.other.com/?token=" + secret},
+		Issuer:               "https://auth.other.com/?token=" + secret,
+		Error:                "as https://auth.other.com/?token=" + secret + ": issuer is not an https URL without query or fragment",
+	}
+	rs[tok+"2"] = &reading.Reading{
+		URL: tok + "2", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+		AuthorizationServers: []string{"https://auth.other.com/" + secret},
+		Error:                "prm: https://mcp.leaky.com/.well-known/oauth-protected-resource?t=" + secret + ": invalid character '" + secret + "'",
+	}
+	// An entry with no streamable-http remote is not in the feed.
+	es = append(es, registry.Entry{Name: "com.sseonly/x", Version: "1", Status: "active",
+		Remotes: []registry.Remote{{Type: "sse", URL: "https://sseonly.com/sse"}}})
+	slices.SortFunc(es, func(a, b registry.Entry) int { return strings.Compare(a.Name, b.Name) })
+	return es, rs
+}
+
+func publish(t *testing.T, n, pageSize int) string {
+	t.Helper()
+	es, rs := fixture(n)
+	schema, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "public")
+	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z",
+		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32), Commit: strings.Repeat("c", 40)}}
+	if err := Write(dir, Build(es, loadOverlay(t), rs), info, pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func readPage(t *testing.T, dir, cursor string) Page {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, PagesDir, cursor+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p Page
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestNoSecretPublished greps every published byte for a secret put in query values, userinfo,
+// fragments, issuers, PRM URLs and reading errors.
+func TestNoSecretPublished(t *testing.T) {
+	dir := publish(t, 10, 4)
+	files := 0
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files++
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if i := bytes.Index(b, []byte(secret)); i >= 0 {
+			t.Errorf("%s contains the secret: …%s…", p, b[max(0, i-80):min(len(b), i+40)])
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 4 {
+		t.Fatalf("only %d files published", files)
+	}
+	var leaky *Server
+	for c := "0"; c != "" && leaky == nil; {
+		p := readPage(t, dir, c)
+		for i := range p.Servers {
+			if p.Servers[i].Server.Name == "com.leaky/mcp" {
+				leaky = &p.Servers[i]
+			}
+		}
+		c = p.Metadata.NextCursor
+	}
+	if leaky == nil {
+		t.Fatal("com.leaky/mcp is not published")
+	}
+	if got, want := leaky.Server.Remotes[0].URL, "https://mcp.leaky.com/mcp?token=…&…"; got != want {
+		t.Errorf("url %q, want %q", got, want)
+	}
+	if e := leaky.Meta.Origin.Remotes[0].Reading.Error; e == nil || e.Kind != reading.KindIssuerNotValid {
+		t.Errorf("reading error %+v", e)
+	}
+}
+
+func TestPaging(t *testing.T) {
+	const n, size = 23, 5
+	dir := publish(t, n, size)
+	seen := map[string]int{}
+	cursor, pages := "0", 0
+	for {
+		p := readPage(t, dir, cursor)
+		pages++
+		if p.Metadata.Count != len(p.Servers) {
+			t.Errorf("page %s: count %d, %d servers", cursor, p.Metadata.Count, len(p.Servers))
+		}
+		if p.Meta.Origin.Pages == 0 || p.Meta.Origin.SpecVersion != SpecVersion {
+			t.Errorf("page %s: info %+v", cursor, p.Meta.Origin)
+		}
+		for _, s := range p.Servers {
+			seen[s.Server.Name+"@"+s.Server.Version]++
+		}
+		if p.Metadata.NextCursor == "" {
+			break
+		}
+		if pages > 100 {
+			t.Fatal("nextCursor chain does not end")
+		}
+		cursor = p.Metadata.NextCursor
+	}
+	es, _ := fixture(n)
+	want := 0
+	for _, e := range es {
+		if e.Name == "com.sseonly/x" {
+			if seen[e.Name+"@"+e.Version] != 0 {
+				t.Errorf("%s has no streamable-http remote and is published", e.Name)
+			}
+			continue
+		}
+		want++
+		if c := seen[e.Name+"@"+e.Version]; c != 1 {
+			t.Errorf("%s seen %d times", e.Name, c)
+		}
+	}
+	if len(seen) != want {
+		t.Errorf("%d servers published, want %d", len(seen), want)
+	}
+	if wantPages := (want + size - 1) / size; pages != wantPages {
+		t.Errorf("%d pages, want %d", pages, wantPages)
+	}
+	// No page beyond the last, and no unpaged /v0/servers that would ignore ?cursor.
+	if _, err := os.Stat(filepath.Join(dir, PagesDir, fmt.Sprint(pages)+".json")); err == nil {
+		t.Error("a page after the last one exists")
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "v0", "servers")); err != nil || !fi.IsDir() {
+		t.Errorf("v0/servers is not a directory: %v", err)
+	}
+	for _, p := range []string{"v0/servers.json", "v0/servers/index.json", "v0/servers/index.html"} {
+		if _, err := os.Stat(filepath.Join(dir, p)); err == nil {
+			t.Errorf("%s exists: a static first page would ignore ?cursor", p)
+		}
+	}
+}
+
+func TestEmptyFeed(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	if err := Write(dir, nil, Info{SchemaVersion: 1}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	p := readPage(t, dir, "0")
+	if p.Servers == nil || len(p.Servers) != 0 || p.Metadata.NextCursor != "" {
+		t.Errorf("empty first page %+v", p)
+	}
+}
+
+func TestWriteReplaces(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(dir, "stale.json")
+	if err := os.WriteFile(stale, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, nil, Info{SchemaVersion: 1}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("a file from the previous publication survived")
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), ".publish-*"))
+	if len(left) > 0 {
+		t.Errorf("temporary directories left: %v", left)
+	}
+}
+
+func compileSchema(t *testing.T) func(def string) *jsonschema.Schema {
+	t.Helper()
+	f, err := os.Open(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := jsonschema.UnmarshalJSON(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "https://mcporigin.dev/schema/feed.schema.json"
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	if err := c.AddResource(id, doc); err != nil {
+		t.Fatal(err)
+	}
+	return func(def string) *jsonschema.Schema {
+		loc := id
+		if def != "" {
+			loc += "#/$defs/" + def
+		}
+		s, err := c.Compile(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+}
+
+func validateFile(t *testing.T, s *jsonschema.Schema, path string) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	inst, err := jsonschema.UnmarshalJSON(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(inst); err != nil {
+		t.Errorf("%s: %v", path, err)
+	}
+}
+
+func TestSchema(t *testing.T) {
+	dir := publish(t, 12, 5)
+	schema := compileSchema(t)
+	pages, _ := filepath.Glob(filepath.Join(dir, PagesDir, "*.json"))
+	if len(pages) < 2 {
+		t.Fatalf("%d pages", len(pages))
+	}
+	for _, p := range pages {
+		validateFile(t, schema("page"), p)
+	}
+	validateFile(t, schema("dump"), filepath.Join(dir, APIFile))
+	validateFile(t, schema("info"), filepath.Join(dir, InfoFile))
+
+	// The root is the origin object of one server.
+	p := readPage(t, dir, "0")
+	b, _ := json.Marshal(p.Servers[0].Meta.Origin)
+	inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err := schema("").Validate(inst); err != nil {
+		t.Error(err)
+	}
+
+	// The schema refuses what the feed must never contain.
+	bad := []string{
+		`"https://h.example/mcp?token=secret"`,
+		`"https://u:p@h.example/mcp"`,
+		`"https://h.example/mcp#f"`,
+		`"https://h.example/mcp?a=…&b=x"`,
+	}
+	for _, u := range bad {
+		inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(u))
+		if schema("redactedUrl").Validate(inst) == nil {
+			t.Errorf("redactedUrl accepts %s", u)
+		}
+	}
+	for _, u := range []string{`"https://h.example/mcp?a=…&…"`, `"https://h.example/a@b/mcp"`, `"https://{t}.example.com/mcp"`} {
+		inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(u))
+		if err := schema("redactedUrl").Validate(inst); err != nil {
+			t.Errorf("redactedUrl refuses %s: %v", u, err)
+		}
+	}
+}
+
+// The schema's error kinds are exactly the ones a reading can be reduced to.
+func TestSchemaErrorKinds(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Defs struct {
+			Outcome struct {
+				Properties struct {
+					Error struct {
+						Properties struct {
+							Kind struct {
+								Enum []string `json:"enum"`
+							} `json:"kind"`
+						} `json:"properties"`
+					} `json:"error"`
+				} `json:"properties"`
+			} `json:"outcome"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Defs.Outcome.Properties.Error.Properties.Kind.Enum
+	want := reading.ErrorKinds()
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("schema kinds %v, reading kinds %v", got, want)
+	}
+}
+
+func TestSpecVersion(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "SPEC.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("Version: `([^`]+)`").FindSubmatch(b)
+	if m == nil || string(m[1]) != SpecVersion {
+		t.Errorf("SPEC.md states version %q, feed.SpecVersion is %q", m, SpecVersion)
+	}
+}
+
+func TestRemoteIdentityAndStatus(t *testing.T) {
+	es, rs := fixture(8)
+	servers := Build(es, loadOverlay(t), rs)
+	by := map[string]Server{}
+	for _, s := range servers {
+		by[s.Server.Name] = s
+	}
+	n := by["com.notion/mcp"]
+	if len(n.Server.Remotes) != 3 || len(n.Meta.Origin.Remotes) != 2 {
+		t.Fatalf("remotes %+v / %+v", n.Server.Remotes, n.Meta.Origin.Remotes)
+	}
+	for i, r := range n.Meta.Origin.Remotes {
+		if r.Index != i+1 {
+			t.Errorf("origin remote %d has index %d", i, r.Index)
+		}
+		if n.Server.Remotes[r.Index].URL != r.URL || n.Server.Remotes[r.Index].Type != "streamable-http" {
+			t.Errorf("index %d names %+v, not %s", r.Index, n.Server.Remotes[r.Index], r.URL)
+		}
+	}
+	if n.Meta.Origin.Name != "com.notion/mcp" || n.Meta.Origin.Version != "2.0.0" {
+		t.Errorf("origin identity %s %s", n.Meta.Origin.Name, n.Meta.Origin.Version)
+	}
+	first := n.Meta.Origin.Remotes[0]
+	if first.Tier != judge.TierFirstParty || first.RelativeTo == nil || first.RelativeTo.Organisation != "notion" || first.RelativeTo.Name != "Notion" {
+		t.Errorf("notion: %s %+v", first.Tier, first.RelativeTo)
+	}
+	if first.Facts.R.Match != "sameDomain" || first.Facts.R.IssuerDomain != "notion.com" || first.Auth.Kind != judge.AuthOAuth {
+		t.Errorf("notion R %+v auth %+v", first.Facts.R, first.Auth)
+	}
+	if first.Reading == nil || first.Reading.Status != 401 || first.Reading.Error != nil {
+		t.Errorf("notion reading %+v", first.Reading)
+	}
+	if second := n.Meta.Origin.Remotes[1]; second.Reading != nil || second.ReadAt != "" || second.Tier != judge.TierUnconfirmed {
+		t.Errorf("unread remote %+v", second)
+	}
+
+	for _, c := range []struct{ name, status, tier string }{
+		{"com.example002/x", "deprecated", judge.TierUnconfirmed},
+		{"com.example003/x", "deleted", judge.TierWarning},
+	} {
+		s, ok := by[c.name]
+		if !ok {
+			t.Errorf("%s (%s) is not in the feed", c.name, c.status)
+			continue
+		}
+		if s.Meta.Official.Status != c.status || s.Meta.Origin.Remotes[0].Facts.S.Status != c.status || s.Meta.Origin.Remotes[0].Tier != c.tier {
+			t.Errorf("%s: official %s, S %+v, tier %s", c.name, s.Meta.Official.Status, s.Meta.Origin.Remotes[0].Facts.S, s.Meta.Origin.Remotes[0].Tier)
+		}
+	}
+	if c := Catalog(by["com.example000/x"]); c.Status != "active" || len(c.Remotes) != 1 || c.Remotes[0].Results != "pp-fppp" || c.Remotes[0].RelativeTo.Domain != "example000.com" {
+		t.Errorf("catalog %+v", c)
+	}
+}

@@ -39,6 +39,7 @@ jobs:
       - run: ./mcporigin sync
       - run: ./mcporigin read --max "${{ inputs.max || '6000' }}" --budget 20m
       - run: ./mcporigin judge
+      - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
 
       - name: Save readings
         if: always() && hashFiles('data/readings.json') != ''
@@ -60,13 +61,17 @@ jobs:
           for k, v in sorted(s["organisations"].items()):
               print(f"| {k} | {len(v)} |")
           PY
-          gzip -k data/origin.json data/readings.json
+          gzip -k data/registry.json data/origin.json data/readings.json
+          tar -czf data/public.tar.gz public
+          du -sh public data/public.tar.gz >&2
 
       - uses: actions/upload-artifact@v4
         with:
           name: data
           path: |
+            data/registry.json.gz
             data/origin.json.gz
             data/readings.json.gz
             data/summary.json
+            data/public.tar.gz
           retention-days: 14
