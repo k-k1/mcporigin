@@ -1,5 +1,5 @@
-// The docs state the schema version they were written for; the live publication says which one is
-// being served, so a reader can tell when the two differ.
+// The schema version is read from the live publication rather than written into the page, so the
+// docs never claim a version the feed has moved past.
 import { fetchJSON, formatTime } from "./common.js";
 
 const live = document.getElementById("live");

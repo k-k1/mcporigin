@@ -110,7 +110,7 @@ entry, ok := shard.Servers[name]</code></pre>
   <p>The feed keeps a subset of each <code>server.json</code>: name, version, title, description, website and remotes. Packages, headers and variables, and the URLs as published, are in the <a href="https://registry.modelcontextprotocol.io">official Registry</a>; read the full <code>server.json</code> there by name and version.</p>
 
   <h2 id="schema">Schema and versions</h2>
-  <p>The schema is <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a>; its root is the object under <code>_meta["dev.mcporigin/origin"]</code>, and its <code>$defs</code> define a page, a shard, the catalog, the notable list and the publication info. <code>schemaVersion</code> is <strong id="schema-version">1</strong>; it changes when a field is removed or changes meaning, and not when an optional field is added. Ignore fields you do not know.</p>
+  <p>The schema is <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a>; its root is the object under <code>_meta["dev.mcporigin/origin"]</code>, and its <code>$defs</code> define a page, a shard, the catalog, the notable list and the publication info. Each publication states its <code>schemaVersion</code> in <code>/v0/origin.json</code> and on every page (now: <strong id="schema-version">see <code>/v0/origin.json</code></strong>). It changes when a field is removed or changes meaning, and not when an optional field is added. Ignore fields and fact values you do not know, and check <code>schemaVersion</code> before relying on a field whose meaning may have changed.</p>
 </main>
 <footer class="site">
   <p>Data from the <a href="https://registry.modelcontextprotocol.io">official MCP Registry</a>, annotated by mcporigin.</p>
