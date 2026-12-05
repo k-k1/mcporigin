@@ -178,6 +178,8 @@ async function main() {
   more.addEventListener("click", render);
   allBtn.addEventListener("click", loadAll);
 
+  // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were api.json to
+  // arrive first, the late notable response would replace the full list and its matched entries.
   status.textContent = "Loading notable servers…";
   try {
     const nd = await fetchJSON("/v0/notable.json");
@@ -191,6 +193,9 @@ async function main() {
     apply();
   } catch (e) {
     status.textContent = `Could not load the catalog: ${e.message}`;
+  } finally {
+    // A failed notable.json still leaves every server reachable through api.json.
+    allBtn.disabled = false;
   }
 }
 
