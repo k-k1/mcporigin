@@ -25,6 +25,8 @@ type summary struct {
 	Remotes int            `json:"remotes"`
 	Read    int            `json:"read"`
 	Tiers   map[string]int `json:"tiers"`
+	// Auth counts the authentication kind of every read remote.
+	Auth map[string]int `json:"auth"`
 	// Reasons counts the first reason of each non-first-party remote, to calibrate the facts
 	// (SPEC.md: L thresholds are to be calibrated on the full Registry).
 	Reasons map[string]int `json:"reasons"`
@@ -58,7 +60,7 @@ func runJudge(args []string) error {
 		byURL[rs[i].URL] = &rs[i]
 	}
 
-	sum := summary{Tiers: map[string]int{}, Reasons: map[string]int{}, Organisations: map[string][]string{}}
+	sum := summary{Tiers: map[string]int{}, Auth: map[string]int{}, Reasons: map[string]int{}, Organisations: map[string][]string{}}
 	var res []originEntry
 	for _, e := range entries {
 		oe := originEntry{Name: e.Name, Version: e.Version, Status: e.Status}
@@ -71,6 +73,7 @@ func runJudge(args []string) error {
 			sum.Remotes++
 			if r.ReadAt != "" {
 				sum.Read++
+				sum.Auth[r.Auth.Kind]++
 			}
 			sum.Tiers[r.Tier]++
 			if r.Tier == judge.TierFirstParty && r.Facts.O.Result == judge.Pass {

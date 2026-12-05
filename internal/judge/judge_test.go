@@ -66,6 +66,14 @@ func TestJudge(t *testing.T) {
 		{"com.example/x", "", "active", "http://mcp.example.com/mcp", nil, ov, TierWarning, ""},
 		{"com.example/x", "", "deprecated", "https://mcp.example.com/mcp", open, ov, TierUnconfirmed, ""},
 		{"com.example/x", "", "active", "https://{env}.example.com/mcp", nil, ov, TierUnconfirmed, ""},
+		// No answer says nothing about authentication: never first-party on it.
+		{"com.example/x", "", "active", "https://mcp.example.com/mcp", &reading.Reading{At: "2026-12-06T00:00:00Z", Status: 502}, ov, TierUnconfirmed, ""},
+		{"com.example/x", "", "active", "https://mcp.example.com/mcp", &reading.Reading{At: "2026-12-06T00:00:00Z", Error: "remote: timeout"}, ov, TierUnconfirmed, ""},
+		{"com.example/x", "", "active", "https://mcp.example.com/mcp", &reading.Reading{At: "2026-12-06T00:00:00Z", Status: 429}, ov, TierUnconfirmed, ""},
+		// Delegated identity providers measured on 2026-12-06.
+		{"app.aalto/aalto", "", "active", "https://aalto.app/mcp", oauth("https://uqyjtcyyaidbciovhpcm.supabase.co/auth/v1"), ov, TierFirstParty, "aalto.app"},
+		{"ai.kottos/account", "", "active", "https://account.kottos.ai/mcp", oauth("https://kottos-ai.cloudflareaccess.com"), ov, TierFirstParty, "kottos.ai"},
+		{"app.aalto/aalto", "", "active", "https://aalto.app/mcp", oauth("https://uqyjtcyyaidbciovhpcm.supabase.co/auth/v1"), empty, TierWarning, ""},
 		// "Linear" is an ordinary word: a title using it claims nothing.
 		{"com.example/algebra", "Linear algebra", "active", "https://mcp.example.com/mcp", open, ov, TierFirstParty, "example.com"},
 		{"io.github.x/linear", "", "active", "https://mcp.example.com/mcp", open, ov, TierThirdParty, ""},
@@ -99,5 +107,29 @@ func TestNamespaceDomain(t *testing.T) {
 	}
 	if d, g := NamespaceDomain("io.github.github/github-mcp-server"); d != "" || g != "github" {
 		t.Errorf("got %q %q", d, g)
+	}
+}
+
+func TestAuthOf(t *testing.T) {
+	full := oauth("https://mcp.notion.com")
+	full.S256, full.DCR, full.CIMD = true, true, true
+	for _, c := range []struct {
+		rd   *reading.Reading
+		want string
+	}{
+		{nil, AuthUnknown},
+		{full, AuthOAuth},
+		{&reading.Reading{Challenge: true, Status: 401}, AuthOAuth},
+		{&reading.Reading{Status: 200}, AuthNone},
+		{&reading.Reading{Status: 401}, AuthOther},
+		{&reading.Reading{Status: 502}, AuthUnknown},
+		{&reading.Reading{Error: "remote: timeout"}, AuthUnknown},
+	} {
+		if got := AuthOf(c.rd); got.Kind != c.want {
+			t.Errorf("AuthOf(%+v) = %s, want %s", c.rd, got.Kind, c.want)
+		}
+	}
+	if a := AuthOf(full); !a.MetadataValid || !a.S256 || len(a.Registration) != 2 || a.Registration[0] != "cimd" {
+		t.Errorf("AuthOf(full) = %+v", a)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/publicsuffix"
@@ -46,12 +47,57 @@ type Facts struct {
 	S Fact `json:"status"`
 }
 
+// Authentication kinds a reading can show.
+const (
+	AuthOAuth   = "oauth"   // challenges for OAuth, or publishes OAuth metadata
+	AuthNone    = "none"    // answered without a token and publishes no OAuth metadata
+	AuthOther   = "other"   // refused without a Bearer challenge: an API key or another scheme
+	AuthUnknown = "unknown" // not read, not reached, or an answer that says nothing
+)
+
+// Auth is how a client authenticates to the remote, as far as an unauthenticated reading shows.
+type Auth struct {
+	Kind string `json:"kind"`
+	// For OAuth: the selected issuer, and what its metadata offers. MetadataValid is false when
+	// the remote asks for OAuth but no listed authorization server published valid metadata.
+	Issuer        string   `json:"issuer,omitempty"`
+	MetadataValid bool     `json:"metadataValid,omitempty"`
+	S256          bool     `json:"s256,omitempty"`
+	Registration  []string `json:"registration,omitempty"` // "cimd", "dcr"
+}
+
+// AuthOf reads the authentication kind from a reading.
+func AuthOf(rd *reading.Reading) Auth {
+	switch {
+	case rd == nil:
+		return Auth{Kind: AuthUnknown}
+	case rd.Issuer != "":
+		a := Auth{Kind: AuthOAuth, Issuer: rd.Issuer, MetadataValid: true, S256: rd.S256}
+		if rd.CIMD {
+			a.Registration = append(a.Registration, "cimd")
+		}
+		if rd.DCR {
+			a.Registration = append(a.Registration, "dcr")
+		}
+		return a
+	case rd.Challenge || len(rd.AuthorizationServers) > 0:
+		return Auth{Kind: AuthOAuth}
+	case rd.Status >= 200 && rd.Status < 300:
+		return Auth{Kind: AuthNone}
+	case rd.Status == 401 || rd.Status == 403:
+		return Auth{Kind: AuthOther}
+	default:
+		return Auth{Kind: AuthUnknown}
+	}
+}
+
 type Result struct {
 	URL  string `json:"url"`
 	Tier string `json:"tier"`
 	// RelativeTo names the domain or organisation a first-party tier is relative to (SPEC.md:
 	// a client must show it).
 	RelativeTo string   `json:"relativeTo,omitempty"`
+	Auth       Auth     `json:"auth"`
 	Reasons    []string `json:"reasons,omitempty"`
 	Facts      Facts    `json:"facts"`
 	ReadAt     string   `json:"readAt,omitempty"`
@@ -88,7 +134,7 @@ func within(host, d string) bool {
 
 // Judge computes one remote's result.
 func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading) Result {
-	res := Result{URL: rem.URL}
+	res := Result{URL: rem.URL, Auth: AuthOf(rd)}
 	f := &res.Facts
 	if rd != nil {
 		res.ReadAt = rd.At
@@ -144,21 +190,30 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	case rd == nil:
 		f.R = Fact{Result: Unknown, Detail: "not read yet"}
 	case rd.Issuer == "" && !rd.Challenge && len(rd.AuthorizationServers) == 0:
-		f.R = Fact{Result: NA, Detail: "no OAuth challenge or metadata"}
+		// "No OAuth" is a finding only when the remote actually answered. An unreachable remote,
+		// a gateway error or a rate limit says nothing about its authentication.
+		if rd.Status >= 200 && rd.Status < 300 {
+			f.R = Fact{Result: NA, Detail: "answered without a token and publishes no OAuth metadata"}
+		} else if rd.Status == 0 {
+			f.R = Fact{Result: Unknown, Detail: "remote not reached: " + rd.Error}
+		} else {
+			f.R = Fact{Result: Unknown, Detail: "remote answered " + strconv.Itoa(rd.Status) + " without an OAuth challenge"}
+		}
 	case rd.Issuer == "":
 		f.R = Fact{Result: Unknown, Detail: "OAuth found but no valid authorization server metadata: " + rd.Error}
 	default:
-		iu, err := url.Parse(rd.Issuer)
-		if err == nil {
-			issuerReg = Registrable(iu.Hostname())
+		issuerHost := ""
+		if iu, err := url.Parse(rd.Issuer); err == nil {
+			issuerHost = strings.ToLower(iu.Hostname())
+			issuerReg = Registrable(issuerHost)
 		}
 		switch {
 		case issuerReg != "" && issuerReg == hostReg:
 			f.R = Fact{Result: Pass, Detail: rd.Issuer + " shares " + hostReg}
 		case issuerReg != "" && ov.ByDomain(issuerReg) != nil && ov.ByDomain(issuerReg) == ov.ByDomain(hostReg):
 			f.R = Fact{Result: Pass, Detail: rd.Issuer + " and " + hostReg + " are both " + ov.ByDomain(issuerReg).Name}
-		case issuerReg != "" && ov.IdentityProvider(issuerReg) != nil:
-			f.R = Fact{Result: Pass, Detail: rd.Issuer + " is delegated identity provider " + ov.IdentityProvider(issuerReg).Name}
+		case issuerHost != "" && ov.IdentityProvider(issuerHost) != nil:
+			f.R = Fact{Result: Pass, Detail: rd.Issuer + " is delegated identity provider " + ov.IdentityProvider(issuerHost).Name}
 		default:
 			f.R = Fact{Result: Fail, Detail: rd.Issuer + " is not on " + hostReg}
 		}

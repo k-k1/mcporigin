@@ -30,9 +30,16 @@ func TestDomainsAreRegistrable(t *testing.T) {
 			check(o.ID, d)
 		}
 	}
+	// A delegated identity provider may list a public suffix: it gives each customer a subdomain,
+	// and the entry matches by containment (overlay.IdentityProvider).
 	for _, p := range ov.DelegatedIdentityProviders {
+		if len(p.Evidence) == 0 {
+			t.Errorf("%s has no evidence", p.ID)
+		}
 		for _, d := range p.Domains {
-			check(p.ID, d)
+			if s, _ := publicsuffix.PublicSuffix(d); s != d {
+				check(p.ID, d)
+			}
 		}
 	}
 }

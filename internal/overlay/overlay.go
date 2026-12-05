@@ -30,9 +30,10 @@ type Organisation struct {
 }
 
 type IdentityProvider struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Domains []string `json:"domains"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Domains  []string   `json:"domains"`
+	Evidence []Evidence `json:"evidence"`
 }
 
 type Overlay struct {
@@ -96,9 +97,18 @@ func (o *Overlay) ByGitHub(account string) *Organisation {
 	return o.byGitHub[strings.ToLower(account)]
 }
 
-// IdentityProvider returns the delegated identity provider that owns a registrable domain, or nil.
-func (o *Overlay) IdentityProvider(registrable string) *IdentityProvider {
-	return o.idp[strings.ToLower(registrable)]
+// IdentityProvider returns the delegated identity provider whose domain contains host, or nil.
+// Matching is by containment, not by registrable domain: providers such as Supabase give each
+// customer a subdomain of a public suffix, so the customer's issuer host is its own registrable
+// domain and would never equal the provider's.
+func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for d, p := range o.idp {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return p
+		}
+	}
+	return nil
 }
 
 // Owns reports whether the organisation lists the registrable domain.

@@ -184,5 +184,32 @@
       ]
     }
   ],
-  "delegatedIdentityProviders": []
+  "delegatedIdentityProviders": [
+    {
+      "id": "cloudflare-access",
+      "name": "Cloudflare Access",
+      "domains": [
+        "cloudflareaccess.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-06",
+          "note": "Registry ai.kottos/account at https://account.kottos.ai/mcp names an authorization server on a <team>.cloudflareaccess.com host: Cloudflare Access gives each customer team its own subdomain and issues tokens for that team's applications."
+        }
+      ]
+    },
+    {
+      "id": "supabase-auth",
+      "name": "Supabase Auth",
+      "domains": [
+        "supabase.co"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-06",
+          "note": "Four Registry entries (for example app.aalto/aalto at https://aalto.app/mcp) name an authorization server at https://<project>.supabase.co/auth/v1. supabase.co is a public suffix: each project is its own subdomain, and its tokens are valid for that project only."
+        }
+      ]
+    }
+  ]
 }

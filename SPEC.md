@@ -45,11 +45,25 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 |---|---|
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
 | **H** host | The URL scheme is `https`, the host is not an IP literal, and the host is within D. |
-| **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` when the remote neither challenges nor publishes a PRM. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
+| **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not reached, or answered anything else without a challenge, leaves R `unknown`. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
 | **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but is confusable with one: an IDN label the organisation does not list; an edit distance of 1 from an organisation's label of five characters or more; or a brand term inside another registrable domain's label. Thresholds are to be calibrated on the full Registry. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such. |
+
+## Authentication
+
+Independently of the tier, each read remote carries how a client authenticates to it, as far as an
+unauthenticated reading shows:
+
+| `auth.kind` | When |
+|---|---|
+| `oauth` | The remote challenges with `Bearer`, or publishes a PRM. `auth.issuer`, `auth.s256` and `auth.registration` (`cimd`, `dcr`) come from the selected issuer's metadata; `auth.metadataValid` is false when no listed authorization server published valid metadata. |
+| `none` | It answered 2xx without a token and publishes no PRM. |
+| `other` | It answered 401 or 403 without a `Bearer` challenge: an API key or another scheme. |
+| `unknown` | Not read, not reached, or any other answer. |
+
+`auth` describes the server, not who runs it: an `oauth` server can be in any tier.
 
 ## Tiers
 
