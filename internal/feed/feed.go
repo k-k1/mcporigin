@@ -27,16 +27,26 @@ const (
 	OriginKey   = "dev.mcporigin/origin"
 )
 
+// DataLicense is the licence the feed is published under (LICENSE-DATA), and DataSource the
+// Registry it enriches, whose data is itself dedicated to the public domain under CC0 1.0.
+const (
+	DataLicense = "CC0-1.0"
+	DataSource  = "https://registry.modelcontextprotocol.io"
+)
+
 // Info describes one publication of the feed.
 type Info struct {
 	SchemaVersion int         `json:"schemaVersion"`
 	SpecVersion   string      `json:"specVersion"`
 	GeneratedAt   string      `json:"generatedAt"`
 	Overlay       OverlayInfo `json:"overlay"`
-	Servers       int         `json:"servers"`
-	Remotes       int         `json:"remotes"`
-	PageSize      int         `json:"pageSize,omitempty"`
-	Pages         int         `json:"pages,omitempty"`
+	// License and Source are optional, so a feed without them still has schemaVersion 2.
+	License  string `json:"license,omitempty"`
+	Source   string `json:"source,omitempty"`
+	Servers  int    `json:"servers"`
+	Remotes  int    `json:"remotes"`
+	PageSize int    `json:"pageSize,omitempty"`
+	Pages    int    `json:"pages,omitempty"`
 	// DeletedOmitted is set in notable.json only: the notable remotes of deleted servers it leaves
 	// out.
 	DeletedOmitted *int `json:"deletedOmitted,omitempty"`

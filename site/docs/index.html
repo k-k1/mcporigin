@@ -18,7 +18,7 @@
 </header>
 <main id="main" class="prose">
   <h1>How to use the JSON</h1>
-  <p>Everything on this site is static JSON that anyone can fetch without signing in, from any origin (CORS allows <code>*</code>). It is rebuilt once a day from the <a href="https://registry.modelcontextprotocol.io">official MCP Registry</a>.</p>
+  <p>Everything on this site is static JSON that anyone can fetch without signing in, from any origin (CORS allows <code>*</code>). It is rebuilt once a day from the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>.</p>
   <p id="live" class="muted" aria-live="polite"></p>
 
   <nav aria-label="On this page" class="toc">
@@ -30,6 +30,7 @@
       <li><a href="#meaning">What a tier means</a></li>
       <li><a href="#redaction">Redaction</a></li>
       <li><a href="#schema">Schema and versions</a></li>
+      <li><a href="#licence">Licence</a></li>
     </ol>
   </nav>
 
@@ -106,14 +107,17 @@ entry, ok := shard.Servers[name]</code></pre>
   <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken up to a day earlier (<code>readAt</code> says when). Before sending a token, fetch the remote's protected-resource metadata and the issuer's metadata yourself and confirm they still match what the feed says.</p>
 
   <h2 id="redaction">Redaction</h2>
-  <p>The feed never republishes a query string's values. Every URL (remote, <code>websiteUrl</code>, issuer) is published without user info or fragment, with each query value replaced by <code>…</code> and the keys kept (<code>?token=…&amp;x=…</code>). A URL that still does not have a safe shape is published as <code>…</code>. In titles and descriptions, a word that holds a URL scheme, user info or a query value is replaced whole by <code>…</code>. Reading errors are published only as their kind.</p>
-  <p>The feed keeps a subset of each <code>server.json</code>: name, version, title, description, website and remotes. Packages, headers and variables, and the URLs as published, are in the <a href="https://registry.modelcontextprotocol.io">official Registry</a>; read the full <code>server.json</code> there by name and version.</p>
+  <p>The feed never republishes a query string's values. Every URL (remote, <code>websiteUrl</code>, issuer) is published without user info or fragment, with each query value replaced by <code>…</code> and the keys kept (<code>?token=…&amp;x=…</code>). A path segment or query key that may be a credential (a known key prefix such as <code>ghp_</code>, a JSON Web Token, or a long run that mixes letters and digits like a random key, escaped or not) is replaced by <code>…</code>. The rule is broad on purpose: ids that look like keys, such as UUIDs and hexadecimal object ids, are replaced too, and so is such a segment of an issuer. A client that needs a URL or an issuer verbatim reads it from the Registry or from the authorization server's metadata. A URL that still does not have a safe shape is published as <code>…</code>. In titles and descriptions, a word that holds a URL scheme, user info, a query value, a fragment of a URL or anything that may be a credential by the same rule is replaced whole by <code>…</code>. Reading errors are published only as their kind.</p>
+  <p>The feed keeps a subset of each <code>server.json</code>: name, version, title, description, website and remotes. Packages, headers and variables, and the URLs as published, are in the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>; read the full <code>server.json</code> there by name and version.</p>
 
   <h2 id="schema">Schema and versions</h2>
   <p>The schema is <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a>; its root is the object under <code>_meta["dev.mcporigin/origin"]</code>, and its <code>$defs</code> define a page, a shard, the catalog, the notable list and the publication info. Each publication states its <code>schemaVersion</code> in <code>/v0/origin.json</code> and on every page (now: <strong id="schema-version">loading…</strong>). It changes when a field is removed or changes meaning, and not when an optional field is added. Ignore fields and fact values you do not know, and check <code>schemaVersion</code> before relying on a field whose meaning may have changed.</p>
+
+  <h2 id="licence">Licence</h2>
+  <p>The feed (everything under <code>/v0/</code>, <code>/api.json</code> and <code>/schema/</code>) is published under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a>, and its publication info says so (<code>license</code>, with <code>source</code>, the registry it enriches). The Registry's own data is dedicated to the public domain under CC0 1.0 by the Official MCP Registry's terms. Attribution is welcome but not required. mcporigin is an independent project: it is not affiliated with, endorsed or sponsored by the MCP project or the Registry.</p>
 </main>
 <footer class="site">
-  <p>Data from the <a href="https://registry.modelcontextprotocol.io">official MCP Registry</a>, annotated by mcporigin.</p>
+  <p>Data comes from the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>, enriched by mcporigin; published under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a>. mcporigin is an independent project, not affiliated with, endorsed or sponsored by the MCP project or the Registry.</p>
 </footer>
 </body>
 </html>

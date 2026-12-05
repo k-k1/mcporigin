@@ -25,11 +25,13 @@ const state = {
   shown: 0,
 };
 
-// Default order: first-party servers first, then warnings, then third-party, each by name, so the
-// list opens on what a reader is most likely looking for, with warnings next. A server ranks by
-// its best remote.
-const RANK = { "first-party": 0, warning: 1, "third-party": 2, unconfirmed: 3 };
-const rank = (s) => Math.min(...s.remotes.map((r) => RANK[r.tier] ?? 4));
+// Default order: first-party servers of an overlay organisation first (O passes, so the tier is
+// relative to the organisation), then other first-party servers, then warnings, then third-party,
+// each by name, so the list opens on the services a reader is most likely looking for, with
+// warnings next. A server ranks by its best remote.
+const RANK = { "first-party": 1, warning: 2, "third-party": 3, unconfirmed: 4 };
+const remoteRank = (r) => (r.tier === "first-party" && r.relativeTo?.organisation ? 0 : RANK[r.tier] ?? 5);
+const rank = (s) => Math.min(...s.remotes.map(remoteRank));
 const byRank = (a, b) => a.rank - b.rank || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 function plural(n, one, many) {

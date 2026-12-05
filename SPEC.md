@@ -210,7 +210,10 @@ Each item has the Registry's shape:
 
 Each page also carries the publication info under its own `_meta["dev.mcporigin/origin"]`:
 `schemaVersion`, `specVersion` (the version this document states), `generatedAt`, the overlay's
-`sha256` and, when known, its git `commit`, and the counts.
+`sha256` and, when known, its git `commit`, the counts, and `license` (`CC0-1.0`, the
+licence the feed is published under) with `source` (`https://registry.modelcontextprotocol.io`,
+the registry it enriches). `license` and `source` are optional in the schema: a feed without them
+is still `schemaVersion` 2.
 
 ### A remote
 
@@ -275,15 +278,61 @@ whole. A scheme-relative URL (`//user:secret@host/…`) loses its userinfo the s
 still does not have the shape `$defs/redactedUrl` describes (a backslash, a single-slash
 `https:/user@host`, any other scheme without `//`) is published as `…`.
 
-A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
-for URLs: a word (split at white space) is replaced whole by `…` when it holds a scheme separator
-`://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after it in the word), or a
-query or fragment with a value (a `?` or `#` followed later in the word by `=`). Ordinary words
-stay: `#1`, `$0.01/query`, `ibl.ai/agent-chat`, `X/Twitter`, and e-mail addresses, which are not
-secrets and which the Registry publishes. A scheme-less URL with a bare fragment (`h.example/x#y`)
-or a scheme-relative one with a user name but no password (`//name@h.example`) is published as
-written. White space in a text that needed redaction is collapsed to single spaces.
+Every URL's path segments and query keys are judged too, percent-decoded (up to three times, a
+malformed escape left as it is) so that an escape cannot hide a shape; the decoded text is only
+judged, never published. A segment or key that may be a credential is replaced whole by `…`
+(`https://h.example/api/apps/…/functions/mcp`, `?…`). It may be one when, decoded, it holds:
 
-A secret in a URL's path is not recognised and is published as the Registry publishes it.
+- a known credential prefix followed by at least 16 token characters (letters, digits, `_`, `.`,
+  `-`) of which one is a digit, the prefix at the start or after a character that is not a letter
+  or digit: `sk-`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `ghp_`, `gho_`, `ghu_`, `ghs_`,
+  `ghr_`, `github_pat_`, `glpat-`, `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`,
+  `ASIA`, `AIza`, `ya29.`, `hf_`, `npm_`, `pplx-`, `gsk_`, `shpat_`, `shpss_`, `sq0atp-`, `sq0csp-`,
+  `SG.`, `r8_`, `tvly-`, `lin_api_`, `ntn_`, `dop_v1_`;
+- a JSON Web Token: `eyJ` and at least 8 base64url characters, a `.`, and at least 8 more;
+- a run of 16 or more ASCII letters and digits in which six times the number of digit switches is
+  at least the run's length; a digit switch is a pair of neighbouring characters of which exactly
+  one is a digit (hex and base36 keys and ids);
+- a run of 20 or more with an upper-case letter, a lower-case letter and a digit, in which three
+  times the number of case switches is at least the run's length; a case switch is a pair of
+  neighbouring characters of which exactly one is an upper-case letter, the other a lower-case
+  letter or a digit (`A1` and `Ab` count, `a1` does not) (base62 keys);
+- or, between two `/` (an encoded one, or one in a word of text), the runs concatenated with words
+  left out, 20 or more characters that meet either of the last two conditions (a key split by `-`,
+  `_` or `.`: a UUID, a base64url key). A word is three letters or more in lower case, or with
+  only the first upper case (`app`, `audit`, `Opus`).
+
+The counts are whole numbers compared as written, with no rounding and no window: the switches
+are counted over the whole run, so a run whose switches cluster in one part (`aaaaaaaaaaaa1b2c3d`)
+meets the condition as well as one whose switches are spread out.
+
+The rule is deliberately broad: an id that looks like a key is lost rather than a key published.
+Ids are not told from keys, so hexadecimal object ids, UUIDs and the like are replaced too. On
+random keys of 32 characters it misses about 0.1% of hex and 1% of base36, base62 and base64url
+ones; on keys of 16 to 20 characters it misses more (a third of base62 keys of 16, and half of the
+base64url keys of 16 or 20 that have a `-` or `_` in them), and a key of letters only or digits only is not recognised. Calibrated on
+a sync of the Registry of 2026-12-06 and the daily readings of that day: it replaced segments in
+72 of 60,057 remotes, 26 of 48,524 `websiteUrl`s and 2 of 112 issuers, and a word in 4 of 58,635
+descriptions. All were ids (24 documentation-site UUIDs, object ids of app builders, generated
+benchmark ids, a 64-hex widget id, Atlassian's tenant id), addresses and hashes, but one: a signed
+token in a remote's path. It changed no tier and no title. Words that read as names (`Bookstore4Agents`, `PresiTracker2027`, `SharePointListsTools`,
+`claude-opus-4-5-20251101`) and lists (`AC04/AM04/BE04`) are kept.
+
+The issuer is a URL like any other: its published form loses an opaque path segment too (Atlassian's
+issuer has a 32-character tenant id), while the issuer's host, which R compares, is kept. A client
+that needs the issuer verbatim reads it from the authorization server's metadata, as it has to
+before sending a token anyway. Hosts are never redacted: the facts are about them.
+
+A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
+for URLs: a word (split at white space) is replaced whole by `…` when, percent-decoded, it holds a
+scheme separator `://`, userinfo (an `@` with a `:` or `//` before it and anything after it,
+whatever the host: `user:pass@host`, `//name@host`, `//p@localhost`), a query or fragment with a
+value (a `?` or `#` followed later in the word by `=`), a fragment of a URL-like word (a `#` after a `.` or a
+`/`, with something after it: `h.example/x#y`), or anything that may be a credential by the rule
+for path segments. Ordinary words stay: `#1`, `C#`, `$0.01/query`, `ibl.ai/agent-chat`,
+`X/Twitter`, and e-mail addresses, which are not secrets and which the Registry publishes. Public
+addresses and digests written in a description (a `0x…` address, a 64-hex hash) are replaced too.
+White space in a text that needed redaction is collapsed to single spaces.
+
 Reading errors are published only as their kind: their text carries URLs and, for transport
 errors, the reader's own address.

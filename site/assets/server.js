@@ -62,7 +62,7 @@ async function main() {
       h("div", {}, h("dt", { text: "Registry status" }), h("dd", {}, h("span", { class: `badge status-${official.status}`, text: official.status }),
         official.updatedAt ? ` · updated ${formatTime(official.updatedAt)}` : "")),
       s.websiteUrl ? h("div", {}, h("dt", { text: "Website" }), h("dd", {}, safeLink(s.websiteUrl))) : null,
-      h("div", {}, h("dt", { text: "Full server.json" }), h("dd", {}, h("a", { href: registryURL, rel: "noopener", text: "In the official Registry" })))),
+      h("div", {}, h("dt", { text: "Full server.json" }), h("dd", {}, h("a", { href: registryURL, rel: "noopener", text: "In the Official MCP Registry" })))),
     s.description ? h("p", { class: "description", text: s.description }) : null,
     h("h2", { text: `Remotes (${origin.remotes.length})` }),
     h("ul", { class: "remotes" }, origin.remotes.map((r) => remoteBlock(r, { open: true }))),

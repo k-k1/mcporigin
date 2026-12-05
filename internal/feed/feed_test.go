@@ -24,6 +24,10 @@ import (
 
 const secret = "secretvalue"
 
+// pathValue is a credential-shaped value (built at run time) that is not a query value, so only
+// the path rule keeps it out of the feed (SPEC.md, Redaction).
+var pathValue = "Q7wE9rT2yU4iO6pA" + "8sD0fG1hJ3kL5zX7cV9bN2mQ"
+
 func loadOverlay(t *testing.T) *overlay.Overlay {
 	t.Helper()
 	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
@@ -93,6 +97,21 @@ func fixture(n int) ([]registry.Entry, map[string]*reading.Reading) {
 		AuthorizationServers: []string{"https://auth.other.com/" + secret},
 		Error:                "prm: https://mcp.leaky.com/.well-known/oauth-protected-resource?t=" + secret + ": invalid character '" + secret + "'",
 	}
+	// A credential in a path: the remote's, the website's, the issuer's (which reaches auth, the R
+	// fact and its detail), and in text, percent-encoded.
+	pathURL := "https://mcp.pathleak.com/s/" + pathValue + "/mcp"
+	es = append(es, registry.Entry{
+		Name: "com.pathleak/mcp", Version: "1.0.0", Status: "active",
+		Title:       "Path leak mcp.pathleak.com/s/" + pathValue,
+		Description: "Key " + pathValue[:4] + "%" + fmt.Sprintf("%02X", pathValue[4]) + pathValue[5:] + " and //" + pathValue + "@mcp.pathleak.com",
+		WebsiteURL:  "https://pathleak.com/" + pathValue,
+		Remotes:     []registry.Remote{{Type: "streamable-http", URL: pathURL}},
+	})
+	rs[pathURL] = &reading.Reading{
+		URL: pathURL, At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+		AuthorizationServers: []string{"https://auth.pathleak.com/" + pathValue},
+		Issuer:               "https://auth.pathleak.com/" + pathValue, S256: true,
+	}
 	// An entry with no streamable-http remote is not in the feed.
 	es = append(es, registry.Entry{Name: "com.sseonly/x", Version: "1", Status: "active",
 		Remotes: []registry.Remote{{Type: "sse", URL: "https://sseonly.com/sse"}}})
@@ -109,7 +128,8 @@ func publish(t *testing.T, n, pageSize int) string {
 	}
 	dir := filepath.Join(t.TempDir(), "public")
 	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z",
-		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32), Commit: strings.Repeat("c", 40)}}
+		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32), Commit: strings.Repeat("c", 40)},
+		License: DataLicense, Source: DataSource}
 	if err := Write(dir, Build(es, loadOverlay(t), rs), info, pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +163,10 @@ func TestNoSecretPublished(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if i := bytes.Index(b, []byte(secret)); i >= 0 {
-			t.Errorf("%s contains the secret: …%s…", p, b[max(0, i-80):min(len(b), i+40)])
+		for _, sec := range []string{secret, pathValue, pathValue[5:]} {
+			if i := bytes.Index(b, []byte(sec)); i >= 0 {
+				t.Errorf("%s contains a secret: …%s…", p, b[max(0, i-80):min(len(b), i+40)])
+			}
 		}
 		return nil
 	})
@@ -173,6 +195,26 @@ func TestNoSecretPublished(t *testing.T) {
 	if e := leaky.Meta.Origin.Remotes[0].Reading.Error; e == nil || e.Kind != reading.KindIssuerNotValid {
 		t.Errorf("reading error %+v", e)
 	}
+	// The issuer with a redacted path still decides R by its host, and is published redacted in
+	// auth and in the fact.
+	nd := readNotable(t, dir)
+	found := false
+	for _, s := range nd.Servers {
+		if s.Name != "com.pathleak/mcp" {
+			continue
+		}
+		found = true
+		r := s.Remotes[0]
+		if r.URL != "https://mcp.pathleak.com/s/…/mcp" || r.Tier != "first-party" {
+			t.Errorf("pathleak remote %q tier %q", r.URL, r.Tier)
+		}
+		if r.Auth.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Result != "pass" {
+			t.Errorf("pathleak issuer %q, R %+v", r.Auth.Issuer, r.Facts.R)
+		}
+	}
+	if !found {
+		t.Error("com.pathleak/mcp is not in notable.json")
+	}
 }
 
 func TestPaging(t *testing.T) {
@@ -185,6 +227,9 @@ func TestPaging(t *testing.T) {
 		pages++
 		if p.Metadata.Count != len(p.Servers) {
 			t.Errorf("page %s: count %d, %d servers", cursor, p.Metadata.Count, len(p.Servers))
+		}
+		if p.Meta.Origin.License != DataLicense || p.Meta.Origin.Source != DataSource {
+			t.Errorf("page %s: license %q, source %q", cursor, p.Meta.Origin.License, p.Meta.Origin.Source)
 		}
 		if p.Meta.Origin.Pages == 0 || p.Meta.Origin.SpecVersion != SpecVersion {
 			t.Errorf("page %s: info %+v", cursor, p.Meta.Origin)
@@ -739,4 +784,17 @@ func TestSchemaLookalike(t *testing.T) {
 			t.Errorf("schema states schemaVersion %s, code writes %d", m[1], SchemaVersion)
 		}
 	}
+}
+
+func readNotable(t *testing.T, dir string) NotableDump {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nd NotableDump
+	if err := json.Unmarshal(b, &nd); err != nil {
+		t.Fatal(err)
+	}
+	return nd
 }
