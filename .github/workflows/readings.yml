@@ -40,6 +40,9 @@ jobs:
       - run: ./mcporigin read --max "${{ inputs.max || '6000' }}" --budget 20m
       - run: ./mcporigin judge
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
+      # The deploy directory: the website (site/) and the feed (public/) together. The Function
+      # in functions/ is compiled by wrangler from the repository root, not copied here.
+      - run: ./mcporigin site --site site --public public --out dist
 
       - name: Save readings
         if: always() && hashFiles('data/readings.json') != ''
@@ -63,7 +66,8 @@ jobs:
           PY
           gzip -k data/registry.json data/origin.json data/readings.json
           tar -czf data/public.tar.gz public
-          du -sh public data/public.tar.gz >&2
+          tar -czf data/dist.tar.gz dist
+          du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
 
       - uses: actions/upload-artifact@v4
         with:
@@ -74,4 +78,19 @@ jobs:
             data/readings.json.gz
             data/summary.json
             data/public.tar.gz
+            data/dist.tar.gz
           retention-days: 14
+
+      # Cloudflare Pages at https://mcporigin.dev. Off until the project and the two secrets exist:
+      # the token needs only "Cloudflare Pages: Edit" on the one account. A secret cannot be read
+      # in an `if:`, so the step's environment carries it and the script skips without it.
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not set; not deploying."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy dist --project-name mcporigin --branch main --commit-hash "$GITHUB_SHA"

@@ -18,7 +18,8 @@ It publishes each check with the reading behind it, so a client can show *why* a
 first-party, or why it is not.
 
 > Status: **early**. The specification, the first organisations, a daily job that reads the
-> Registry's remotes and the feed's format are here. The feed is built daily but not hosted yet.
+> Registry's remotes, the feed's format and the website are here. The feed and the site are built
+> daily; they will be served at https://mcporigin.dev (Cloudflare Pages) but are not hosted yet.
 
 ## What it is not
 
@@ -36,8 +37,10 @@ first-party, or why it is not.
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`) |
-| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data and the built feed |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
+| [`site/`](site/) | The website: the catalog, a page per server and how to use the JSON. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
+| [`functions/v0/servers.js`](functions/v0/servers.js) | The one Pages Function: `/v0/servers?cursor=<n>` serves page `<n>` |
+| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
 
 ## The feed
 
@@ -52,6 +55,20 @@ first-party, or why it is not.
 
 URLs are published with every query value replaced by `…`. `SPEC.md` (Feed) describes the layout
 and every field.
+
+## The website
+
+`mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both.
+Serve it locally with the Function, as the host will:
+
+```sh
+go run ./cmd/mcporigin publish && go run ./cmd/mcporigin site
+npx wrangler pages dev dist --port 8788
+```
+
+`wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
+root. The daily run deploys `dist/` once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+secrets exist; until then the deploy step does nothing.
 
 ## Contributing an organisation
 
