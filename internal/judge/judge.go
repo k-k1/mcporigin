@@ -125,12 +125,23 @@ type Result struct {
 // Registrable returns the eTLD+1 of host by the Public Suffix List, private section included, or
 // "" when host has none (an IP literal, a bare public suffix).
 func Registrable(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	host = asciiHost(host)
 	r, err := publicsuffix.EffectiveTLDPlusOne(host)
 	if err != nil {
 		return ""
 	}
 	return r
+}
+
+// asciiHost lower-cases a host and spells an internationalised one in its ASCII (punycode) form,
+// so that a Unicode host and its punycode spelling give the same facts. A host IDNA refuses is
+// kept as written.
+func asciiHost(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if a, err := idna.Lookup.ToASCII(host); err == nil {
+		return a
+	}
+	return host
 }
 
 // NamespaceDomain returns D for a reverse-DNS namespace, or the GitHub account for an
@@ -144,7 +155,7 @@ func NamespaceDomain(name string) (domain, githubAccount string) {
 	for i, j := 0, len(labels)-1; i < j; i, j = i+1, j-1 {
 		labels[i], labels[j] = labels[j], labels[i]
 	}
-	return strings.Join(labels, "."), ""
+	return asciiHost(strings.Join(labels, ".")), ""
 }
 
 func within(host, d string) bool {
@@ -172,7 +183,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	hostVar := strings.Contains(hostPart(rem.URL), "{")
 	host := ""
 	if err == nil && !hostVar {
-		host = strings.ToLower(u.Hostname())
+		host = asciiHost(u.Hostname())
 	}
 	hostReg := Registrable(host)
 	_, ipErr := netip.ParseAddr(host)
@@ -368,12 +379,17 @@ func label(reg string) string {
 // minEditLen is the shortest brand term an arbitrary one-letter edit is measured against.
 // Calibrated on the full Registry (SPEC.md, Calibration): against five-letter terms an edit
 // mostly lands on another real word ("figma" gives "firma", German for "company"; "gmail" gives
-// "email"), and no five-letter edit in the Registry imitated its brand.
+// "grail"), and no five-letter edit in the Registry imitated its brand.
 const minEditLen = 6
 
 // minAffixLen is the shortest brand term matched as the start or end of a longer token. Shorter
 // terms begin and end ordinary words and names too often: "jira" starts the Thai name "Jirawat".
 const minAffixLen = 5
+
+// maxJoin bounds how many separated parts are joined back into one candidate, so that
+// "git--hub" and "githu-b-login" are read as "github" without every pair of neighbouring words
+// becoming a brand.
+const maxJoin = 3
 
 // lookalike reports whether a registrable domain that no organisation lists imitates one of the
 // organisations' brands. Every comparison is between brand terms and the domain's skeleton
@@ -384,61 +400,99 @@ func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
 		if reg == "" || ov.ByDomain(reg) != nil {
 			continue
 		}
+		// Registrable returns the ASCII form, so a Unicode host and its punycode spelling reach
+		// this point identically and are both reported as an IDN.
 		l := label(reg)
 		idn := false
 		if strings.HasPrefix(l, "xn--") || strings.Contains(l, ".xn--") {
-			// An IDN is a look-alike only when it renders like a brand. Most are ordinary names in
-			// their own script, and flagging every one would warn about whole languages.
 			u, err := idna.ToUnicode(l)
 			if err != nil {
 				continue
 			}
 			l, idn = u, true
 		}
-		s := skeleton(l)
-		tokens := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) })
-		for i := range ov.Organisations {
-			org := &ov.Organisations[i]
-			for _, b := range org.Brands {
-				t := brandLabel(b.Term)
-				ts := skeleton(t)
-				match := ""
-				switch {
-				case len(t) < 4:
-				case s == ts && l != t:
-					// Rendered like the brand, written differently: "g00gle", "rnotion".
-					match = "confusable"
-				case b.CommonWord:
-					// An ordinary word ("linear", "stripe") is one edit from other ordinary words
-					// ("liner", "stride") and part of many names; only its confusable spelling
-					// imitates the brand.
-				case len(t) >= minEditLen && editDistance(s, ts) == 1:
-					match = "editDistance"
-				default:
-					for _, tok := range tokens {
-						if tok == ts || len(t) >= minAffixLen && tok != ts && (strings.HasPrefix(tok, ts) || strings.HasSuffix(tok, ts)) {
-							match = "brandTerm"
-							break
-						}
+		org, b, match := imitation(ov, l)
+		if org == nil {
+			continue
+		}
+		f := Fact{Result: Fail, Match: match, Domain: reg, Organisation: org.ID, Term: b.Term}
+		switch {
+		case idn:
+			// An IDN is a look-alike only when it renders like a brand. Most are ordinary names in
+			// their own script, and flagging every one would warn about whole languages.
+			f.Match, f.Detail = "idn", reg+" ("+l+") renders like "+org.Name+"'s brand "+b.Term
+		case match == "brandTerm":
+			f.Detail = reg + " is named for " + org.Name + "'s brand " + b.Term
+		default:
+			f.Detail = reg + " imitates " + org.Name + "'s brand " + b.Term
+		}
+		return f
+	}
+	return Fact{Result: Pass}
+}
+
+// part is a run of a label between separators, as written and as it looks.
+type part struct{ raw, skel string }
+
+// parts splits a label at everything that is not a letter, except the digits that imitate one
+// ("0", "1"), and takes each part's skeleton. Raw and skeleton stay aligned, so a disguise can be
+// told from the brand written plainly.
+func parts(l string) []part {
+	var ps []part
+	for _, raw := range strings.FieldsFunc(l, func(r rune) bool { return !unicode.IsLetter(r) && r != '0' && r != '1' }) {
+		ps = append(ps, part{raw, skeleton(raw)})
+	}
+	return ps
+}
+
+// imitation finds the first brand term a label imitates, and how. A candidate is up to maxJoin
+// neighbouring parts joined, so separators inserted into a brand do not hide it.
+func imitation(ov *overlay.Overlay, l string) (*overlay.Organisation, overlay.Brand, string) {
+	s := skeleton(l)
+	ps := parts(l)
+	for i := range ov.Organisations {
+		org := &ov.Organisations[i]
+		for _, b := range org.Brands {
+			t := brandLabel(b.Term)
+			ts := skeleton(t)
+			if len(t) < 4 {
+				continue
+			}
+			for i := range ps {
+				raw, skel := "", ""
+				for j := i; j < len(ps) && j < i+maxJoin; j++ {
+					raw, skel = raw+ps[j].raw, skel+ps[j].skel
+					plain := j == i && raw == t
+					switch {
+					case skel == ts && plain:
+						// The brand as a whole word: "notion-mcp", "stripe-payments", "github.locker".
+						// This holds for commonWord terms too: a whole label or hyphenated word
+						// "stripe" means the brand far more often than an ordinary stripe.
+						return org, b, "brandTerm"
+					case skel == ts:
+						// Written to look like the brand: "g00gle", "str1pe", "git--hub".
+						return org, b, "confusable"
+					case len(t) < minAffixLen || skel == ts || !(strings.HasPrefix(skel, ts) || strings.HasSuffix(skel, ts)):
+					case !strings.Contains(raw, t):
+						// A disguised brand with something attached: "str1pe-payments" is caught
+						// above, "str1pepay" here.
+						return org, b, "confusable"
+					case !b.CommonWord:
+						// The brand plainly attached to another word: "githubcard", "mcpgoogle".
+						// Not for an ordinary word, which starts and ends many names
+						// ("stripecheckup", "stripedwall").
+						return org, b, "brandTerm"
 					}
 				}
-				if match == "" {
-					continue
-				}
-				f := Fact{Result: Fail, Match: match, Domain: reg, Organisation: org.ID, Term: b.Term}
-				switch {
-				case idn:
-					f.Match, f.Detail = "idn", reg+" ("+l+") renders like "+org.Name+"'s brand "+b.Term
-				case match == "brandTerm":
-					f.Detail = reg + " is named for " + org.Name + "'s brand " + b.Term
-				default:
-					f.Detail = reg + " imitates " + org.Name + "'s brand " + b.Term
-				}
-				return f
+			}
+			// After the parts, so that an inserted separator ("git-hub") is reported as a disguise
+			// rather than as an edit.
+			if !b.CommonWord && len(t) >= minEditLen && editDistance(s, ts) == 1 {
+				return org, b, "editDistance"
 			}
 		}
 	}
-	return Fact{Result: Pass}
+	return nil, overlay.Brand{}, ""
 }
 
 // brandLabel spells a brand term as a domain label would: "GitHub" gives "github".

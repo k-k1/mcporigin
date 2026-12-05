@@ -38,6 +38,9 @@ every fact that needs the host is `unknown`.
   in reverse (`com.figma.mcp` gives `mcp.figma.com`). An `io.github.<account>` namespace proves a
   GitHub account and has no D.
 - **Within D**: the host equals D, or ends with `.` followed by D.
+- Hosts and namespace domains are compared in lower case and in their ASCII form: an
+  internationalised host is converted to punycode first, so `gооgle.рф` and
+  `xn--ggle-55da.xn--p1ai` are one domain with the same facts.
 
 ## Facts
 
@@ -50,7 +53,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not reached, or answered anything else without a challenge, leaves R `unknown`. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and the issuer is not read. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
-| **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. It fails on the first of: **confusable**, the skeletons are equal and the spellings are not (`g00gle`, `str1pe`); **editDistance**, an edit distance of 1 between the skeletons, for a term of six letters or more (`gogle`); **brandTerm**, the term is a whole token of the label (split at anything not a letter: `notion-mcp`, `github.locker`) or, for a term of five letters or more, starts or ends a token (`githubcard`, `mcpgoogle`). Terms shorter than four letters are not compared. A `commonWord` term takes part only in confusable: an ordinary word is one edit from other ordinary words and part of many names. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
+| **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. The label is split into parts at everything but letters, `0` and `1`, and a *candidate* is one part or up to three neighbouring parts joined (`git--hub` gives `github`). It fails on the first of, term by term: **brandTerm**, one part written exactly as the term (`notion-mcp`, `stripe-payments`, `github.locker`, `stripe.net`); **confusable**, a candidate whose skeleton is the term's but which is written otherwise (`g00gle`, `str1pe-pay`, `git--hub`, `githu-b-login`), or one that starts or ends with the term's skeleton without containing the term as written (`str1pepay`), for a term of five letters or more; **brandTerm**, a candidate that starts or ends with the term as written (`githubcard`, `mcpgoogle`), for a term of five letters or more; **editDistance**, an edit distance of 1 between the label's and the term's skeletons, for a term of six letters or more (`gogle`). A `commonWord` term takes part in the first two only: an ordinary word is one edit from other ordinary words and starts many names (`stride`, `stripecheckup`), but as a whole part or disguised it names the brand. Terms shorter than four letters are not compared. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such. |
 
 ## Authentication
@@ -102,8 +105,21 @@ and look-alikes measured against them, are what pick out the services people mea
 
 ## Calibration
 
-**L, 2026-12-06**, on the full Registry (60,026 streamable-http remotes, 57,645 of active
-servers). L needs no readings, so every remote was judged.
+**L, 2026-12-06**, on the full Registry: a `mcporigin sync` that finished at 01:04 JST (59,358
+servers with remotes; 60,026 streamable-http remotes, 57,645 of active servers; the file's SHA-256
+began `b10a3140`). The snapshot is not kept: it is 27 MiB and holds tokens publishers put in
+query strings. Every remote whose L failed under the old or the new rules is in
+`internal/judge/testdata/lookalike-calibration-2026-12-06.tsv`, with its hand classification and
+the reason, and `TestCalibration` holds the rules to it. Each classification was made from the
+entry's name, title, description and website: a true positive is a domain a user could take for
+the organisation's; a false positive is an ordinary word, a name or a product of its own.
+L needs no readings, so the counts can be reproduced from any snapshot:
+
+```sh
+go run ./cmd/mcporigin sync
+go run ./cmd/mcporigin judge -readings none.json -out origin.json -summary summary.json
+jq '[.[] | select(.status=="active") | .remotes[] | select(.facts.lookalike.result=="fail")] | length' origin.json
+```
 
 - **Before** (any IDN; an edit of 1 from any organisation domain label of five letters or more;
   a brand term anywhere inside a label): 31 fails, 10 true and 21 false positives. The false
@@ -123,6 +139,10 @@ servers). L needs no readings, so every remote was judged.
   affixes for `commonWord` terms add 6 false positives (`stride`, `liner`, `stripecheckup`, ...).
   Requiring C to fail as well would keep 7 of the 14 and lose true positives (`githubcard`,
   `rithub`): a look-alike domain is a warning without any claim.
+- After review, commonWord terms as whole parts (`stripe-payments`, `stripe.net`), candidates
+  joined across separators (`git--hub`) and disguised terms with something attached (`str1pepay`)
+  were added. On the same snapshot they changed nothing: still 14 fails, so they cost no false
+  positive there.
 
 ## Feed
 

@@ -1,7 +1,9 @@
 package judge
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/k-k1/mcporigin/internal/overlay"
@@ -208,6 +210,21 @@ func TestLookalike(t *testing.T) {
 		{"com.notion-mcp/x", "https://notion-mcp.com/mcp", "brandTerm", "Notion"},
 		{"com.jira-cloud/x", "https://jira-cloud.com/mcp", "brandTerm", "Jira"},
 		{"com.xn--ggle-55da/x", "https://xn--ggle-55da.com/mcp", "idn", "Google"}, // Cyrillic о in "gооgle"
+		// Ordinary-word brands, used whole or disguised (review of #2).
+		{"com.example/x", "https://stripe-payments.example/mcp", "brandTerm", "Stripe"},
+		{"com.example/x", "https://str1pe-payments.example/mcp", "confusable", "Stripe"},
+		{"com.example/x", "https://str1pepay.example/mcp", "confusable", "Stripe"},
+		{"com.example/x", "https://mcp.stripe.net/mcp", "brandTerm", "Stripe"}, // the brand on another suffix
+		{"com.example/x", "https://linear-login.example/mcp", "brandTerm", "Linear"},
+		{"com.example/x", "https://l1near-login.example/mcp", "confusable", "Linear"},
+		// ...but an ordinary word attached to another stays ordinary.
+		{"app.vercel.stripedwall/x", "https://stripedwall.vercel.app/mcp", "", ""},
+		{"io.linearb/x", "https://mcp.linearb.io/mcp", "", ""}, // LinearB, an engineering-metrics company
+		// Separators inserted into a brand.
+		{"com.example/x", "https://git-hub.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://git--hub.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://githu-b-login.example/mcp", "confusable", "GitHub"},
+		{"com.example/x", "https://no-tion.example/mcp", "confusable", "Notion"},
 		// The organisation's own domain, and a label one edit from a five-letter brand, pass.
 		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", "", ""},
 		{"com.fignma/x", "https://mcp.fignma.com/mcp", "", ""},
@@ -240,5 +257,74 @@ func TestSkeleton(t *testing.T) {
 		if got := skeleton(in); got != want {
 			t.Errorf("skeleton(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A Unicode host and its punycode spelling are the same domain and give the same L, reported as
+// an IDN, under an ASCII and under an internationalised public suffix alike.
+func TestLookalikeIDNSpellings(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		unicode, punycode, domain, term string
+	}{
+		{"https://gооgle.com/mcp", "https://xn--ggle-55da.com/mcp", "xn--ggle-55da.com", "Google"},
+		{"https://mcp.gооgle.рф/mcp", "https://mcp.xn--ggle-55da.xn--p1ai/mcp", "xn--ggle-55da.xn--p1ai", "Google"},
+		{"https://nоtion-mcp.com/mcp", "https://xn--ntion-mcp-02h.com/mcp", "xn--ntion-mcp-02h.com", "Notion"},
+		{"https://прайм.рф/mcp", "https://xn--80asjjf.xn--p1ai/mcp", "", ""},
+		{"https://短.在线/mcp", "https://xn--s7y.xn--3ds443g/mcp", "", ""},
+	} {
+		var facts [2]Fact
+		for i, u := range []string{c.unicode, c.punycode} {
+			facts[i] = Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, nil).Facts.L
+		}
+		if facts[0] != facts[1] {
+			t.Errorf("%s and %s differ: %+v, %+v", c.unicode, c.punycode, facts[0], facts[1])
+		}
+		L := facts[1]
+		if c.term == "" {
+			if L.Result != Pass {
+				t.Errorf("%s: L %+v, want pass", c.punycode, L)
+			}
+			continue
+		}
+		if L.Result != Fail || L.Match != "idn" || L.Domain != c.domain || L.Term != c.term {
+			t.Errorf("%s: L %+v, want idn %s %s", c.punycode, L, c.domain, c.term)
+		}
+	}
+}
+
+// Every remote of the calibration (SPEC.md, Calibration) keeps the L its classification was made
+// against: a measured false positive cannot come back unnoticed.
+func TestCalibration(t *testing.T) {
+	ov := loadOverlay(t)
+	b, err := os.ReadFile(filepath.Join("testdata", "lookalike-calibration-2026-12-06.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 8 {
+			t.Fatalf("%d fields: %q", len(f), line)
+		}
+		class, name, url, match, term := f[0], f[3], f[4], f[5], f[6]
+		n++
+		L := Judge(registry.Entry{Name: name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil).Facts.L
+		got, gotTerm := L.Match, L.Term
+		if L.Result == Pass {
+			got, gotTerm = "pass", "-"
+		}
+		if got != match || gotTerm != term {
+			t.Errorf("%s %s: L %s %q, calibrated as %s %q", name, url, got, gotTerm, match, term)
+		}
+		if (class == "FP") != (match == "pass") {
+			t.Errorf("%s: class %s but calibrated L %s", name, class, match)
+		}
+	}
+	if n != 32 {
+		t.Errorf("%d rows, want 32 (31 old fails and one new)", n)
 	}
 }
