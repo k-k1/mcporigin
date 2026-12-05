@@ -42,8 +42,8 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
-export async function fetchJSON(path) {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
+export async function fetchJSON(path, init = {}) {
+  const res = await fetch(path, { ...init, headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return res.json();
 }

@@ -18,6 +18,8 @@ const pubInfo = document.getElementById("pub-info");
 const state = {
   servers: [], // {name, title, status, remotes, haystack}
   notable: new Map(), // "name#index" -> notable remote, to show full facts once api.json replaces the list
+  notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
+  pendingTier: "", // a linked tier that needs every server, until the reader loads them
   all: false,
   matches: [],
   shown: 0,
@@ -43,14 +45,19 @@ function indexServer(s) {
 function readParams() {
   const p = new URLSearchParams(location.search);
   qInput.value = p.get("q") || "";
-  if (TIERS.includes(p.get("tier"))) tierSel.value = p.get("tier");
+  const tier = p.get("tier");
+  // Unconfirmed remotes are only in api.json, which loads on request; the linked filter is kept
+  // and applied once the reader loads every server.
+  if (tier === "unconfirmed") state.pendingTier = tier;
+  else if (TIERS.includes(tier)) tierSel.value = tier;
   if (AUTH_KINDS.includes(p.get("auth"))) authSel.value = p.get("auth");
 }
 
 function writeParams() {
   const p = new URLSearchParams();
   if (qInput.value.trim()) p.set("q", qInput.value.trim());
-  if (tierSel.value) p.set("tier", tierSel.value);
+  const tier = tierSel.value || state.pendingTier;
+  if (tier) p.set("tier", tier);
   if (authSel.value) p.set("auth", authSel.value);
   const qs = p.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -105,17 +112,46 @@ function serverCard({ s, remotes }) {
     })));
 }
 
+// reloadNotable fetches notable.json past the browser's cache and keeps its full entries only if
+// it is now the publication at; otherwise it drops them.
+async function reloadNotable(at) {
+  try {
+    const nd = await fetchJSON("/v0/notable.json", { cache: "reload" });
+    if (nd.info.generatedAt === at) {
+      indexNotable(nd);
+      return;
+    }
+  } catch {}
+  state.notable.clear();
+  state.notableAt = "";
+}
+
+function indexNotable(nd) {
+  state.notable.clear();
+  for (const s of nd.servers) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
+  state.notableAt = nd.info.generatedAt;
+}
+
 async function loadAll() {
   allBtn.disabled = true;
   allNote.textContent = "Loading every server (about 2 MB)…";
   try {
     const dump = await fetchJSON("/api.json");
+    const at = dump.info.generatedAt;
+    // The two files can come from different publications (a deploy between the fetches, or
+    // separately cached copies). A stale notable entry must never stand in for a newer remote,
+    // so full facts are combined only from the same publication; else the catalog's own stand.
+    if (at !== state.notableAt) await reloadNotable(at);
     state.servers = dump.servers.map(indexServer).sort(byRank);
     state.all = true;
     const opt = tierSel.querySelector('option[value="unconfirmed"]');
     opt.disabled = false;
     allBtn.hidden = true;
-    allNote.textContent = `Searching all ${dump.info.servers.toLocaleString("en")} servers, published ${formatTime(dump.info.generatedAt)}.`;
+    allNote.textContent = `Searching all ${dump.info.servers.toLocaleString("en")} servers, published ${formatTime(at)}.`;
+    if (state.pendingTier) {
+      tierSel.value = state.pendingTier;
+      state.pendingTier = "";
+    }
     apply();
   } catch (e) {
     allBtn.disabled = false;
@@ -130,7 +166,10 @@ async function main() {
     clearTimeout(timer);
     timer = setTimeout(apply, 150);
   });
-  tierSel.addEventListener("change", apply);
+  tierSel.addEventListener("change", () => {
+    state.pendingTier = "";
+    apply();
+  });
   authSel.addEventListener("change", apply);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -142,12 +181,13 @@ async function main() {
   status.textContent = "Loading notable servers…";
   try {
     const nd = await fetchJSON("/v0/notable.json");
-    for (const s of nd.servers) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
+    indexNotable(nd);
     state.servers = nd.servers.map(indexServer).sort(byRank);
     const i = nd.info;
     pubInfo.textContent = `Published ${formatTime(i.generatedAt)} from ${i.servers.toLocaleString("en")} servers and ${i.remotes.toLocaleString("en")} remotes in the Registry.`;
-    // A shared link may ask for unconfirmed remotes, which only the full catalog has.
-    if (tierSel.value === "unconfirmed") tierSel.value = "";
+    if (state.pendingTier) {
+      allNote.textContent = "This link filters unconfirmed remotes, which only the full catalog has: search all servers to see them.";
+    }
     apply();
   } catch (e) {
     status.textContent = `Could not load the catalog: ${e.message}`;

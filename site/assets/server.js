@@ -11,11 +11,12 @@ function fail(message, ...extra) {
   root.replaceChildren(h("h1", { text: "Server not found" }), h("p", { text: message }), ...extra);
 }
 
-// Only http(s) links are followed; a redacted "…" or anything else is shown as text.
+// Only https links are followed: the URL is the publisher's, and a plain-http or other destination
+// (or a redacted "…") is shown as text for the reader to judge.
 function safeLink(url) {
   try {
     const u = new URL(url);
-    if (u.protocol === "https:" || u.protocol === "http:") {
+    if (u.protocol === "https:") {
       return h("a", { href: u.href, rel: "nofollow noopener noreferrer", text: url });
     }
   } catch {}

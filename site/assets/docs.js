@@ -9,5 +9,6 @@ fetchJSON("/v0/origin.json")
     live.textContent = `The current publication was generated ${formatTime(info.generatedAt)}: schemaVersion ${info.schemaVersion}, spec ${info.specVersion}, ${info.servers.toLocaleString("en")} servers on ${info.pages} pages.`;
   })
   .catch(() => {
+    document.getElementById("schema-version").textContent = "unavailable (could not read /v0/origin.json)";
     live.textContent = "";
   });
