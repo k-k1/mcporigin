@@ -1,6 +1,8 @@
 package feed
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -69,53 +71,80 @@ func TestRedactURLShape(t *testing.T) {
 var (
 	fakeJWT    = "eyJ" + "hbGciOiJIUzI1NiJ9" + "." + "eyJzdWIiOiJ4In0" + "." + "c2lnbmF0dXJlc2lnbmF0dXJl"
 	fakeGitHub = "gh" + "p_" + "0aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX"
-	fakeBase62 = "Q7wE9rT2yU4iO6pA" + "8sD0fG1hJ3kL5zX7cV9bN2mQ" // 40 characters, mixed case and digits
+	fakeBase62 = "Q7wE9rT2yU4iO6pA" + "8sD0fG1hJ3kL5zX7cV9bN2mQ" // 40, mixed case and digits
+	fakeHex32  = "f6b6758dba6c4c92" + "b83407a113fdb80b"
+	fakeLower  = "kz63hcokp5djyhke" + "djrlt72dvm" // lower case and digits
+	fakeB64url = "Ab3_dE6-gH9_jK2-" + "mN5_pQ8-sT1_vW4-yZ7"
+	fakeSplit  = "a1b2c3d4.e5f6a7b8" + ".c9d0e1f2.a3b4"
+	fakeUUID   = "07229b9b-be76-4823" + "-b6ef-8e05641be899"
+	fakeShort  = "x7Kq2Lm9" + "Pw4Rt8Zs" // 16, mixed
 )
 
-func TestRedactURLPathSecrets(t *testing.T) {
-	cases := map[string]string{
-		"https://h.example/mcp/c/" + fakeJWT:                   "https://h.example/mcp/c/…",
-		"https://h.example/" + fakeGitHub + "/mcp":             "https://h.example/…/mcp",
-		"https://h.example/u/key=" + fakeGitHub:                "https://h.example/u/…",
-		"https://h.example/s/" + fakeBase62 + "/mcp":           "https://h.example/s/…/mcp",
-		"https://h.example/s/x-" + fakeBase62 + "-y/mcp?k=v":   "https://h.example/s/…/mcp?k=…",
-		"//u:p@h.example/" + fakeBase62:                        "//h.example/…",
-		"h.example/a/" + fakeJWT:                               "h.example/a/…",
-		"https://" + fakeBase62 + ".example/mcp":               "https://" + fakeBase62 + ".example/mcp", // a host is never a path segment
-		"https://h.example/mcp#" + fakeBase62:                  "https://h.example/mcp",
-		"https://h.example/{" + fakeGitHub + "}/x":             "https://h.example/…/x",
-		"https://h.example/a/b/" + fakeBase62 + "/" + fakeJWT:  "https://h.example/a/b/…/…",
-		"https://h.example/" + strings.ToLower(fakeBase62):     "https://h.example/" + strings.ToLower(fakeBase62),     // one case only
-		"https://h.example/" + strings.Repeat("aB1", 11) + "c": "https://h.example/" + strings.Repeat("aB1", 11) + "c", // low entropy
+// pct escapes every character of s.
+func pct(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		fmt.Fprintf(&b, "%%%02X", s[i])
 	}
-	for in, want := range cases {
-		if got := RedactURL(in); got != want {
-			t.Errorf("RedactURL(%q) = %q, want %q", in, got, want)
+	return b.String()
+}
+
+func TestRedactURLPathSecrets(t *testing.T) {
+	for _, secret := range []string{fakeJWT, fakeGitHub, fakeBase62, fakeHex32, fakeLower, fakeB64url,
+		fakeSplit, fakeUUID, fakeShort, "key=" + fakeGitHub, "x-" + fakeBase62 + "-y",
+		"{" + fakeGitHub + "}", "gh%70_" + fakeGitHub[4:], pct(fakeJWT), pct(fakeBase62), "%25" + pct(fakeHex32),
+		strings.Replace(fakeGitHub, "_", "%5F", 1), fakeHex32[:10] + "%2F" + fakeHex32[10:], fakeHex32 + "%zz"} {
+		for _, c := range []struct {
+			in, want string
+			query    bool // the secret as a query key
+		}{
+			{"https://h.example/mcp/" + secret + "/x", "https://h.example/mcp/…/x", false},
+			{"https://h.example/" + secret, "https://h.example/…", false},
+			{"//u:p@h.example/" + secret + "?k=v#f", "//h.example/…?k=…", false},
+			{"h.example/a/" + secret, "h.example/a/…", false},
+			{"https://h.example/mcp?" + secret, "https://h.example/mcp?…", true},
+			{"https://h.example/mcp?" + secret + "=", "https://h.example/mcp?…", true},
+			{"https://h.example/mcp?k=1&" + secret + "=v", "https://h.example/mcp?k=…&…", true},
+		} {
+			if c.query && strings.ContainsAny(secret, "={") {
+				continue // not a single query key
+			}
+			if got := RedactURL(c.in); got != c.want {
+				t.Errorf("RedactURL(%q) = %q, want %q", c.in, got, c.want)
+			}
+			if got := RedactURL(c.in); strings.Contains(got, secret) {
+				t.Errorf("RedactURL(%q) kept the secret", c.in)
+			}
 		}
+	}
+	// An issuer is a URL like any other.
+	if got := RedactURL("https://auth.example/" + fakeBase62); got != "https://auth.example/…" {
+		t.Errorf("issuer: %q", got)
+	}
+	// The host is kept: the facts are about it.
+	if got := RedactURL("https://" + fakeLower + ".example/mcp"); got != "https://"+fakeLower+".example/mcp" {
+		t.Errorf("host: %q", got)
 	}
 }
 
-// The negative control: ids and ordinary paths, shaped like those in the Registry, are kept.
+// The negative control: ordinary paths and words are kept.
 func TestRedactURLPathKeeps(t *testing.T) {
 	for _, u := range []string{
-		"https://doc2mcp.example/api/mcp/07229b9b-be76-4823-b6ef-8e05641be899/mcp",         // UUID
-		"https://base.example/api/apps/6a5fdd57651262e86b24133e/functions/mcpHandshake",    // object id
-		"https://mcp.example/servers/f6b6758dba6c4c92b83407a113fdb80b/mcp",                 // 32 hex
-		"https://gist.example/u/686cb5288678c521510c4d51d8ec60a7",                          // gist id
-		"https://code.example/o/r/blob/0123456789abcdef0123456789abcdef01234567/README.md", // commit
-		"https://h.example/widget/mcp/e33ca24e3f53a6c6efe0925dcbb387600020c5a284bf2d9fcc49b86071f3bbc3",
-		"https://pay.example/0xAbF922aBB2a9E782f0B187d5D1aB24dEB4870C3d/discovery", // an address
-		"https://h.example/IgJH0BzIn4LlfnCbcDc7/projects/GLbHk5i3GLlIYcF63XFl",     // 20-character ids
-		"https://h.example/mcp/fc-sunday-nfl-wk14-26ecf966-card",
+		"https://h.example/mcp",
+		"https://h.example/v1/mcp/readonly",
+		"https://h.example/api/v2/mcp/sse",
+		"https://h.example/mcp/fc-sunday-nfl-wk14-card",
 		"https://h.example/functions/evercraftCapabilityDiscoveryMcp",
-		"https://h.example/googleresearchwatch-google-research-blog-ai-breakthroughs-science-posts-3162a0",
+		"https://h.example/PhoneAFriendForAgentsAndHumans/mcp",
+		"https://h.example/mcp/data/hfspaces-new-hugging-face-spaces-ai-app-demos-live-web-uis-3fa69f/http",
+		"https://h.example/googleresearchwatch-google-research-blog-ai-breakthroughs-science-posts",
 		"https://h.example/sk-learn-tutorials-for-everyone/mcp", // a prefix, but no digit in the value
 		"https://h.example/risk-assessment-2026-tool-for-banks/mcp",
-		"https://h.example/task-runner-2026-with-many-words/mcp",
-		"https://h.example/Fryd-MCP-Server-362a7763fcc580a592eacd41df3db717",
-		"https://h.example/48004395674011-zeroheight-MCP-overview",
+		"https://h.example/blog/2026-12-06/release-notes",
 		"https://h.example/auth/v1/token/mcp",
+		"https://h.example/mcp%20server/caf%C3%A9",
 		"https://{tenant}.example.com/{organization_id}/mcp",
+		"https://h.example/@scope/package-name/mcp",
 	} {
 		if got := RedactURL(u); got != u {
 			t.Errorf("RedactURL(%q) = %q, want it unchanged", u, got)
@@ -123,28 +152,60 @@ func TestRedactURLPathKeeps(t *testing.T) {
 	}
 }
 
-func TestRedactIssuerKeepsPath(t *testing.T) {
-	iss := "https://auth.example/" + fakeBase62
-	if got := RedactIssuer(iss); got != iss {
-		t.Errorf("RedactIssuer(%q) = %q", iss, got)
+func TestRedactTextCredentials(t *testing.T) {
+	for _, secret := range []string{fakeJWT, fakeGitHub, fakeBase62, fakeHex32, fakeLower, fakeB64url,
+		fakeSplit, fakeUUID, pct(fakeGitHub), "//" + fakeShort + "@h.example/mcp", "h.example/mcp#" + fakeShort,
+		"h.example/x#y", "//name@h.example"} {
+		in := "Use (" + secret + ") here"
+		if got := RedactText(in); got != "Use … here" {
+			t.Errorf("RedactText(%q) = %q", in, got)
+		}
 	}
-	if got := RedactIssuer("https://u:p@auth.example/t?x=1#f"); got != "https://auth.example/t?x=…" {
-		t.Errorf("RedactIssuer redacted %q", got)
+	for _, keep := range []string{
+		"Solana SPL/Token-2022 mints",
+		"pip install sk-learn-tutorials",
+		"C# tools, issue #12, 24/7",
+		"Mail me at support@h.example",
+		"Released 2026-12-06T00:00:00Z, v1.2.3",
+		"ibl.ai/agent-chat and X/Twitter",
+		"GPT-4o, Claude 3.5 Sonnet, Llama-3.1-70B",
+		"ViralVideoSearch PhoneAFriendForAgents URLToMarkdownConverter",
+		"SharePointListsTools PharmacyTechMockTest SellAccountancyDataToAI",
+		"PresiTracker2027, Bookstore4Agents, Free100EcommerceLeads, dienstleistungen24.de",
+		"Territory UA01160330010074014.",
+		"claude-opus-4-5-20251101-thinking-high-32k",
+		"Unity/UE5/Godot/Babylon.js/three.js",
+		"AC04/AM04/BE04/MD01/RC01, Lightning/L402/BOLT12/USDT",
+	} {
+		if got := RedactText(keep); got != keep {
+			t.Errorf("RedactText(%q) = %q, want it unchanged", keep, got)
+		}
 	}
 }
 
-func TestRedactTextCredentials(t *testing.T) {
-	cases := map[string]string{
-		"Use key " + fakeGitHub + " here":    "Use key … here",
-		"token (" + fakeJWT + ")":            "token …",
-		"Solana SPL/Token-2022 mints":        "Solana SPL/Token-2022 mints",
-		"pip install sk-learn-tutorials":     "pip install sk-learn-tutorials",
-		"Sealed " + strings.Repeat("ab", 32): "Sealed " + strings.Repeat("ab", 32),
-		"A " + fakeBase62 + " address":       "A " + fakeBase62 + " address", // not judged by entropy in text
-	}
-	for in, want := range cases {
-		if got := RedactText(in); got != want {
-			t.Errorf("RedactText(%q) = %q, want %q", in, got, want)
+// Random keys of 32 characters (fixed seed) are caught at the rate SPEC.md states, in a path and in
+// text, whatever their alphabet.
+func TestOpaqueRandomKeys(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for _, alphabet := range []string{
+		"0123456789abcdef",
+		"0123456789abcdefghijklmnopqrstuvwxyz",
+		"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+		"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_",
+	} {
+		const n = 2000
+		missed := 0
+		for range n {
+			b := make([]byte, 32)
+			for i := range b {
+				b[i] = alphabet[r.IntN(len(alphabet))]
+			}
+			if k := string(b); RedactURL("https://h.example/"+k) != "https://h.example/…" || RedactText("k "+k) != "k …" {
+				missed++
+			}
+		}
+		if missed*100 > n*2 {
+			t.Errorf("alphabet of %d: %d of %d keys missed", len(alphabet), missed, n)
 		}
 	}
 }

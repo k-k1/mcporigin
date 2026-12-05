@@ -1,7 +1,7 @@
 // Package feed builds and writes mcporigin's published feed (SPEC.md, Feed): pages shaped like the
 // Registry's generic API, with each server's facts under _meta["dev.mcporigin/origin"], and the
 // whole set in one file. Everything in it is computed from the same inputs as judge; no URL is
-// published without RedactURL (an issuer: RedactIssuer).
+// published without RedactURL.
 package feed
 
 import (
@@ -164,14 +164,14 @@ func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*r
 }
 
 func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading) RemoteOrigin {
-	// The judgement sees the reading as it may be published: an issuer is redacted (RedactIssuer),
+	// The judgement sees the reading as it may be published: an issuer is redacted like any URL,
 	// and an error is reduced to its kind, because both reach facts' details and reasons.
 	var safe *reading.Reading
 	var outcome *Outcome
 	if rd != nil {
 		c := *rd
 		c.URL = RedactURL(rd.URL)
-		c.Issuer = RedactIssuer(rd.Issuer)
+		c.Issuer = RedactURL(rd.Issuer)
 		c.PRMURL, c.Resource, c.AuthorizationServers = "", "", nil
 		if len(rd.AuthorizationServers) > 0 {
 			c.AuthorizationServers = []string{""} // only their presence is judged
