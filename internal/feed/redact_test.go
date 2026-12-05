@@ -209,3 +209,57 @@ func TestOpaqueRandomKeys(t *testing.T) {
 		}
 	}
 }
+
+// Userinfo in text is redacted whatever the host, a single label included; e-mail addresses stay.
+func TestRedactTextUserinfoAnyHost(t *testing.T) {
+	for _, w := range []string{"//pw@localhost", "//pw@internal/mcp", "(//pw@db)", "u:pw@localhost", "u:pw@h.example"} {
+		if got := RedactText("x " + w + " y"); got != "x … y" {
+			t.Errorf("RedactText(%q) = %q", w, got)
+		}
+	}
+	for _, keep := range []string{"me@localhost", "a@b.example", "team@internal", "@handle", "user@"} {
+		if got := RedactText("x " + keep); got != "x "+keep {
+			t.Errorf("RedactText(%q) = %q, want it unchanged", keep, got)
+		}
+	}
+}
+
+// The switch conditions are aggregate counts over the whole run, compared as integers: SPEC.md
+// (Redaction) states them exactly.
+func TestSwitchRules(t *testing.T) {
+	for _, c := range []struct {
+		run  string
+		want bool
+	}{
+		{"aaaaaaaaaaaa1b2c", true},            // 16 characters, 3 switches all at the end: 18 ≥ 16
+		{"aaaaaaaaaaaaaa1b", false},           // 16, 2 switches: 12 < 16
+		{"aaaaaaaaaaaaaaa1b2", true},          // 18, 3 switches: 18 = 18, the bound itself
+		{"aaaaaaaaaaaaaaaa1b", false},         // 18, 2 switches: 12 < 18
+		{"aaaaaaaaaaaaaaaaaaaaaaa1b2", false}, // 26, 3 switches: 18 < 26
+	} {
+		if got := digitRule(c.run); got != c.want {
+			t.Errorf("digitRule(%q) = %v, want %v (digitSwitches %d)", c.run, got, c.want, digitSwitches(c.run))
+		}
+	}
+	// A case switch is an upper-case letter next to a lower-case letter or a digit.
+	for run, want := range map[string]int{"A1": 1, "Ab": 1, "a1": 0, "AB": 0, "aB1": 2} {
+		if n := caseSwitches(run); n != want {
+			t.Errorf("caseSwitches(%q) = %d, want %d", run, n, want)
+		}
+	}
+	for _, c := range []struct {
+		run  string
+		want bool
+	}{
+		{"aaaaaaaaaaaaaaaAbAbAbAb9", true},  // 24, 8 case switches clustered at the end: 24 ≥ 24
+		{"aaaaaaaaaaaaaaaaaAbAbAb9", false}, // 24, 6 case switches: 18 < 24
+		{"AbAbAbAbAbAbAbAbAbAbAbAb", false}, // no digit
+		{"AAAAAAAAAAAAAAAAAAA1", false},     // no lower case
+		{"Ab1Ab1Ab1Ab1Ab1Ab1A", false},      // 19 characters: under 20
+		{"A1A1A1A1A1A1A1A1A1A1b", true},     // digits next to upper case count: 20 switches
+	} {
+		if got := caseRule(c.run); got != c.want {
+			t.Errorf("caseRule(%q) = %v, want %v (caseSwitches %d)", c.run, got, c.want, caseSwitches(c.run))
+		}
+	}
+}

@@ -89,15 +89,19 @@ var (
 // decoded, it holds
 //
 //   - a credential with a known prefix, or a JWT (credentialToken);
-//   - a run of 16 or more letters and digits that switches between letters and digits at least
-//     once every six characters (hex and base36 keys and ids; "Bookstore4Agents",
-//     "PresiTracker2027" and "dienstleistungen24" switch less);
-//   - a run of 20 or more with upper case, lower case and digits that switches case at least once
-//     every three characters (base62 keys; "SharePointListsTools" has no digit, and words in
-//     CamelCase switch case less);
-//   - or, its letters and digits between two "/" taken together, words left out (isWord), 20 or
-//     more of them, either of the two (a key split by "-", "_" or ".", such as a
-//     UUID or a base64url key).
+//   - a run of 16 or more ASCII letters and digits with 6 × digitSwitches ≥ its length: on average
+//     a switch between letter and digit every six characters or more often, wherever they fall
+//     (hex and base36 keys and ids; "Bookstore4Agents", "PresiTracker2027" and
+//     "dienstleistungen24" switch less);
+//   - a run of 20 or more with an upper-case letter, a lower-case letter and a digit, and
+//     3 × caseSwitches ≥ its length (base62 keys; "SharePointListsTools" has no digit, and words
+//     in CamelCase switch less);
+//   - or, between two "/", its runs concatenated, words (isWord) left out, 20 or more characters
+//     that meet either of the two conditions (a key split by "-", "_" or ".", such as a UUID or a
+//     base64url key).
+//
+// The counts are integers and compared as written: there is no rounding and no window, so a run
+// whose switches all cluster in one part still counts them all.
 //
 // Calibrated on random keys and on every title, description and URL path in the Registry of
 // 2026-12-06 (SPEC.md, Redaction). A key of letters only or of digits only is not recognised, nor
@@ -145,9 +149,17 @@ func isWord(run string) bool {
 // randomRun reports whether a run of letters and digits switches between them, or between cases,
 // as often as a random key does.
 func randomRun(s string) bool {
-	if digitSwitches(s)*6 >= len(s) {
-		return true
-	}
+	return digitRule(s) || caseRule(s)
+}
+
+// digitRule: six times the digit switches are at least the length.
+func digitRule(s string) bool {
+	return digitSwitches(s)*6 >= len(s)
+}
+
+// caseRule: 20 characters or more, with an upper-case letter, a lower-case letter and a digit, and
+// three times the case switches at least the length.
+func caseRule(s string) bool {
 	return len(s) >= 20 && strings.ContainsAny(s, "0123456789") && caseSwitches(s)*3 >= len(s) &&
 		strings.IndexFunc(s, unicode.IsUpper) >= 0 && strings.IndexFunc(s, unicode.IsLower) >= 0
 }
@@ -156,8 +168,9 @@ func isAlnum(r rune) bool {
 	return r < 128 && (r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
 }
 
-// digitSwitches counts the places where a digit follows a letter or a letter a digit, and
-// caseSwitches those where an upper-case letter follows anything else or anything else one.
+// digitSwitches counts the adjacent pairs of which exactly one is a digit, and caseSwitches those of
+// which exactly one is an upper-case letter (the other a lower-case letter or a digit: "A1" and
+// "Ab" both count, "a1" does not).
 func digitSwitches(s string) int {
 	n := 0
 	for i := 1; i < len(s); i++ {
@@ -238,7 +251,7 @@ func credentialToken(s string) bool {
 // RedactText keeps credentials out of publisher-written text (title, description): a publisher
 // can paste there the same secret-bearing URL as in a remote. Text is not parsed for URLs; a
 // whitespace-separated word is replaced whole by "…" when, percent-decoded, it holds a scheme
-// separator "://", userinfo ("user:pass@host", or "//name@host"), a query or fragment with a value
+// separator "://", userinfo ("user:pass@host" or "//name@host", any host), a query or fragment with a value
 // (a "?" or "#" followed later by "="), a fragment of a URL-like word (a "#" after a "." or "/"),
 // or anything opaque (a credential's shape, a long run mixing letters and digits). Ordinary words
 // stay: "#1", "C#", "$0.01/query", "ibl.ai/agent-chat", "X/Twitter" and e-mail addresses.
@@ -265,8 +278,9 @@ func risky(w string) bool {
 	for i := range len(d) {
 		switch d[i] {
 		case '@':
-			// "user:pass@host", or a scheme-relative "//token@host" without a password.
-			if (strings.Contains(d[:i], ":") || strings.Contains(d[:i], "//")) && strings.Contains(d[i+1:], ".") {
+			// A scheme-relative "//token@host" or "user:pass@host", whatever the host ("localhost",
+			// "internal"); an e-mail address has neither "//" nor ":" before its "@".
+			if (strings.Contains(d[:i], ":") || strings.Contains(d[:i], "//")) && i+1 < len(d) {
 				return true
 			}
 		case '?':

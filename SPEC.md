@@ -290,14 +290,21 @@ judged, never published. A segment or key that may be a credential is replaced w
   `ASIA`, `AIza`, `ya29.`, `hf_`, `npm_`, `pplx-`, `gsk_`, `shpat_`, `shpss_`, `sq0atp-`, `sq0csp-`,
   `SG.`, `r8_`, `tvly-`, `lin_api_`, `ntn_`, `dop_v1_`;
 - a JSON Web Token: `eyJ` and at least 8 base64url characters, a `.`, and at least 8 more;
-- a run of 16 or more ASCII letters and digits that switches between letters and digits at least
-  once every six characters (hex and base36 keys and ids);
-- a run of 20 or more with upper case, lower case and digits that switches case at least once every
-  three characters (base62 keys);
-- or, the runs between two `/` (an encoded one, or one in a word of text) taken together, words
-  left out, 20 or more characters that meet either of the last two (a key split by `-`, `_` or
-  `.`: a UUID, a base64url key). A word is three letters or more in lower case, or with only the
-  first upper case (`app`, `audit`, `Opus`).
+- a run of 16 or more ASCII letters and digits in which six times the number of digit switches is
+  at least the run's length; a digit switch is a pair of neighbouring characters of which exactly
+  one is a digit (hex and base36 keys and ids);
+- a run of 20 or more with an upper-case letter, a lower-case letter and a digit, in which three
+  times the number of case switches is at least the run's length; a case switch is a pair of
+  neighbouring characters of which exactly one is an upper-case letter, the other a lower-case
+  letter or a digit (`A1` and `Ab` count, `a1` does not) (base62 keys);
+- or, between two `/` (an encoded one, or one in a word of text), the runs concatenated with words
+  left out, 20 or more characters that meet either of the last two conditions (a key split by `-`,
+  `_` or `.`: a UUID, a base64url key). A word is three letters or more in lower case, or with
+  only the first upper case (`app`, `audit`, `Opus`).
+
+The counts are whole numbers compared as written, with no rounding and no window: the switches
+are counted over the whole run, so a run whose switches cluster in one part (`aaaaaaaaaaaa1b2c3d`)
+meets the condition as well as one whose switches are spread out.
 
 The rule is deliberately broad: an id that looks like a key is lost rather than a key published.
 Ids are not told from keys, so hexadecimal object ids, UUIDs and the like are replaced too. On
@@ -318,9 +325,9 @@ before sending a token anyway. Hosts are never redacted: the facts are about the
 
 A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
 for URLs: a word (split at white space) is replaced whole by `…` when, percent-decoded, it holds a
-scheme separator `://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after
-it; or a scheme-relative `//name@host`, password or not), a query or fragment with a value (a `?`
-or `#` followed later in the word by `=`), a fragment of a URL-like word (a `#` after a `.` or a
+scheme separator `://`, userinfo (an `@` with a `:` or `//` before it and anything after it,
+whatever the host: `user:pass@host`, `//name@host`, `//p@localhost`), a query or fragment with a
+value (a `?` or `#` followed later in the word by `=`), a fragment of a URL-like word (a `#` after a `.` or a
 `/`, with something after it: `h.example/x#y`), or anything that may be a credential by the rule
 for path segments. Ordinary words stay: `#1`, `C#`, `$0.01/query`, `ibl.ai/agent-chat`,
 `X/Twitter`, and e-mail addresses, which are not secrets and which the Registry publishes. Public
