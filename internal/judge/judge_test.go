@@ -160,3 +160,85 @@ func TestOrganisationFact(t *testing.T) {
 		}
 	}
 }
+
+// L, calibrated on the full Registry of 2026-12-06 (SPEC.md, Calibration). The first group are
+// measured false positives of the earlier rules and must never be warnings again; the second are
+// measured look-alikes that must stay warnings; the third are spellings the Registry does not
+// hold yet, one per rule, so that removing a rule fails a test.
+func TestLookalike(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url   string
+		match, term string // match "" means L passes
+	}{
+		// Measured false positives.
+		{"info.stride/stride", "https://stride.simmons-simmons.com/mcp/", "", ""},         // one edit from "stripe", an ordinary word
+		{"page.stride/stride", "https://www.stride.page/api/mcp/stride", "", ""},          // the same
+		{"io.scripe/mcp", "https://mcp.scripe.io/mcp", "", ""},                            // the same
+		{"com.liner/search", "https://platform.liner.com/api/v1/mcp", "", ""},             // one edit from "linear", an ordinary word
+		{"com.kingsmtp/email", "https://kingmailer.org/mcp", "", ""},                      // "gmail" only inside "kingmailer"
+		{"com.profullstack/c0mpute", "https://c0mpute.com/api/mcp", "", ""},               // imitates compute.googleapis.com's label, not a brand
+		{"io.github.Compuute/compuute-scan-api", "https://scan.compuute.se/mcp/", "", ""}, // the same
+		{"land.compose.routepot/routepot", "https://routepot.compose.land/mcp", "", ""},   // one edit from "composer", a Google API name
+		{"de.firma/rechner", "https://www.firma.de/api/mcp/", "", ""},                     // German for "company", one edit from "figma"
+		{"dev.firma/mcp", "https://mcp.firma.dev/mcp", "", ""},                            // the same
+		{"app.eigma/eigma", "https://my.eigma.app/api/mcp", "", ""},                       // a wiki app, one edit from "figma"
+		{"cc.figa/figa", "https://api.figa.cc/mcp", "", ""},                               // a bills app, one edit from "figma"
+		{"io.github.jirawatp/billing-tracker", "https://bills.jirawat.dev/mcp", "", ""},   // a Thai given name that starts with "jira"
+		{"com.xn--5kvtwv52d/jizhineng-mcp", "https://mcp.xn--5kvtwv52d.com/mcp", "", ""},  // an IDN in its own script
+		{"xn--p1ai.xn--80aidomdaqek/prime-model-spb", "https://xn--80aidomdaqek.xn--p1ai/mcp", "", ""},
+		{"xn--3ds443g.xn--s7y/duan-online", "https://xn--s7y.xn--3ds443g/mcp", "", ""},
+		{"com.xn--5ckxa2e4ez471abqo49zn6s/mcp", "https://xn--5ckxa2e4ez471abqo49zn6s.com/mcp", "", ""},
+
+		// Measured look-alikes.
+		{"com.githubcard/mcp", "https://githubcard.com/mcp", "brandTerm", "GitHub"},
+		{"com.mcpgoogle/search-console", "https://mcpgoogle.com/mcp", "brandTerm", "Google"},
+		{"io.googlemapsapi/mcp-server", "https://api.googlemapsapi.io/mcp", "brandTerm", "Google"},
+		{"com.0dteconfluence/confluence", "https://mcp.0dteconfluence.com/mcp", "brandTerm", "Confluence"},
+		{"io.github.Sagar27888/google-maps-mcp-server", "https://google-maps-mcp-server.vercel.app/mcp", "brandTerm", "Google"},
+		{"locker.github/catalog", "https://github.locker/mcp", "brandTerm", "GitHub"},
+		{"dev.rithub/rithub", "https://rithub.dev/mcp", "editDistance", "GitHub"},
+
+		// One per rule.
+		{"com.g00gle/x", "https://mcp.g00gle.com/mcp", "confusable", "Google"},
+		{"com.str1pe/x", "https://mcp.str1pe.com/mcp", "confusable", "Stripe"}, // an ordinary word, spelt to imitate
+		{"com.figrna/x", "https://mcp.figrna.com/mcp", "confusable", "Figma"},
+		{"com.notlon/mcp", "https://mcp.notlon.com/mcp", "confusable", "Notion"},
+		{"com.gogle/x", "https://mcp.gogle.com/mcp", "editDistance", "Google"},
+		{"com.notion-mcp/x", "https://notion-mcp.com/mcp", "brandTerm", "Notion"},
+		{"com.jira-cloud/x", "https://jira-cloud.com/mcp", "brandTerm", "Jira"},
+		{"com.xn--ggle-55da/x", "https://xn--ggle-55da.com/mcp", "idn", "Google"}, // Cyrillic о in "gооgle"
+		// The organisation's own domain, and a label one edit from a five-letter brand, pass.
+		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", "", ""},
+		{"com.fignma/x", "https://mcp.fignma.com/mcp", "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil)
+		L := got.Facts.L
+		want := Pass
+		if c.match != "" {
+			want = Fail
+		}
+		if L.Result != want || L.Match != c.match || L.Term != c.term {
+			t.Errorf("%s %s: L %+v, want %s %q %q", c.name, c.url, L, want, c.match, c.term)
+		}
+		if (got.Tier == TierWarning) != (c.match != "") {
+			t.Errorf("%s %s: tier %s, reasons %v", c.name, c.url, got.Tier, got.Reasons)
+		}
+	}
+}
+
+func TestSkeleton(t *testing.T) {
+	for in, want := range map[string]string{
+		"g00gle":  "google",
+		"gооgle":  "google", // Cyrillic о
+		"github":  "glthub",
+		"g1thub":  "glthub",
+		"figrna":  "flgma",
+		"nötion":  "notlon",
+		"vvercel": "wercel",
+	} {
+		if got := skeleton(in); got != want {
+			t.Errorf("skeleton(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

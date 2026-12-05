@@ -8,8 +8,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/reading"
@@ -50,7 +53,6 @@ type Fact struct {
 	IdentityProvider string `json:"identityProvider,omitempty"`
 	Match            string `json:"match,omitempty"` // how a pass or fail was reached
 	Term             string `json:"term,omitempty"`
-	SimilarTo        string `json:"similarTo,omitempty"`
 	Status           string `json:"status,omitempty"`
 }
 
@@ -363,36 +365,121 @@ func label(reg string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(reg, suffix), ".")
 }
 
+// minEditLen is the shortest brand term an arbitrary one-letter edit is measured against.
+// Calibrated on the full Registry (SPEC.md, Calibration): against five-letter terms an edit
+// mostly lands on another real word ("figma" gives "firma", German for "company"; "gmail" gives
+// "email"), and no five-letter edit in the Registry imitated its brand.
+const minEditLen = 6
+
+// minAffixLen is the shortest brand term matched as the start or end of a longer token. Shorter
+// terms begin and end ordinary words and names too often: "jira" starts the Thai name "Jirawat".
+const minAffixLen = 5
+
+// lookalike reports whether a registrable domain that no organisation lists imitates one of the
+// organisations' brands. Every comparison is between brand terms and the domain's skeleton
+// (confusables folded), never against the organisations' other domain labels: those include
+// generic Google API names such as "compute", which a look-alike of Google does not imitate.
 func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
 	for _, reg := range []string{Registrable(d), hostReg} {
 		if reg == "" || ov.ByDomain(reg) != nil {
 			continue
 		}
 		l := label(reg)
+		idn := false
 		if strings.HasPrefix(l, "xn--") || strings.Contains(l, ".xn--") {
-			return Fact{Result: Fail, Detail: reg + " is an IDN no organisation lists", Match: "idn", Domain: reg}
+			// An IDN is a look-alike only when it renders like a brand. Most are ordinary names in
+			// their own script, and flagging every one would warn about whole languages.
+			u, err := idna.ToUnicode(l)
+			if err != nil {
+				continue
+			}
+			l, idn = u, true
 		}
+		s := skeleton(l)
+		tokens := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) })
 		for i := range ov.Organisations {
 			org := &ov.Organisations[i]
-			for _, od := range org.Domains {
-				if ol := label(od); len(ol) >= 5 && editDistance(l, ol) == 1 {
-					return Fact{Result: Fail, Detail: reg + " is one edit from " + od,
-						Match: "editDistance", Domain: reg, Organisation: org.ID, SimilarTo: od}
-				}
-			}
 			for _, b := range org.Brands {
-				t := strings.ToLower(b.Term)
-				if b.CommonWord || len(t) < 4 {
+				t := brandLabel(b.Term)
+				ts := skeleton(t)
+				match := ""
+				switch {
+				case len(t) < 4:
+				case s == ts && l != t:
+					// Rendered like the brand, written differently: "g00gle", "rnotion".
+					match = "confusable"
+				case b.CommonWord:
+					// An ordinary word ("linear", "stripe") is one edit from other ordinary words
+					// ("liner", "stride") and part of many names; only its confusable spelling
+					// imitates the brand.
+				case len(t) >= minEditLen && editDistance(s, ts) == 1:
+					match = "editDistance"
+				default:
+					for _, tok := range tokens {
+						if tok == ts || len(t) >= minAffixLen && tok != ts && (strings.HasPrefix(tok, ts) || strings.HasSuffix(tok, ts)) {
+							match = "brandTerm"
+							break
+						}
+					}
+				}
+				if match == "" {
 					continue
 				}
-				if l != t && strings.Contains(l, t) {
-					return Fact{Result: Fail, Detail: reg + " contains " + org.Name + "'s brand " + b.Term,
-						Match: "brandTerm", Domain: reg, Organisation: org.ID, Term: b.Term}
+				f := Fact{Result: Fail, Match: match, Domain: reg, Organisation: org.ID, Term: b.Term}
+				switch {
+				case idn:
+					f.Match, f.Detail = "idn", reg+" ("+l+") renders like "+org.Name+"'s brand "+b.Term
+				case match == "brandTerm":
+					f.Detail = reg + " is named for " + org.Name + "'s brand " + b.Term
+				default:
+					f.Detail = reg + " imitates " + org.Name + "'s brand " + b.Term
 				}
+				return f
 			}
 		}
 	}
 	return Fact{Result: Pass}
+}
+
+// brandLabel spells a brand term as a domain label would: "GitHub" gives "github".
+func brandLabel(term string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, term)
+}
+
+// confusables folds characters that render like a Latin letter. Digits are folded only to the
+// letters they imitate; other digits stay and split tokens ("github-453").
+var confusables = map[rune]rune{
+	'0': 'o', '1': 'l', 'i': 'l', '|': 'l',
+	// Cyrillic.
+	'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'l', 'ј': 'j',
+	'ѕ': 's', 'ԁ': 'd', 'һ': 'h', 'ӏ': 'l', 'ԛ': 'q', 'ԝ': 'w', 'к': 'k',
+	// Greek.
+	'α': 'a', 'ε': 'e', 'ι': 'l', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u',
+	'χ': 'x',
+	// Latin.
+	'ı': 'l', 'ł': 'l', 'ø': 'o', 'ɡ': 'g',
+}
+
+// skeleton is how a label looks rather than how it is spelled: accents dropped, confusable
+// characters folded, and the letter pairs that render as one letter ("rn" as "m", "vv" as "w")
+// joined. Two labels with one skeleton are hard to tell apart on screen.
+func skeleton(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if c, ok := confusables[r]; ok {
+			r = c
+		}
+		b.WriteRune(r)
+	}
+	return strings.NewReplacer("rn", "m", "vv", "w").Replace(b.String())
 }
 
 func editDistance(a, b string) int {

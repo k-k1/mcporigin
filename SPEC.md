@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.2-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.3-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -50,7 +50,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not reached, or answered anything else without a challenge, leaves R `unknown`. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and the issuer is not read. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
-| **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but is confusable with one: an IDN label the organisation does not list; an edit distance of 1 from an organisation's label of five characters or more; or a brand term inside another registrable domain's label. Thresholds are to be calibrated on the full Registry. |
+| **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. It fails on the first of: **confusable**, the skeletons are equal and the spellings are not (`g00gle`, `str1pe`); **editDistance**, an edit distance of 1 between the skeletons, for a term of six letters or more (`gogle`); **brandTerm**, the term is a whole token of the label (split at anything not a letter: `notion-mcp`, `github.locker`) or, for a term of five letters or more, starts or ends a token (`githubcard`, `mcpgoogle`). Terms shorter than four letters are not compared. A `commonWord` term takes part only in confusable: an ordinary word is one edit from other ordinary words and part of many names. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such. |
 
 ## Authentication
@@ -99,6 +99,30 @@ passed N and H: most publishers run their own server on their own domain. So `fi
 does not separate well-known services from everything else; it separates "run by whoever
 published it" from "run by someone else". The organisations in the overlay, and the brand claims
 and look-alikes measured against them, are what pick out the services people mean.
+
+## Calibration
+
+**L, 2026-12-06**, on the full Registry (60,026 streamable-http remotes, 57,645 of active
+servers). L needs no readings, so every remote was judged.
+
+- **Before** (any IDN; an edit of 1 from any organisation domain label of five letters or more;
+  a brand term anywhere inside a label): 31 fails, 10 true and 21 false positives. The false
+  positives were ordinary words one edit from a brand (`stride`, `scripe` and `stripe`; `liner`
+  and `linear`; `firma`, `eigma`, `figa` and `figma`), generic Google API labels (`c0mpute`,
+  `compuute` and `compose` against `compute` and `composer.googleapis.com`), a brand across a
+  word boundary (`kingmailer`), a given name (`jirawat`) and four IDNs in their own scripts.
+- **After** (as in Facts): 14 fails, 11 true and 3 false positives. The rules found one look-alike
+  the old ones missed (`github.locker`, the brand as a whole label on another suffix).
+- The three that remain are accepted: `0dteconfluence.com` uses "confluence" as a trading term,
+  and two `github-<hex>.workers.dev` account subdomains read as GitHub's without claiming it. A
+  rule on the domain alone cannot tell them from imitations.
+- Measured alternatives: edits for five-letter terms add 5 false positives and no true one
+  (`firma` twice, `eigma`, `figa`, `grail` against `gmail`); seven letters loses `rithub`; affixes
+  for four-letter terms add `jirawat`; whole tokens only lose 8 true positives (`githubcard`,
+  `mcpgoogle`, `googlemapsapi`, ...); a brand anywhere in a token adds `kingmailer`; edits and
+  affixes for `commonWord` terms add 6 false positives (`stride`, `liner`, `stripecheckup`, ...).
+  Requiring C to fail as well would keep 7 of the 14 and lose true positives (`githubcard`,
+  `rithub`): a look-alike domain is a warning without any claim.
 
 ## Feed
 
@@ -192,7 +216,7 @@ interface), and the values it was computed from, when they exist:
 | R | `issuer` (redacted), `issuerDomain`, `hostDomain`; on a pass `match`: `sameDomain`, `organisation` (with `organisation`), or `identityProvider` (with `identityProvider`, an overlay id) |
 | O | `hostDomain`, `issuerDomain`; `organisation`, the one involved, unless the result is `n/a` |
 | C | `hostDomain`; on a fail `organisation` and `match`: `term` (with `term`) or `websiteUrl` (with `websiteDomain`) |
-| L | on a fail `domain`, `match`: `idn`, `editDistance` (with `organisation`, `similarTo`) or `brandTerm` (with `organisation`, `term`) |
+| L | on a fail `domain`, `match` (`idn`, `confusable`, `editDistance` or `brandTerm`), `organisation` and `term`, the brand term imitated |
 | S | `status` |
 
 ### The catalog
