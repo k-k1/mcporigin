@@ -229,14 +229,14 @@ whole. A scheme-relative URL (`//user:secret@host/…`) loses its userinfo the s
 still does not have the shape `$defs/redactedUrl` describes (a backslash, a single-slash
 `https:/user@host`, any other scheme without `//`) is published as `…`.
 
-A publisher can paste the same URL into its `title` or `description`. In those, every word (split
-at white space) is cut at each place a URL begins (`scheme://` or `//`), and each piece from there
-to the next such place is redacted as a URL, so adjacent URLs (`https://a/x,https://u:s@b/`) are
-redacted each. Once a piece has a `?` or `#`, the rest of the word is its query or fragment and
-is redacted with it: a `//` or `https://` inside a query value never starts another URL. Text
-before the first URL loses a `name:secret@` and the values of a `?key=value` query; when it has a
-`?` or `#` itself, the whole word is redacted as one URL. White space in a text
-that needed redaction is collapsed to single spaces.
+A publisher can paste the same URL into its `title` or `description`, in any shape a URL reference
+takes (absolute, scheme-relative, relative with a query or fragment, `user:secret@host`, several
+run together). Those texts are not parsed for URLs: every word (split at white space) that could be
+part of one is replaced whole by `…`. That is a word containing `@`, `?`, `=`, `\` or `//`, a `#`
+followed by anything, or a `/` together with a `.` or `:`, trailing punctuation ignored (`Why?`
+stays). Links and e-mail addresses in
+descriptions are therefore not published; the Registry has them. White space in a text that
+needed redaction is collapsed to single spaces.
 
 A secret in a URL's path is not recognised and is published as the Registry publishes it.
 Reading errors are published only as their kind: their text carries URLs and, for transport

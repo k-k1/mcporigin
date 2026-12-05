@@ -67,7 +67,7 @@ func fixture(n int) ([]registry.Entry, map[string]*reading.Reading) {
 	es = append(es, registry.Entry{
 		Name: "com.leaky/mcp", Version: "1.0.0", Status: "active",
 		Title:       "Leaky https://a.example/path,https://u:" + secret + "@b.example/mcp See https://u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + "#" + secret,
-		Description: "Q https://h.example/mcp?token=abc//" + secret + " R https://h.example/mcp?t=x,https://" + secret + ".example/ S https://h.example/m#a//" + secret + " Use (//u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + ") or mcp.leaky.com/mcp?token=" + secret + " or u:" + secret + "@mcp.leaky.com, \"url\":\"https://mcp.leaky.com/?k=" + secret + "\"",
+		Description: "Visit h.example/mcp#" + secret + " foo#" + secret + " https://a.example/path,u:" + secret + "@b.example/mcp Q https://h.example/mcp?token=abc//" + secret + " R https://h.example/mcp?t=x,https://" + secret + ".example/ S https://h.example/m#a//" + secret + " Use (//u:" + secret + "@mcp.leaky.com/mcp?token=" + secret + ") or mcp.leaky.com/mcp?token=" + secret + " or u:" + secret + "@mcp.leaky.com, \"url\":\"https://mcp.leaky.com/?k=" + secret + "\"",
 		WebsiteURL:  "https://leaky.com/?key=" + secret,
 		Remotes:     []registry.Remote{{Type: "streamable-http", URL: tok}, {Type: "streamable-http", URL: tok + "2"}},
 	})

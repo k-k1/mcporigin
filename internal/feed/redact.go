@@ -64,28 +64,23 @@ func RedactURL(raw string) string {
 	return s
 }
 
-// urlStart finds where a URL begins inside free text: "scheme://" or a scheme-relative "//".
-var urlStart = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://|//`)
-
-// userinfoLike is "name:secret@host" without a scheme.
-var userinfoLike = regexp.MustCompile(`[^\s:@/]+:[^\s@/]+@`)
-
-// RedactText redacts URLs inside publisher-written text (title, description): a publisher can
-// paste the same secret-bearing URL there as in a remote. Each whitespace-separated word is cut
-// at every place a URL begins ("scheme://" or "//"), so that adjacent URLs
-// ("https://a/x,https://u:s@b/") are each redacted; every piece from such a place to the next is
-// redacted as a URL, except that once a piece has a "?" or "#", the rest of the word belongs to
-// its query or fragment and is redacted with it. What comes before the first loses a "name:secret@" and the values of a
-// "?key=value" query.
+// RedactText makes publisher-written text (title, description) safe to publish: a publisher can
+// paste there the same secret-bearing URL as in a remote, in any of the shapes a URL reference can
+// take (absolute, scheme-relative, relative with a query or a fragment, "user:secret@host", several
+// run together). Rather than parse them, every whitespace-separated word that could be part of one
+// is replaced whole by "…": a word containing "@", "?", "=", "\\" or "//"; a "#" followed by
+// anything; or a "/" together with a "." or ":". Trailing punctuation ("Why?") is ignored. Links
+// and e-mail addresses in descriptions are lost; the Registry keeps them. "C#", "24/7", "and/or"
+// and "## Features" stay.
 func RedactText(s string) string {
-	if s == "" || !strings.ContainsAny(s, "/@?") {
+	if !strings.ContainsAny(s, "/@?=\\#") {
 		return s
 	}
 	words := strings.FieldsFunc(s, unicode.IsSpace)
 	changed := false
 	for i, w := range words {
-		if r := redactWord(w); r != w {
-			words[i], changed = r, true
+		if risky(w) {
+			words[i], changed = Ellipsis, true
 		}
 	}
 	if !changed {
@@ -95,38 +90,14 @@ func RedactText(s string) string {
 	return strings.Join(words, " ")
 }
 
-func redactWord(w string) string {
-	starts := urlStart.FindAllStringIndex(w, -1)
-	if len(starts) == 0 {
-		return redactPlain(w)
+func risky(w string) bool {
+	// Trailing punctuation carries no value: "Why?" and "x=" are words, not a query.
+	w = strings.TrimRight(w, "?!.,;:)]}\"'=")
+	if strings.ContainsAny(w, "@?=\\") || strings.Contains(w, "//") {
+		return true
 	}
-	// A query or a fragment runs to the end of the word: a "//" or "https://" inside a query
-	// value is part of that value, never the start of another URL.
-	if strings.ContainsAny(w[:starts[0][0]], "?#") {
-		return RedactURL(w)
+	if i := strings.IndexByte(w, '#'); i >= 0 && strings.TrimLeft(w[i:], "#") != "" {
+		return true
 	}
-	var b strings.Builder
-	b.WriteString(redactPlain(w[:starts[0][0]]))
-	for i := 0; i < len(starts); i++ {
-		from, next := starts[i][0], len(w)
-		if i+1 < len(starts) {
-			next = starts[i+1][0]
-		}
-		if strings.ContainsAny(w[from:next], "?#") {
-			next = len(w)
-			i = len(starts)
-		}
-		b.WriteString(RedactURL(w[from:next]))
-	}
-	return b.String()
-}
-
-// redactPlain treats text without a URL start: "name:secret@" goes, and a "?key=value" query is
-// redacted as a URL's.
-func redactPlain(p string) string {
-	r := userinfoLike.ReplaceAllString(p, "")
-	if q := strings.IndexByte(r, '?'); q >= 0 && strings.Contains(r[q:], "=") {
-		r = RedactURL(r) // the text up to "?" is treated as host and path
-	}
-	return r
+	return strings.Contains(w, "/") && strings.ContainsAny(w, ".:")
 }
