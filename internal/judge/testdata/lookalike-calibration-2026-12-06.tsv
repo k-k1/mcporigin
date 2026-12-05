@@ -1,0 +1,37 @@
+# L calibration, 2026-12-06 (SPEC.md, Calibration): every active remote whose L failed under the
+# old rules or the calibrated ones. Columns: hand classification (TP, FP, or "FP (kept)" for a false
+# positive the calibrated rules still report), the old match, the old term or similarTo, server
+# name, remote URL, the calibrated match ("pass" when L passes) and term, and the reason for the
+# classification. TestCalibration checks the calibrated match and term of every row.
+FP	editDistance	figma.com	app.eigma/eigma	https://my.eigma.app/api/mcp	pass	-	Eigma is a personal-wiki/quiz app; one edit (e for f) from figma, nothing to do with design
+FP	editDistance	figma.com	cc.figa/figa	https://api.figa.cc/mcp	pass	-	Figa plans bills; a deletion from figma
+FP (kept)	brandTerm	Confluence	com.0dteconfluence/confluence	https://mcp.0dteconfluence.com/mcp	brandTerm	Confluence	'confluence' is a trading term here (0DTE options setups); a domain-only rule cannot tell it from an Atlassian imitation, and 3 of the 4 Registry titles with 'Confluence' do mean Atlassian's
+TP	brandTerm	GitHub	com.githubcard/mcp	https://githubcard.com/mcp	brandTerm	GitHub	GitHub profile cards on a domain that starts with GitHub's name
+FP	brandTerm	Gmail	com.kingsmtp/email	https://kingmailer.org/mcp	pass	-	KingSMTP's own domain; 'gmail' only appears across 'kin-gmail-er'
+FP	editDistance	linear.app	com.liner/search	https://platform.liner.com/api/v1/mcp	pass	-	Liner, a well-known AI research product; one edit from the common word 'linear'
+TP	brandTerm	Google	com.mcpgoogle/search-console	https://mcpgoogle.com/mcp	brandTerm	Google	third-party Search Console connector on a domain ending in 'google'
+FP	editDistance	compute.googleapis.com	com.profullstack/c0mpute	https://c0mpute.com/api/mcp	pass	-	matched compute.googleapis.com's label 'compute', a generic word, not a Google brand
+FP	idn	-	com.xn--5ckxa2e4ez471abqo49zn6s/mcp	https://xn--5ckxa2e4ez471abqo49zn6s.com/mcp	pass	-	Japanese IDN (Hokyo); a name in its own script, imitates no brand
+FP	idn	-	com.xn--5kvtwv52d/jizhineng-mcp	https://mcp.xn--5kvtwv52d.com/mcp	pass	-	Chinese IDN (JiZhi); same
+FP	editDistance	figma.com	de.firma/rechner	https://www.firma.de/api/mcp/	pass	-	German for 'company'; founder tools
+FP	editDistance	figma.com	dev.firma/mcp	https://mcp.firma.dev/mcp	pass	-	Firma e-signature API; 'firma' is an ordinary word
+TP	editDistance	github.com	dev.rithub/rithub	https://rithub.dev/mcp	editDistance	GitHub	hosted git with repos/issues/PRs, one letter from GitHub
+FP	editDistance	stripe.com	info.stride/stride	https://stride.simmons-simmons.com/mcp/	pass	-	STRIDE by Simmons & Simmons; 'stride' is an ordinary word one edit from the common word 'stripe'
+FP	editDistance	compute.googleapis.com	io.github.Compuute/compuute-scan-api	https://scan.compuute.se/mcp/	pass	-	Compuute (Swedish company); matched 'compute' (a Google API label)
+FP	editDistance	compute.googleapis.com	io.github.Compuute/lead-enrichment	https://leads.compuute.se/mcp/	pass	-	Compuute (Swedish company); matched 'compute' (a Google API label)
+TP	brandTerm	Google	io.github.Sagar27888/google-maps-mcp-server	https://google-maps-mcp-server.vercel.app/mcp	brandTerm	Google	a Google Maps server on a host named for Google
+FP	brandTerm	Jira	io.github.jirawatp/billing-tracker	https://bills.jirawat.dev/mcp	pass	-	Jirawat is a Thai given name (the publisher's)
+TP	brandTerm	GitHub	io.github.robertoyanguas-ops/github-audit-mcp	https://github-audit-72343955726.us-central1.run.app/mcp/github-audit	brandTerm	GitHub	a host named for GitHub that GitHub does not run (same shape as notion-mcp.com)
+FP (kept)	brandTerm	GitHub	io.github.rorystandley/agent-market-lab-preflight-test	https://agent-market-lab-test.github-453.workers.dev/mcp	brandTerm	GitHub	a workers.dev account subdomain; the test server claims nothing about GitHub, but the host reads as GitHub's
+TP	brandTerm	Google	io.googlemapsapi/mcp-server	https://api.googlemapsapi.io/mcp	brandTerm	Google	third-party Google Maps data API on a domain that reads as Google's Maps API
+TP	brandTerm	Google	io.googlemapsapi/mcp-server	https://mcp.googlemapsapi.io/v1/mcp	brandTerm	Google	third-party Google Maps data API on a domain that reads as Google's Maps API
+FP	editDistance	stripe.com	io.scripe/mcp	https://mcp.scripe.io/mcp	pass	-	Scripe, a LinkedIn content tool; one edit from 'stripe'
+FP	editDistance	composer.googleapis.com	land.compose.routepot/routepot	https://routepot.compose.land/mcp	pass	-	matched composer.googleapis.com's label 'composer'
+FP	editDistance	stripe.com	page.stride/stride	https://www.stride.page/api/mcp/stride	pass	-	Stride, a software-delivery platform; same
+FP (kept)	brandTerm	GitHub	tech.ratlabs/rat-radar	https://rat-radar.github-a18.workers.dev/mcp	brandTerm	GitHub	same (Rat Radar)
+TP	brandTerm	Google	uk.co.googleadsagencybirmingham/site	https://googleadsagencybirmingham.co.uk/mcp	brandTerm	Google	an agency site whose domain is built on Google's trademark
+TP	brandTerm	Google	uk.co.googleadsconsultant/site	https://googleadsconsultant.co.uk/mcp	brandTerm	Google	same publisher, same pattern
+TP	brandTerm	Google	uk.co.googlereviewscalculator/site	https://googlereviewscalculator.co.uk/mcp	brandTerm	Google	same publisher, same pattern
+FP	idn	-	xn--3ds443g.xn--s7y/duan-online	https://xn--s7y.xn--3ds443g/mcp	pass	-	Chinese IDN URL shortener; same
+FP	idn	-	xn--p1ai.xn--80aidomdaqek/prime-model-spb	https://xn--80aidomdaqek.xn--p1ai/mcp	pass	-	Russian IDN of a Saint Petersburg modelling school; same
+TP	-	-	locker.github/catalog	https://github.locker/mcp	brandTerm	GitHub	'GitHub.Locker': GitHub's name as the whole label on another TLD (new under the calibrated rules)

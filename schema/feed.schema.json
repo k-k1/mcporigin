@@ -16,7 +16,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": 1
+          "const": 2
         },
         "name": {
           "description": "The Registry's server.name.",
@@ -334,6 +334,7 @@
             "match": {
               "enum": [
                 "idn",
+                "confusable",
                 "editDistance",
                 "brandTerm"
               ]
@@ -345,10 +346,8 @@
               "description": "An overlay organisation's id.",
               "type": "string"
             },
-            "similarTo": {
-              "type": "string"
-            },
             "term": {
+              "description": "The organisation's brand term the domain imitates, as the overlay spells it.",
               "type": "string"
             }
           },
@@ -467,7 +466,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": 1
+          "const": 2
         },
         "specVersion": {
           "description": "The version SPEC.md states.",
