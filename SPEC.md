@@ -229,14 +229,14 @@ whole. A scheme-relative URL (`//user:secret@host/…`) loses its userinfo the s
 still does not have the shape `$defs/redactedUrl` describes (a backslash, a single-slash
 `https:/user@host`, any other scheme without `//`) is published as `…`.
 
-A publisher can paste the same URL into its `title` or `description`, in any shape a URL reference
-takes (absolute, scheme-relative, relative with a query or fragment, `user:secret@host`, several
-run together). Those texts are not parsed for URLs: every word (split at white space) that could be
-part of one is replaced whole by `…`. That is a word containing `@`, `?`, `=`, `\` or `//`, a `#`
-followed by anything, or a `/` together with a `.` or `:`, trailing punctuation ignored (`Why?`
-stays). Links and e-mail addresses in
-descriptions are therefore not published; the Registry has them. White space in a text that
-needed redaction is collapsed to single spaces.
+A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
+for URLs: a word (split at white space) is replaced whole by `…` when it holds a scheme separator
+`://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after it in the word), or a
+query or fragment with a value (a `?` or `#` followed later in the word by `=`). Ordinary words
+stay: `#1`, `$0.01/query`, `ibl.ai/agent-chat`, `X/Twitter`, and e-mail addresses, which are not
+secrets and which the Registry publishes. A scheme-less URL with a bare fragment (`h.example/x#y`)
+or a scheme-relative one with a user name but no password (`//name@h.example`) is published as
+written. White space in a text that needed redaction is collapsed to single spaces.
 
 A secret in a URL's path is not recognised and is published as the Registry publishes it.
 Reading errors are published only as their kind: their text carries URLs and, for transport

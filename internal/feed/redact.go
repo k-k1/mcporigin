@@ -64,16 +64,14 @@ func RedactURL(raw string) string {
 	return s
 }
 
-// RedactText makes publisher-written text (title, description) safe to publish: a publisher can
-// paste there the same secret-bearing URL as in a remote, in any of the shapes a URL reference can
-// take (absolute, scheme-relative, relative with a query or a fragment, "user:secret@host", several
-// run together). Rather than parse them, every whitespace-separated word that could be part of one
-// is replaced whole by "…": a word containing "@", "?", "=", "\\" or "//"; a "#" followed by
-// anything; or a "/" together with a "." or ":". Trailing punctuation ("Why?") is ignored. Links
-// and e-mail addresses in descriptions are lost; the Registry keeps them. "C#", "24/7", "and/or"
-// and "## Features" stay.
+// RedactText keeps credentials out of publisher-written text (title, description): a publisher
+// can paste there the same secret-bearing URL as in a remote. Text is not parsed for URLs; a
+// whitespace-separated word is replaced whole by "…" when it holds a scheme separator "://",
+// userinfo ("user:pass@host": an "@" with a ":" before it and a "." after it in the word), or a
+// query or fragment with a value (a "?" or "#" followed later in the word by "="). Ordinary words
+// stay: "#1", "$0.01/query", "ibl.ai/agent-chat", "X/Twitter" and e-mail addresses.
 func RedactText(s string) string {
-	if !strings.ContainsAny(s, "/@?=\\#") {
+	if !strings.ContainsAny(s, ":@?#") {
 		return s
 	}
 	words := strings.FieldsFunc(s, unicode.IsSpace)
@@ -91,13 +89,20 @@ func RedactText(s string) string {
 }
 
 func risky(w string) bool {
-	// Trailing punctuation carries no value: "Why?" and "x=" are words, not a query.
-	w = strings.TrimRight(w, "?!.,;:)]}\"'=")
-	if strings.ContainsAny(w, "@?=\\") || strings.Contains(w, "//") {
+	if strings.Contains(w, "://") {
 		return true
 	}
-	if i := strings.IndexByte(w, '#'); i >= 0 && strings.TrimLeft(w[i:], "#") != "" {
-		return true
+	for i := range len(w) {
+		switch w[i] {
+		case '@':
+			if strings.Contains(w[:i], ":") && strings.Contains(w[i+1:], ".") {
+				return true
+			}
+		case '?', '#':
+			if strings.Contains(w[i+1:], "=") {
+				return true
+			}
+		}
 	}
-	return strings.Contains(w, "/") && strings.ContainsAny(w, ".:")
+	return false
 }
