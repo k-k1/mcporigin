@@ -1,0 +1,11 @@
+# Agent instructions
+
+- Write code, comments, commit messages, issues and pull requests in English.
+- Commit subjects take the form `<type>(<scope>): <summary>`. A behaviour change states the root
+  cause or reason, the change, and how it was verified.
+- `SPEC.md` is the contract. A change to how a fact or tier is computed changes `SPEC.md` in the
+  same commit.
+- Every overlay domain needs evidence in its entry. Never add a domain that is a public suffix
+  (for example `vercel.app`): its subdomains belong to other people.
+- Readings use no credentials, make no tool calls, and stay within a few requests per host per day.
+- Never commit secrets or tokens. The feed holds only what anyone can read without signing in.

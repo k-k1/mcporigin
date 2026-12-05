@@ -1,0 +1,166 @@
+{
+  "$schema": "../schema/overlay.schema.json",
+  "organisations": [
+    {
+      "id": "atlassian",
+      "name": "Atlassian",
+      "domains": [
+        "atlassian.com"
+      ],
+      "brands": [
+        {
+          "term": "Atlassian"
+        },
+        {
+          "term": "Jira"
+        },
+        {
+          "term": "Confluence"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.atlassian/atlassian-mcp-server at https://mcp.atlassian.com/v2/mcp; its PRM names an authorization server on auth.atlassian.com."
+        }
+      ]
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "domains": [
+        "figma.com"
+      ],
+      "brands": [
+        {
+          "term": "Figma"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.figma.mcp/mcp at https://mcp.figma.com/mcp; its PRM names https://api.figma.com."
+        }
+      ]
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "domains": [
+        "github.com",
+        "githubcopilot.com"
+      ],
+      "github": [
+        "github"
+      ],
+      "brands": [
+        {
+          "term": "GitHub"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry io.github.github/github-mcp-server at https://api.githubcopilot.com/mcp/; its PRM names https://github.com/login/oauth. Without this entry no binding holds: the namespace is a GitHub account and the host is not under github.com."
+        }
+      ]
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "domains": [
+        "google.com",
+        "googleapis.com"
+      ],
+      "brands": [
+        {
+          "term": "Google"
+        },
+        {
+          "term": "Gmail"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.googleapis.<service>/mcp entries at https://<service>.googleapis.com/mcp. Google Workspace MCP servers (for example gmailmcp.googleapis.com) name https://accounts.google.com as their authorization server, on another registrable domain."
+        }
+      ]
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "domains": [
+        "linear.app"
+      ],
+      "brands": [
+        {
+          "term": "Linear",
+          "commonWord": true
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry app.linear/linear at https://mcp.linear.app/mcp; its PRM names https://mcp.linear.app."
+        }
+      ]
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "domains": [
+        "notion.com"
+      ],
+      "brands": [
+        {
+          "term": "Notion"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.notion/mcp at https://mcp.notion.com/mcp; its PRM names https://mcp.notion.com."
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "domains": [
+        "stripe.com"
+      ],
+      "brands": [
+        {
+          "term": "Stripe",
+          "commonWord": true
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.stripe/mcp at https://mcp.stripe.com; its PRM names https://access.stripe.com/mcp."
+        }
+      ]
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "domains": [
+        "vercel.com"
+      ],
+      "brands": [
+        {
+          "term": "Vercel"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-05",
+          "note": "Registry com.vercel/vercel-mcp at https://mcp.vercel.com; its PRM names https://vercel.com. vercel.app is deliberately absent: it is a public suffix whose subdomains belong to Vercel's customers."
+        }
+      ]
+    }
+  ],
+  "delegatedIdentityProviders": []
+}

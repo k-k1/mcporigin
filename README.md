@@ -1,0 +1,49 @@
+# mcporigin
+
+**Who actually runs this MCP server?**
+
+The [official MCP Registry](https://registry.modelcontextprotocol.io) proves who *published* a
+server's name. By its own documentation, it does not check who controls the remote URL. Search
+for a well-known service and you get the vendor's own server mixed with gateways, wrappers and
+look-alikes that carry the same name. Your OAuth token goes to whichever one you pick.
+
+mcporigin adds the missing evidence to the Registry. For every remote server it checks, from
+public metadata alone, whether three things belong to one party:
+
+1. the published name,
+2. the host your requests go to, and
+3. the authorization server your token comes from.
+
+It publishes each check with the reading behind it, so a client can show *why* a server is
+first-party, or why it is not.
+
+> Status: **design draft**. The specification and the first organisations are here. The
+> scheduled readings and the published feed do not exist yet.
+
+## What it is not
+
+- **Not a replacement for the Registry.** Server listings stay in the Registry. mcporigin
+  annotates them under its own `_meta` key, as the Registry invites aggregators to do.
+- **Not an endorsement.** "First-party" means the bindings above hold. It does not mean a vendor or
+  the MCP project vouches for the server, or that the server is safe.
+- **Not a verdict to trust blindly.** Every fact comes with what was read and when, so a client can
+  check it again before acting on it. Clients that decide where tokens go should re-check.
+
+## Layout
+
+| Path | What |
+|---|---|
+| [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
+| [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
+| [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
+
+## Contributing an organisation
+
+Open a pull request that edits `overlay/organisations.json`. Include evidence that every domain
+listed belongs to the organisation, for example the organisation's own documentation naming the
+MCP server's host. Brand terms only ever lower a verdict (see `SPEC.md`), so adding one cannot make
+anything first-party.
+
+## Licence
+
+Not chosen yet.

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcporigin.dev/schema/overlay.schema.json",
+  "title": "mcporigin overlay",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["organisations", "delegatedIdentityProviders"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "organisations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/organisation" }
+    },
+    "delegatedIdentityProviders": {
+      "description": "Identity providers that issue tokens on a vendor's behalf. An entry needs a measured vendor that uses it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "domains", "evidence"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 },
+          "domains": { "$ref": "#/$defs/domains" },
+          "evidence": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "domains": {
+      "description": "Registrable domains (eTLD+1, Public Suffix List private section included), lower case, ASCII or punycode.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$" }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["date", "note"],
+        "properties": {
+          "date": { "type": "string", "format": "date" },
+          "note": { "type": "string", "minLength": 1 },
+          "url": { "type": "string", "format": "uri" }
+        }
+      }
+    },
+    "organisation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "domains", "brands", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "domains": { "$ref": "#/$defs/domains" },
+        "github": {
+          "description": "GitHub accounts whose io.github.<account> namespace belongs to the organisation.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" }
+        },
+        "brands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["term"],
+            "properties": {
+              "term": { "type": "string", "minLength": 2 },
+              "commonWord": {
+                "description": "The term is also an ordinary word, so it is matched in the name and title only, never in the description.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    }
+  }
+}
