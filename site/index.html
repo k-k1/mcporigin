@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcporigin: who actually runs this MCP server?</title>
+<meta name="description" content="For every remote MCP server in the official MCP Registry: do the published name, the host and the OAuth issuer belong to one party?">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="preload" href="/v0/notable.json" as="fetch" crossorigin="anonymous">
+<script type="module" src="/assets/catalog.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the catalog</a>
+<header class="site">
+  <a class="brand" href="/">mcporigin</a>
+  <nav aria-label="Site"><a href="/" aria-current="page">Catalog</a> <a href="/docs/">Using the JSON</a></nav>
+</header>
+<main id="main">
+  <h1>Who actually runs this MCP server?</h1>
+  <p class="lede">The <a href="https://registry.modelcontextprotocol.io">official MCP Registry</a> proves who published a server's name, not who controls its URL. For every remote server, mcporigin checks from public metadata alone whether the <strong>published name</strong>, the <strong>host</strong> your requests go to and the <strong>OAuth issuer</strong> your token comes from belong to one party.</p>
+  <aside class="notice" aria-label="What first-party means">
+    <p><strong>First-party is not an endorsement.</strong> It means the bindings above hold. It does not mean the vendor or the MCP project vouches for the server, or that the server is safe. Every fact says what was read and when; a client that decides where tokens go should check again at sign-in.</p>
+  </aside>
+  <details class="legend-box">
+    <summary>What the tiers mean</summary>
+    <dl class="legend" aria-label="Tiers">
+      <div><dt><span class="badge tier-first-party">First-party</span></dt><dd>Name, host and issuer belong to one domain or organisation.</dd></div>
+      <div><dt><span class="badge tier-third-party">Third-party</span></dt><dd>Claims another organisation's brand from someone else's host.</dd></div>
+      <div><dt><span class="badge tier-warning">Warning</span></dt><dd>A look-alike, a foreign issuer, a deleted entry, or no HTTPS.</dd></div>
+      <div><dt><span class="badge tier-unconfirmed">Unconfirmed</span></dt><dd>Not enough evidence either way, or not read yet.</dd></div>
+    </dl>
+  </details>
+
+  <form id="filters" class="filters" role="search">
+    <div class="field grow">
+      <label for="q">Search name, title or host</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. notion, github.com">
+    </div>
+    <div class="field">
+      <label for="tier">Tier</label>
+      <select id="tier">
+        <option value="">Any tier</option>
+        <option value="first-party">First-party</option>
+        <option value="third-party">Third-party</option>
+        <option value="warning">Warning</option>
+        <option value="unconfirmed" disabled>Unconfirmed (all servers only)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="auth">Auth</label>
+      <select id="auth">
+        <option value="">Any auth</option>
+        <option value="oauth">OAuth</option>
+        <option value="none">None</option>
+        <option value="other">Other</option>
+        <option value="unknown">Unknown</option>
+      </select>
+    </div>
+  </form>
+  <div class="scope">
+    <p>The list holds the <em>notable</em> remotes: first-party, third-party and warnings of active and deprecated servers.</p>
+    <button id="load-all" type="button">Search all servers <span class="muted">(about 2 MB)</span></button>
+    <p id="all-note" class="muted" aria-live="polite"></p>
+  </div>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <ol id="results" class="servers"></ol>
+  <button id="more" type="button" hidden>Show more</button>
+</main>
+<footer class="site">
+  <p id="pub-info"></p>
+  <p>Data from the <a href="https://registry.modelcontextprotocol.io">official MCP Registry</a>, annotated by mcporigin. <a href="/docs/">How to use the JSON</a>.</p>
+</footer>
+</body>
+</html>
