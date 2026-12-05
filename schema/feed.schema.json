@@ -494,6 +494,14 @@
             }
           }
         },
+        "license": {
+          "description": "The SPDX identifier of the licence the feed is published under.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The registry the feed enriches.",
+          "type": "string"
+        },
         "servers": {
           "type": "integer",
           "minimum": 0

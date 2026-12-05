@@ -61,6 +61,8 @@ func runPublish(args []string) error {
 		SpecVersion:   feed.SpecVersion,
 		GeneratedAt:   time.Now().UTC().Truncate(time.Second).Format(time.RFC3339),
 		Overlay:       feed.OverlayInfo{SHA256: hex.EncodeToString(sum[:]), Commit: *commit},
+		License:       feed.DataLicense,
+		Source:        feed.DataSource,
 	}
 	servers := feed.Build(entries, ov, byURL)
 	if err := feed.Write(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {

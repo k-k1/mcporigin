@@ -210,7 +210,10 @@ Each item has the Registry's shape:
 
 Each page also carries the publication info under its own `_meta["dev.mcporigin/origin"]`:
 `schemaVersion`, `specVersion` (the version this document states), `generatedAt`, the overlay's
-`sha256` and, when known, its git `commit`, and the counts.
+`sha256` and, when known, its git `commit`, the counts, and `license` (`CC0-1.0`, the
+licence the feed is published under) with `source` (`https://registry.modelcontextprotocol.io`,
+the registry it enriches). `license` and `source` are optional in the schema: a feed without them
+is still `schemaVersion` 2.
 
 ### A remote
 

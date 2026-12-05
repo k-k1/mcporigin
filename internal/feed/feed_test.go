@@ -109,7 +109,8 @@ func publish(t *testing.T, n, pageSize int) string {
 	}
 	dir := filepath.Join(t.TempDir(), "public")
 	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z",
-		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32), Commit: strings.Repeat("c", 40)}}
+		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32), Commit: strings.Repeat("c", 40)},
+		License: DataLicense, Source: DataSource}
 	if err := Write(dir, Build(es, loadOverlay(t), rs), info, pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +186,9 @@ func TestPaging(t *testing.T) {
 		pages++
 		if p.Metadata.Count != len(p.Servers) {
 			t.Errorf("page %s: count %d, %d servers", cursor, p.Metadata.Count, len(p.Servers))
+		}
+		if p.Meta.Origin.License != DataLicense || p.Meta.Origin.Source != DataSource {
+			t.Errorf("page %s: license %q, source %q", cursor, p.Meta.Origin.License, p.Meta.Origin.Source)
 		}
 		if p.Meta.Origin.Pages == 0 || p.Meta.Origin.SpecVersion != SpecVersion {
 			t.Errorf("page %s: info %+v", cursor, p.Meta.Origin)

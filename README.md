@@ -2,7 +2,7 @@
 
 **Who actually runs this MCP server?**
 
-The [official MCP Registry](https://registry.modelcontextprotocol.io) proves who *published* a
+The [Official MCP Registry](https://registry.modelcontextprotocol.io) proves who *published* a
 server's name. By its own documentation, it does not check who controls the remote URL. Search
 for a well-known service and you get the vendor's own server mixed with gateways, wrappers and
 look-alikes that carry the same name. Your OAuth token goes to whichever one you pick.
@@ -79,4 +79,12 @@ anything first-party.
 
 ## Licence
 
-Not chosen yet.
+- **Code**: [Apache-2.0](LICENSE), copyright 2026 mcporigin contributors.
+- **Data**: [CC0-1.0](LICENSE-DATA): `overlay/` and the published feed (everything `publish`
+  writes, served under `/v0/`, `/api.json` and `/schema/`). The feed states it in its publication
+  info (`license`, with `source`).
+- The Registry Data the feed enriches is itself dedicated to the public domain under CC0 1.0 by the
+  Official MCP Registry's terms.
+
+Attribution is welcome but not required. mcporigin is an independent project: it is not
+affiliated with, endorsed or sponsored by the MCP project or the Official MCP Registry.
