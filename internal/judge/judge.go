@@ -234,7 +234,9 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	default:
 		issuerHost := ""
 		if iu, err := url.Parse(rd.Issuer); err == nil {
-			issuerHost = strings.ToLower(iu.Hostname())
+			// The same ASCII form as the remote's host, or a fullwidth or Unicode spelling of a
+			// delegated identity provider's domain would fail containment and R with it.
+			issuerHost = asciiHost(iu.Hostname())
 			issuerReg = Registrable(issuerHost)
 		}
 		base := Fact{Issuer: rd.Issuer, IssuerDomain: issuerReg, HostDomain: hostReg}
@@ -431,18 +433,11 @@ func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
 	return Fact{Result: Pass}
 }
 
-// part is a run of a label between separators, as written and as it looks.
-type part struct{ raw, skel string }
-
 // parts splits a label at everything that is not a letter, except the digits that imitate one
-// ("0", "1"), and takes each part's skeleton. Raw and skeleton stay aligned, so a disguise can be
-// told from the brand written plainly.
-func parts(l string) []part {
-	var ps []part
-	for _, raw := range strings.FieldsFunc(l, func(r rune) bool { return !unicode.IsLetter(r) && r != '0' && r != '1' }) {
-		ps = append(ps, part{raw, skeleton(raw)})
-	}
-	return ps
+// ("0", "1"). The parts are kept as written: a candidate's skeleton is taken after joining, because
+// a letter pair that renders as one letter can straddle a separator ("fig-rna" looks like "figma").
+func parts(l string) []string {
+	return strings.FieldsFunc(l, func(r rune) bool { return !unicode.IsLetter(r) && r != '0' && r != '1' })
 }
 
 // imitation finds the first brand term a label imitates, and how. A candidate is up to maxJoin
@@ -459,9 +454,10 @@ func imitation(ov *overlay.Overlay, l string) (*overlay.Organisation, overlay.Br
 				continue
 			}
 			for i := range ps {
-				raw, skel := "", ""
+				raw := ""
 				for j := i; j < len(ps) && j < i+maxJoin; j++ {
-					raw, skel = raw+ps[j].raw, skel+ps[j].skel
+					raw += ps[j]
+					skel := skeleton(raw)
 					plain := j == i && raw == t
 					switch {
 					case skel == ts && plain:

@@ -225,6 +225,13 @@ func TestLookalike(t *testing.T) {
 		{"com.example/x", "https://git--hub.example/mcp", "confusable", "GitHub"},
 		{"com.example/x", "https://githu-b-login.example/mcp", "confusable", "GitHub"},
 		{"com.example/x", "https://no-tion.example/mcp", "confusable", "Notion"},
+		// A letter pair that renders as one letter, split by a separator (review of #2).
+		{"com.example/x", "https://fig-rna.example/mcp", "confusable", "Figma"},
+		{"com.example/x", "https://figr-na.example/mcp", "confusable", "Figma"},
+		// Ordinary words beside each other stay ordinary.
+		{"com.example/x", "https://fig-tree.example/mcp", "", ""},
+		{"com.example/x", "https://learn-more.example/mcp", "", ""},
+		{"com.example/x", "https://turn-key.example/mcp", "", ""},
 		// The organisation's own domain, and a label one edit from a five-letter brand, pass.
 		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", "", ""},
 		{"com.fignma/x", "https://mcp.fignma.com/mcp", "", ""},
@@ -326,5 +333,28 @@ func TestCalibration(t *testing.T) {
 	}
 	if n != 32 {
 		t.Errorf("%d rows, want 32 (31 old fails and one new)", n)
+	}
+}
+
+// An issuer is read in the same ASCII form as the remote's host: a fullwidth or Unicode spelling
+// of the same issuer gives the same R and tier (review of #2).
+func TestIssuerSpellings(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url, ascii, other, match, tier string
+	}{
+		{"app.aalto/aalto", "https://aalto.app/mcp", "https://team.supabase.co/auth/v1", "https://team.ｓｕｐａｂａｓｅ.co/auth/v1", "identityProvider", TierFirstParty},
+		{"com.notion/mcp", "https://mcp.notion.com/mcp", "https://mcp.notion.com", "https://mcp.ＮＯＴＩＯＮ.com", "sameDomain", TierFirstParty},
+		{"com.example/x", "https://mcp.example.com/mcp", "https://accounts.google.com", "https://accounts.ｇｏｏｇｌｅ.com", "", TierWarning},
+	} {
+		var got [2]Result
+		for i, iss := range []string{c.ascii, c.other} {
+			got[i] = Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, oauth(iss))
+		}
+		for i, r := range got {
+			if r.Facts.R.Match != c.match || r.Tier != c.tier || r.Facts.R.IssuerDomain != got[0].Facts.R.IssuerDomain {
+				t.Errorf("%s issuer %d: R %+v, tier %s; want match %q, tier %s", c.name, i, r.Facts.R, r.Tier, c.match, c.tier)
+			}
+		}
 	}
 }
