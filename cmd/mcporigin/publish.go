@@ -1,0 +1,76 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/reading"
+	"github.com/k-k1/mcporigin/internal/registry"
+)
+
+// warnBytes is where publish starts warning about api.json's size.
+const warnBytes = 20 << 20
+
+func runPublish(args []string) error {
+	fs := flag.NewFlagSet("publish", flag.ExitOnError)
+	regPath := fs.String("registry", "data/registry.json", "registry file from sync")
+	ovPath := fs.String("overlay", "overlay/organisations.json", "overlay file")
+	statePath := fs.String("readings", "data/readings.json", "readings file")
+	schemaPath := fs.String("schema", "schema/feed.schema.json", "feed schema, published alongside the feed")
+	out := fs.String("out", "public", "output directory, replaced whole")
+	pageSize := fs.Int("page-size", 100, "servers per page")
+	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
+	_ = fs.Parse(args)
+
+	var entries []registry.Entry
+	if err := readJSON(*regPath, &entries); err != nil {
+		return err
+	}
+	ovBytes, err := os.ReadFile(*ovPath)
+	if err != nil {
+		return err
+	}
+	ov, err := overlay.Load(*ovPath)
+	if err != nil {
+		return err
+	}
+	var rs []reading.Reading
+	if err := readJSON(*statePath, &rs); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	byURL := map[string]*reading.Reading{}
+	for i := range rs {
+		byURL[rs[i].URL] = &rs[i]
+	}
+	schema, err := os.ReadFile(*schemaPath)
+	if err != nil {
+		return err
+	}
+
+	sum := sha256.Sum256(ovBytes)
+	info := feed.Info{
+		SchemaVersion: feed.SchemaVersion,
+		SpecVersion:   feed.SpecVersion,
+		GeneratedAt:   time.Now().UTC().Truncate(time.Second).Format(time.RFC3339),
+		Overlay:       feed.OverlayInfo{SHA256: hex.EncodeToString(sum[:]), Commit: *commit},
+	}
+	servers := feed.Build(entries, ov, byURL)
+	if err := feed.Write(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
+	// Write refuses a file over the host's cap; warn well before the catalog gets there.
+	if fi, err := os.Stat(filepath.Join(*out, feed.APIFile)); err == nil && fi.Size() > warnBytes {
+		fmt.Fprintf(os.Stderr, "publish: warning: %s is %.1f MiB, over %d MiB; the host's cap is %d MiB (SPEC.md, Feed)\n",
+			feed.APIFile, float64(fi.Size())/(1<<20), warnBytes>>20, feed.MaxFileBytes>>20)
+	}
+	return nil
+}

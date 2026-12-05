@@ -1,5 +1,7 @@
 # mcporigin specification (draft)
 
+Version: `0.2-draft`. The feed states the version it was computed by (`specVersion`).
+
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
 client that re-checks, follow it.
@@ -46,7 +48,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
 | **H** host | The URL scheme is `https`, the host is not an IP literal, and the host is within D. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not reached, or answered anything else without a challenge, leaves R `unknown`. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
-| **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
+| **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and the issuer is not read. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
 | **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but is confusable with one: an IDN label the organisation does not list; an edit distance of 1 from an organisation's label of five characters or more; or a brand term inside another registrable domain's label. Thresholds are to be calibrated on the full Registry. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such. |
@@ -100,15 +102,142 @@ and look-alikes measured against them, are what pick out the services people mea
 
 ## Feed
 
-Published as static files, in two shapes:
+Published as static files by `mcporigin publish`, computed from the same inputs as the judgement
+(the Registry list, the overlay and the readings). `schema/feed.schema.json` defines every object;
+its root is the object under `_meta["dev.mcporigin/origin"]`, and its `$defs` define a page, the
+catalog and the publication info. The schema is published with the feed, at its `$id`.
 
-- `/v0/servers`: the Registry's generic API, with each entry's
-  `_meta["dev.mcporigin/origin"]` holding the facts, the readings and the tier for each remote.
-- `/api.json`: the whole set in one file.
+### Layout
 
-The exact object is defined by `schema/feed.schema.json`, which is not written yet.
+| Path | What |
+|---|---|
+| `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
+| `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
+| `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with everything a page has about it (`$defs/notable`). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in `api.json`, where a client holding a stale reference finds them. |
+| `/api.json` | The catalog: every server in one unindented file, for search (`$defs/dump`). |
+| `/v0/origin.json` | The publication info alone (`$defs/info`). |
+| `/schema/feed.schema.json` | The schema. |
+
+Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
+one that ignored `?cursor=` would send a generic client round page 1 forever. A function in front
+of the files maps `/v0/servers` to page `0` and `/v0/servers?cursor=X` to page `X`. `limit` is not
+honoured.
+
+**Cursors hold within one publication.** Every page carries the publication's `generatedAt` in its
+`_meta["dev.mcporigin/origin"]`. A client that pages compares it with the first page's; when it
+differs, a new publication replaced the files mid-way (a server can have moved to another page),
+and the client discards what it collected and restarts from page `0`.
+
+**By name.** A server's shard is the first two lower-case hex digits of the SHA-256 of its name's
+UTF-8 bytes: `com.notion/mcp` hashes to `5604fe60…`, so it is in `/v0/by-name/56.json` under the
+key `com.notion/mcp`. 256 shards hold every server exactly once, which a lookup by name needs
+without one file per server (the host allows 20,000 files a site).
+
+**Host limits.** The host (Cloudflare Pages) serves at most 25 MiB a file and 20,000 files a site.
+`publish` fails, leaving the previous publication in place, when any file would exceed either, and
+warns when `api.json` passes 20 MiB.
+
+**Replacing a publication.** `publish` builds the new directory beside the old one and swaps them
+with two renames: the old directory to `.<name>.old`, the new one into place. A failure between
+the two moves the old directory back. A process that dies there leaves `.<name>.old` and no
+directory; the next `publish` moves the old one back before anything else.
+
+### Which servers
+
+Every server version `sync` keeps (the latest version of every server with a remote, deleted and
+deprecated ones included) that has at least one `streamable-http` remote. A server with only other
+remote types is not judged and not published.
+
+### A page
+
+Each item has the Registry's shape:
+
+- `server`: the subset of `server.json` mcporigin keeps: `name`, `version`, `title`,
+  `description`, `websiteUrl`, and `remotes` with `type` and `url`. Packages, remote headers and
+  variables are not kept. A client that needs them reads the full `server.json` from the Registry
+  by name and version.
+- `_meta["io.modelcontextprotocol.registry/official"]`: `status`, `updatedAt` and `isLatest`, as the
+  Registry gave them when listed.
+- `_meta["dev.mcporigin/origin"]`: `schemaVersion`, the server's `name` and `version` (so the object
+  identifies itself when taken out of its entry), and one item in `remotes` per `streamable-http`
+  remote.
+
+Each page also carries the publication info under its own `_meta["dev.mcporigin/origin"]`:
+`schemaVersion`, `specVersion` (the version this document states), `generatedAt`, the overlay's
+`sha256` and, when known, its git `commit`, and the counts.
+
+### A remote
+
+A remote is identified by the server's name, its version and `index`, its position in the
+Registry's `server.remotes[]` (other remote types keep their places, so indexes can skip).
+
+| Field | What |
+|---|---|
+| `url` | The remote URL, redacted (below). |
+| `tier` | The tier. |
+| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain}`, the namespace domain D. |
+| `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
+| `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
+| `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
+| `readAt` | When the reading was taken; absent when the remote has not been read. |
+| `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
+
+Each fact has `result` (`pass`, `fail`, `unknown`, `n/a`), a `detail` for people (not a stable
+interface), and the values it was computed from, when they exist:
+
+| Fact | Values |
+|---|---|
+| N | `namespaceDomain` (D), or `githubAccount` |
+| H | `host`, `namespaceDomain` |
+| R | `issuer` (redacted), `issuerDomain`, `hostDomain`; on a pass `match`: `sameDomain`, `organisation` (with `organisation`), or `identityProvider` (with `identityProvider`, an overlay id) |
+| O | `hostDomain`, `issuerDomain`; `organisation`, the one involved, unless the result is `n/a` |
+| C | `hostDomain`; on a fail `organisation` and `match`: `term` (with `term`) or `websiteUrl` (with `websiteDomain`) |
+| L | on a fail `domain`, `match`: `idn`, `editDistance` (with `organisation`, `similarTo`) or `brandTerm` (with `organisation`, `term`) |
+| S | `status` |
+
+### The catalog
+
+`/api.json` is for clients that want every server at once, to search them. The Registry's shape
+repeats much (each name and URL twice, the official metadata, descriptions of up to a few hundred
+bytes): on 2026-12-06 it came to 33 MiB even without facts and descriptions, over the host's 25
+MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `version`, `title`,
+`websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `tier`, `relativeTo`,
+`auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
+`{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. Descriptions,
+fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
+in `notable.json`.
+
+Measured on 2026-12-06 (58,589 servers, 60,011 remotes): `api.json` 18.3 MiB (1.9 MiB
+compressed), 6.7 MiB under the cap; `notable.json` 1.2 MiB for 1,330 remotes of 1,299
+servers (1,721 remotes of deleted servers left out);
+the largest shard 0.3 MiB; 846 files. The Registry grows fast; when `api.json` nears the cap it
+will be split, and this section will say how. It is not shipped compressed: the host compresses on
+the fly.
+
+### Versions
+
+`schemaVersion` changes when a field is removed or changes meaning; adding an optional field does
+not change it. A client should ignore fields it does not know.
+
+### Redaction
 
 The feed never republishes a query string's values. Some publishers put a token in a remote's
-URL (`?token=…`); the Registry publishes it, but mcporigin does not repeat it. A remote is
-identified in the feed by the server's name, its version and the remote's index, and its URL is
-published with every query value replaced by `…`.
+URL (`?token=…`); the Registry publishes it, but mcporigin does not repeat it. Every URL in the
+feed (remote, `websiteUrl`, issuer) is published without userinfo or fragment and with every
+query value replaced by `…`, keys kept (`?token=…&x=…`); a query item without `=` is replaced
+whole. A scheme-relative URL (`//user:secret@host/…`) loses its userinfo the same way. A URL that
+still does not have the shape `$defs/redactedUrl` describes (a backslash, a single-slash
+`https:/user@host`, any other scheme without `//`) is published as `…`.
+
+A publisher can paste the same URL into its `title` or `description`. Those texts are not parsed
+for URLs: a word (split at white space) is replaced whole by `…` when it holds a scheme separator
+`://`, userinfo (`user:pass@host`: an `@` with a `:` before it and a `.` after it in the word), or a
+query or fragment with a value (a `?` or `#` followed later in the word by `=`). Ordinary words
+stay: `#1`, `$0.01/query`, `ibl.ai/agent-chat`, `X/Twitter`, and e-mail addresses, which are not
+secrets and which the Registry publishes. A scheme-less URL with a bare fragment (`h.example/x#y`)
+or a scheme-relative one with a user name but no password (`//name@h.example`) is published as
+written. White space in a text that needed redaction is collapsed to single spaces.
+
+A secret in a URL's path is not recognised and is published as the Registry publishes it.
+Reading errors are published only as their kind: their text carries URLs and, for transport
+errors, the reader's own address.

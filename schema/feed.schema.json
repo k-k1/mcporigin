@@ -1,0 +1,951 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcporigin.dev/schema/feed.schema.json",
+  "title": "mcporigin origin annotation",
+  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, api.json, notable.json, a by-name shard and the publication info. See SPEC.md, Feed.",
+  "$ref": "#/$defs/origin",
+  "$defs": {
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "name",
+        "version",
+        "remotes"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "name": {
+          "description": "The Registry's server.name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "The Registry's server.version.",
+          "type": "string",
+          "minLength": 1
+        },
+        "remotes": {
+          "description": "One item per streamable-http remote, in the Registry's order. Other remote types are not judged and have no item.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/remote"
+          }
+        }
+      }
+    },
+    "remote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "url",
+        "tier",
+        "auth",
+        "facts"
+      ],
+      "properties": {
+        "index": {
+          "description": "The remote's index in the Registry's server.remotes[]. With name and version, it identifies the remote.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "url": {
+          "$ref": "#/$defs/redactedUrl"
+        },
+        "tier": {
+          "enum": [
+            "warning",
+            "third-party",
+            "first-party",
+            "unconfirmed"
+          ]
+        },
+        "relativeTo": {
+          "$ref": "#/$defs/relativeTo"
+        },
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "facts": {
+          "$ref": "#/$defs/facts"
+        },
+        "reasons": {
+          "description": "Why the tier is not first-party, for people. Not a stable interface.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "readAt": {
+          "description": "When the reading the facts were computed from was taken. Absent when the remote has not been read.",
+          "$ref": "#/$defs/time"
+        },
+        "reading": {
+          "$ref": "#/$defs/outcome"
+        }
+      },
+      "if": {
+        "properties": {
+          "tier": {
+            "const": "first-party"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "relativeTo"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "relativeTo"
+          ]
+        }
+      }
+    },
+    "redactedUrl": {
+      "description": "A URL as published: no userinfo, no fragment, no backslash, and every query value replaced by \"…\" (an item without \"=\" is replaced whole). A URL that cannot be brought to this shape is published as \"…\".",
+      "type": "string",
+      "pattern": "^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#@\\\\]*(/[^?#\\\\]*)?|//[^/?#@\\\\]*(/[^?#\\\\]*)?|[^:/?#@\\\\]*(/([^/?#\\\\][^?#\\\\]*)?)?)(\\?([^=&#\\\\]*=)?…(&([^=&#\\\\]*=)?…)*)?$"
+    },
+    "relativeTo": {
+      "description": "What a first-party tier is relative to. A client must show it.",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "organisation",
+            "name"
+          ],
+          "not": {
+            "required": [
+              "domain"
+            ]
+          }
+        },
+        {
+          "required": [
+            "domain"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "organisation"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "organisation": {
+          "description": "An overlay organisation's id.",
+          "type": "string"
+        },
+        "name": {
+          "description": "That organisation's name.",
+          "type": "string"
+        },
+        "domain": {
+          "description": "The namespace domain D.",
+          "type": "string"
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "oauth",
+            "none",
+            "other",
+            "unknown"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/redactedUrl"
+        },
+        "metadataValid": {
+          "description": "Present and true when the selected issuer published valid metadata.",
+          "type": "boolean"
+        },
+        "s256": {
+          "type": "boolean"
+        },
+        "registration": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cimd",
+              "dcr"
+            ]
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "host",
+        "issuer",
+        "organisation",
+        "brandClaim",
+        "lookalike",
+        "status"
+      ],
+      "properties": {
+        "namespace": {
+          "description": "N.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "namespaceDomain": {
+              "type": "string"
+            },
+            "githubAccount": {
+              "type": "string"
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "host": {
+          "description": "H.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "host": {
+              "type": "string"
+            },
+            "namespaceDomain": {
+              "type": "string"
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "issuer": {
+          "description": "R.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "issuer": {
+              "$ref": "#/$defs/redactedUrl"
+            },
+            "issuerDomain": {
+              "type": "string"
+            },
+            "hostDomain": {
+              "type": "string"
+            },
+            "organisation": {
+              "description": "An overlay organisation's id.",
+              "type": "string"
+            },
+            "identityProvider": {
+              "description": "An overlay delegated identity provider's id.",
+              "type": "string"
+            },
+            "match": {
+              "enum": [
+                "sameDomain",
+                "organisation",
+                "identityProvider"
+              ]
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "organisation": {
+          "description": "O.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "organisation": {
+              "description": "An overlay organisation's id.",
+              "type": "string"
+            },
+            "hostDomain": {
+              "type": "string"
+            },
+            "issuerDomain": {
+              "type": "string"
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "brandClaim": {
+          "description": "C.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "match": {
+              "enum": [
+                "term",
+                "websiteUrl"
+              ]
+            },
+            "organisation": {
+              "description": "An overlay organisation's id.",
+              "type": "string"
+            },
+            "term": {
+              "type": "string"
+            },
+            "websiteDomain": {
+              "type": "string"
+            },
+            "hostDomain": {
+              "type": "string"
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "lookalike": {
+          "description": "L.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "match": {
+              "enum": [
+                "idn",
+                "editDistance",
+                "brandTerm"
+              ]
+            },
+            "domain": {
+              "type": "string"
+            },
+            "organisation": {
+              "description": "An overlay organisation's id.",
+              "type": "string"
+            },
+            "similarTo": {
+              "type": "string"
+            },
+            "term": {
+              "type": "string"
+            }
+          },
+          "unevaluatedProperties": false
+        },
+        "status": {
+          "description": "S.",
+          "$ref": "#/$defs/fact",
+          "properties": {
+            "result": true,
+            "detail": true,
+            "status": {
+              "enum": [
+                "active",
+                "deprecated",
+                "deleted"
+              ]
+            }
+          },
+          "unevaluatedProperties": false
+        }
+      }
+    },
+    "fact": {
+      "description": "What every fact has: a result and a detail for people (not a stable interface). Each fact adds only the values it was computed from (SPEC.md, Feed).",
+      "type": "object",
+      "required": [
+        "result"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "n/a"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    },
+    "outcome": {
+      "description": "What the reading got. Absent when the remote has not been read.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "description": "The HTTP status of the unauthenticated tools/list; absent when no answer came.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stage",
+            "kind"
+          ],
+          "properties": {
+            "stage": {
+              "enum": [
+                "remote",
+                "protectedResourceMetadata",
+                "authorizationServerMetadata"
+              ]
+            },
+            "kind": {
+              "description": "Never the transport's message, which carries the reader's own address.",
+              "enum": [
+                "resolves to a non-public address",
+                "name does not resolve",
+                "timeout",
+                "connection refused",
+                "connection reset",
+                "TLS certificate not valid for the host",
+                "TLS handshake failed",
+                "connection closed",
+                "connection failed",
+                "not an https URL",
+                "unexpected status",
+                "not JSON",
+                "incomplete document",
+                "issuer mismatch",
+                "issuer not valid",
+                "other"
+              ]
+            },
+            "status": {
+              "description": "For an unexpected status: the status.",
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "info": {
+      "description": "One publication of the feed: v0/origin.json, api.json's info, and _meta[\"dev.mcporigin/origin\"] of every page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "specVersion",
+        "generatedAt",
+        "overlay",
+        "servers",
+        "remotes"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "specVersion": {
+          "description": "The version SPEC.md states.",
+          "type": "string"
+        },
+        "generatedAt": {
+          "$ref": "#/$defs/time"
+        },
+        "overlay": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256"
+          ],
+          "properties": {
+            "sha256": {
+              "description": "SHA-256 of overlay/organisations.json as judged.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "commit": {
+              "description": "The git commit it was taken from, when known.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        },
+        "servers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remotes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deletedOmitted": {
+          "description": "notable.json only: the first-party, third-party and warning remotes of deleted servers it leaves out.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "server": {
+      "description": "A server entry as the Registry's generic API lists it. server is the subset of server.json mcporigin keeps (name, version, title, description, websiteUrl, remotes with type and redacted url); read the full server.json from the Registry.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server",
+        "_meta"
+      ],
+      "properties": {
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "remotes"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "websiteUrl": {
+              "$ref": "#/$defs/redactedUrl"
+            },
+            "remotes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "url"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "$ref": "#/$defs/redactedUrl"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "io.modelcontextprotocol.registry/official",
+            "dev.mcporigin/origin"
+          ],
+          "properties": {
+            "io.modelcontextprotocol.registry/official": {
+              "description": "What the Registry said when mcporigin listed it.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "isLatest"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "active",
+                    "deprecated",
+                    "deleted"
+                  ]
+                },
+                "updatedAt": {
+                  "$ref": "#/$defs/time"
+                },
+                "isLatest": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "dev.mcporigin/origin": {
+              "$ref": "#/$defs/origin"
+            }
+          }
+        }
+      }
+    },
+    "page": {
+      "description": "One page of /v0/servers: v0/servers/pages/<cursor>.json, the first being 0.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "servers",
+        "metadata",
+        "_meta"
+      ],
+      "properties": {
+        "servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/server"
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count"
+          ],
+          "properties": {
+            "nextCursor": {
+              "description": "The next page's cursor; absent on the last page.",
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dev.mcporigin/origin"
+          ],
+          "properties": {
+            "dev.mcporigin/origin": {
+              "$ref": "#/$defs/info"
+            }
+          }
+        }
+      }
+    },
+    "dump": {
+      "description": "api.json: every server in one file, as a catalog lists it (see SPEC.md, Feed).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "servers"
+      ],
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/info"
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/catalogServer"
+          }
+        }
+      }
+    },
+    "catalogServer": {
+      "description": "One server in api.json. Without description, updatedAt, and non-streamable remotes; read them from a page or the Registry.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "status",
+        "remotes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "websiteUrl": {
+          "$ref": "#/$defs/redactedUrl"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "remotes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/catalogRemote"
+          }
+        }
+      }
+    },
+    "catalogRemote": {
+      "description": "One remote in api.json: as in a page, with the facts reduced to their results, and auth left out when its kind is unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "url",
+        "tier",
+        "facts"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "url": {
+          "$ref": "#/$defs/redactedUrl"
+        },
+        "tier": {
+          "enum": [
+            "warning",
+            "third-party",
+            "first-party",
+            "unconfirmed"
+          ]
+        },
+        "relativeTo": {
+          "$ref": "#/$defs/relativeTo"
+        },
+        "auth": {
+          "description": "Absent when the kind is unknown.",
+          "$ref": "#/$defs/auth"
+        },
+        "facts": {
+          "description": "Each fact's result, by SPEC.md's letter.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "N",
+            "H",
+            "R",
+            "O",
+            "C",
+            "L",
+            "S"
+          ],
+          "properties": {
+            "N": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "H": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "R": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "O": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "C": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "L": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "S": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            }
+          }
+        },
+        "readAt": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "if": {
+        "properties": {
+          "tier": {
+            "const": "first-party"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "relativeTo"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "relativeTo"
+          ]
+        }
+      }
+    },
+    "notable": {
+      "description": "v0/notable.json: every active or deprecated server with a remote whose tier is first-party, third-party or warning; only those remotes, each as on a page. Deleted servers are left out (info.deletedOmitted counts their remotes); pages, shards and api.json keep them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "servers"
+      ],
+      "properties": {
+        "info": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/info"
+            }
+          ],
+          "required": [
+            "deletedOmitted"
+          ]
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version",
+              "status",
+              "remotes"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string"
+              },
+              "websiteUrl": {
+                "$ref": "#/$defs/redactedUrl"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "deprecated"
+                ]
+              },
+              "remotes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/remote"
+                    },
+                    {
+                      "properties": {
+                        "tier": {
+                          "enum": [
+                            "first-party",
+                            "third-party",
+                            "warning"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shard": {
+      "description": "v0/by-name/<shard>.json: server name to its entry as on a page. The shard is the first two lower-case hex digits of the SHA-256 of the name's UTF-8 bytes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "servers"
+      ],
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/info"
+        },
+        "servers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/server"
+          }
+        }
+      }
+    }
+  }
+}

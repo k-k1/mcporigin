@@ -17,8 +17,8 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**. The specification, the first organisations and a daily job that reads the
-> Registry's remotes are here. The feed is not published yet.
+> Status: **early**. The specification, the first organisations, a daily job that reads the
+> Registry's remotes and the feed's format are here. The feed is built daily but not hosted yet.
 
 ## What it is not
 
@@ -36,8 +36,22 @@ first-party, or why it is not.
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers) |
-| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`) |
+| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data and the built feed |
+
+## The feed
+
+`mcporigin publish` writes, from the same inputs as `judge`:
+
+- `v0/servers/pages/<cursor>.json`: the Registry's generic API, 100 servers a page, each entry
+  annotated under `_meta["dev.mcporigin/origin"]` with every remote's tier, facts and reading;
+- `v0/by-name/<shard>.json`: the same entries in 256 files keyed by name, for lookups;
+- `v0/notable.json`: every first-party, third-party and warning remote with its facts;
+- `api.json`: every server in one flat file for search, the facts reduced to their results;
+- `v0/origin.json` and `schema/feed.schema.json`: the publication info and the schema.
+
+URLs are published with every query value replaced by `…`. `SPEC.md` (Feed) describes the layout
+and every field.
 
 ## Contributing an organisation
 
