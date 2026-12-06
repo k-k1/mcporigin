@@ -564,6 +564,21 @@
         "catalog"
       ]
     },
+    "sharedInfo": {
+      "description": "The publication info as every file but v0/origin.json carries it: info without the catalog list, which only origin.json (see publication) has.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/info"
+        },
+        {
+          "not": {
+            "required": [
+              "catalog"
+            ]
+          }
+        }
+      ]
+    },
     "server": {
       "description": "A server entry as the Registry's generic API lists it. server is the subset of server.json mcporigin keeps (name, version, title, description, websiteUrl, remotes with type and redacted url); read the full server.json from the Registry.",
       "type": "object",
@@ -699,7 +714,7 @@
           ],
           "properties": {
             "dev.mcporigin/origin": {
-              "$ref": "#/$defs/info"
+              "$ref": "#/$defs/sharedInfo"
             }
           }
         }
@@ -715,18 +730,7 @@
       ],
       "properties": {
         "info": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/info"
-            },
-            {
-              "not": {
-                "required": [
-                  "catalog"
-                ]
-              }
-            }
-          ]
+          "$ref": "#/$defs/sharedInfo"
         },
         "servers": {
           "type": "array",
@@ -1116,7 +1120,7 @@
       ],
       "properties": {
         "info": {
-          "$ref": "#/$defs/info"
+          "$ref": "#/$defs/sharedInfo"
         },
         "servers": {
           "type": "object",

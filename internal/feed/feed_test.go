@@ -408,13 +408,21 @@ func TestSchema(t *testing.T) {
 		t.Error("publication accepts origin.json without catalog")
 	}
 	// A part or notable.json with a catalog list in its info is refused.
-	for _, rel := range []string{"v0/catalog/0.json", NotableFile} {
+	const list = `"catalog":[{"path":"/v0/catalog/0.json","servers":0,"bytes":1}],`
+	for _, c := range []struct{ rel, def, key string }{
+		{"v0/catalog/0.json", "dump", `"info":{`},
+		{NotableFile, "notable", `"info":{`},
+		{PagesDir + "/0.json", "page", `"dev.mcporigin/origin":{`},
+		{ByNameDir + "/00.json", "shard", `"info":{`},
+	} {
+		rel, def := c.rel, c.def
 		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(rel)))
-		b = strings.Replace(b, `"info":{`, `"info":{"catalog":[{"path":"/v0/catalog/0.json","servers":0,"bytes":1}],`, 1)
-		def := "dump"
-		if rel == NotableFile {
-			def = "notable"
+		// A page's _meta is its last member; its servers carry the same key before it.
+		i := strings.LastIndex(b, c.key)
+		if i < 0 {
+			t.Fatalf("%s has no %s", rel, c.key)
 		}
+		b = b[:i+len(c.key)] + list + b[i+len(c.key):]
 		if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(b)); schema(def).Validate(inst) == nil {
 			t.Errorf("%s accepts a catalog list in its info", rel)
 		}

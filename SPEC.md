@@ -159,7 +159,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
 | `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
 | `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
-| `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `info.catalog` in `/v0/origin.json` and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
+| `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
 | `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts. |
 | `/schema/feed.schema.json` | The schema. |
 
@@ -174,7 +174,7 @@ honoured. An empty cursor is page `0`; a cursor that is not a page number as `ne
 differs, a new publication replaced the files mid-way (a server can have moved to another page),
 and the client discards what it collected and restarts from page `0`.
 
-**The catalog holds within one publication too.** A client reads `/v0/origin.json`, then every part it lists in `catalog` (`path`, `servers`, `bytes`), and uses them only when each part's `info.generatedAt` equals `origin.json`'s and the parts together hold `info.servers` servers; otherwise a new publication replaced the files mid-way, and it starts again (past its cache). A server is in exactly one part: the parts split the servers in the order of the pages, so their concatenation is the list the pages give.
+**The catalog holds within one publication too.** A client reads `/v0/origin.json`, then every part it lists in `catalog` (`path`, `servers`, `bytes`), and uses them only when each part's `info.generatedAt` equals `origin.json`'s own `generatedAt` and the parts together hold `origin.json`'s `servers` servers; otherwise a new publication replaced the files mid-way, and it starts again (past its cache). A server is in exactly one part: the parts split the servers in the order of the pages, so their concatenation is the list the pages give.
 
 **By name.** A server's shard is the first two lower-case hex digits of the SHA-256 of its name's
 UTF-8 bytes: `com.notion/mcp` hashes to `5604fe60…`, so it is in `/v0/by-name/56.json` under the
@@ -260,8 +260,8 @@ the reasons and the reading outcome in `notable.json`.
 
 Even so one file grew with the Registry (20.1 MiB for 59,399 servers, weeks from the 25 MiB
 cap), so the catalog is split by server count: part `n` holds servers `n * 10000` to
-`n * 10000 + 9999` of the list the pages give, about 3.5 MiB a part. `info.catalog` in
-`/v0/origin.json` lists them, in order, as `{path, servers, bytes}`; a part's own `info` is the
+`n * 10000 + 9999` of the list the pages give, about 3.5 MiB a part. `catalog` in
+`/v0/origin.json` (top level) lists them, in order, as `{path, servers, bytes}`; a part's own `info` is the
 publication's, without that list. The count is fixed so that a part's size depends on its
 servers alone, and the catalog grows by one file every 10,000 servers instead of by one file's
 size. An empty feed has one empty part.
