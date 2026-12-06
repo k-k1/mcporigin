@@ -17,9 +17,9 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**. The specification, the first organisations, a daily job that reads the
-> Registry's remotes, the feed's format and the website are here. The feed and the site are built
-> daily; they will be served at https://mcporigin.dev (Cloudflare Pages) but are not hosted yet.
+> Status: **early**, specification `0.4-draft`. The feed and the website are live at
+> https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`
+> and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
 ## What it is not
 
@@ -58,7 +58,7 @@ first-party, or why it is not.
 - `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
   the fields a list shows (facts reduced to their results, the reasons, the reading);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
-  parts of 10,000 servers so that no file nears the host's 25 MiB cap (this replaces `api.json`: read `catalog` in `origin.json`, then each part);
+  parts of 10,000 servers so that no file nears the host's 25 MiB cap (read `catalog` in `origin.json`, then each part);
   an `unconfirmed` remote also says why (`unconfirmedBy`, one of `status-not-active`, `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`, in the order SPEC.md tries them);
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
   parts and sizes `notable.json`, and the schema.
@@ -107,8 +107,8 @@ npx wrangler pages dev dist --port 8788
 
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
 root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small
-feed and runs them. The daily run deploys `dist/` once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-secrets exist; until then the deploy step does nothing.
+feed and runs them. The daily run deploys `dist/` with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+secrets.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`
