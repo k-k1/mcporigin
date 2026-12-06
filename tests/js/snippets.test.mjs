@@ -98,6 +98,7 @@ test("tomlString: hostile strings read back unchanged and stay on one line", () 
 
 test("snippets: a URL with shell-special but valid characters survives every format", () => {
   const url = "https://h.example/a'b$x;y!z*/p?k='v&w=$(id)";
+  const urlOnlyDollar = "https://h.example/a'b$;y!z*/p?k='v&w=$(id)";
   const dir = mkdtempSync(join(tmpdir(), "snip-"));
   try {
     const b = buildSnippets("com.example/my-mcp", remote(url));
@@ -105,7 +106,9 @@ test("snippets: a URL with shell-special but valid characters survives every for
     assert.deepEqual(shellArgs(byId(b, "claude-code").text, dir), ["mcp", "add", "--transport", "http", "my-mcp", url]);
     assert.deepEqual(JSON.parse(byId(b, "vscode").text), { servers: { "my-mcp": { type: "http", url } } });
     assert.deepEqual(JSON.parse(byId(b, "cursor").text), { mcpServers: { "my-mcp": { url } } });
-    assert.deepEqual(JSON.parse(byId(b, "gemini").text), { mcpServers: { "my-mcp": { httpUrl: url.replaceAll("$", "%24") } } });
+    assert.equal(byId(b, "gemini").text, null); // "$x" is a Gemini variable
+    const g = urlOnlyDollar;
+    assert.deepEqual(JSON.parse(byId(buildSnippets("com.example/my-mcp", remote(g)), "gemini").text), { mcpServers: { "my-mcp": { httpUrl: g } } });
     assert.deepEqual(readTomlSnippet(byId(b, "codex").text), { name: "my-mcp", url });
     assert.equal(byId(b, "claude-desktop").text, url);
     assert.deepEqual(readdirSync(dir), []);
@@ -146,11 +149,22 @@ test("urlState: the scheme is case-insensitive and lower-cased", () => {
   assert.equal(urlState("https://sample.example:0443/mcp").port, "443");
 });
 
-test("Gemini CLI: no $ survives in httpUrl, so its env expansion cannot fire", () => {
-  for (const u of ["https://h.example/$HOME/mcp", "https://h.example/mcp?k=$SECRET&x=$A$B", "https://h.example/a$/b", "https://h.example/${HOME}"]) {
-    const g = JSON.parse(byId(buildSnippets("a/b", remote(u)), "gemini").text).mcpServers.b.httpUrl;
-    assert.ok(!g.includes("$"), g);
-    assert.equal(g, u.replaceAll("$", "%24").replaceAll("{", "%7B").replaceAll("}", "%7D"));
+test("Gemini CLI: ${NAME} is safe because its braces are encoded", () => {
+  const g = byId(buildSnippets("a/b", remote("https://h.example/${HOME}")), "gemini");
+  assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, "https://h.example/$%7BHOME%7D");
+});
+
+test("Gemini CLI: a URL Gemini would expand gets no snippet; other $ stays as published", () => {
+  for (const u of ["https://h.example/$HOME/mcp", "https://h.example/mcp?k=$SECRET&x=$A$B", "https://h.example/$_x", "https://h.example/a$1"]) {
+    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
+    assert.equal(g.text, null, u);
+    assert.match(g.blocked, /environment/, u);
+    for (const id of ["claude-code", "vscode", "cursor", "codex"]) assert.notEqual(byId(buildSnippets("a/b", remote(u)), id).text, null, id);
+  }
+  for (const u of ["https://h.example/mcp$", "https://h.example/a$/b", "https://h.example/mcp?k=$&x=$-1", "https://h.example/$$"]) {
+    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
+    assert.equal(g.blocked, null, u);
+    assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, u, "the URL is not changed");
   }
 });
 

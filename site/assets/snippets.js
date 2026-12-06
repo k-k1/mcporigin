@@ -263,9 +263,12 @@ export const CLIENTS = [
     label: "Gemini CLI",
     where: "Merge into .gemini/settings.json in your project, or ~/.gemini/settings.json. httpUrl is its Streamable HTTP field.",
     lang: "json",
-    // Gemini CLI expands $NAME and ${NAME} in every settings string from the user's environment
-    // (packages/cli/src/utils/envVarResolver.ts), so a literal "$" is sent as %24, the same URL.
-    build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url.replaceAll("$", "%24") } } }),
+    // Gemini CLI replaces $NAME (and ${NAME}, already percent-encoded here) in every settings string
+    // with the user's environment value (packages/cli/src/utils/envVarResolver.ts: /\$(\w+)/).
+    // Rewriting "$" as %24 would change the URL (RFC 3986 2.2), so a URL with that form gets no
+    // Gemini snippet; any other "$" is left as published.
+    refuse: (u) => (/\$\w/.test(u.url) ? "Gemini CLI would replace the $NAME in this URL with a value from your environment, so no snippet is given for it." : null),
+    build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url } } }),
   },
 ];
 
