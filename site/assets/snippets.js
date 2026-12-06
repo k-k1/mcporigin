@@ -41,6 +41,9 @@ export const STRINGS = {
   copiedAnnounce: (label) => `Copied the ${label} snippet to the clipboard.`,
   copyFailedAnnounce: "Could not copy automatically. The text is selected: press Ctrl+C or Cmd+C.",
   showAnyway: "Show anyway",
+  unknownTitle: "mcporigin cannot tell what this remote is",
+  unknownBody:
+    "Its tier is missing or not one this page knows, so nothing says it is safe to add. Check the host shown above and the facts below before you copy a configuration.",
   warningTitle: "mcporigin warns about this remote",
   warningBody:
     "Adding it sends your requests, and the OAuth sign-in it starts, to the host shown above. Read why before you copy a configuration.",
@@ -56,9 +59,10 @@ export const STRINGS = {
     unconfirmed: "mcporigin could not confirm who runs it (not read, or a reading failed).",
   },
   redactedNote:
-    "The publisher's URL has a value the feed does not republish (shown as …). In the snippet it is the placeholder " +
+    "The publisher's URL has a part the feed does not republish (a path segment, a query key or value, shown as …). In the snippet it is the placeholder " +
     PLACEHOLDER +
-    ": replace it with the value from the publisher before you use the configuration. Only you have it.",
+    ": replace it with what the publisher gives you before you use the configuration. Only you have it.",
+  blockedPrefix: "Not available for this client:",
   unusableNote: "This remote's URL is not published in a usable form, so there is no snippet for it.",
   noCredentials: "Snippets hold only the URL. Add credentials the publisher gives you yourself, never in a shared file.",
   posixShell: "For a POSIX shell (bash, zsh).",
@@ -112,23 +116,98 @@ export function jsonText(v) {
   return JSON.stringify(v, null, 2);
 }
 
-/** urlState says what a published remote URL can be used for. `usable` is false for "…" alone, for
- * anything that is not http(s) and for a URL with a control character. `redacted` is true when a
- * "…" stands in a value; `url` is then the URL with the placeholder where the "…" was, which is
- * what a snippet carries. */
+// A character that may stand in a path segment or query as it is. Everything else printable is
+// percent-encoded (as UTF-8), so a "{" cannot reach a client that expands "${...}" in a URL.
+const URL_SAFE = /[A-Za-z0-9\-._~!$&'()*+,;=:@]/;
+
+/** encodePart percent-encodes what is not URL-safe in one path segment or query part and keeps
+ * valid %XX escapes. It returns null for a malformed escape or a lone surrogate. */
+function encodePart(s, extra) {
+  let out = "";
+  for (let i = 0; i < s.length; ) {
+    const ch = String.fromCodePoint(s.codePointAt(i));
+    i += ch.length;
+    if (ch === "%") {
+      if (!/^%[0-9A-Fa-f]{2}/.test(s.slice(i - 1))) return null;
+      out += "%";
+    } else if (URL_SAFE.test(ch) || (extra && extra.includes(ch))) {
+      out += ch;
+    } else {
+      try {
+        out += encodeURIComponent(ch); // throws on a lone surrogate
+      } catch {
+        return null;
+      }
+    }
+  }
+  return out;
+}
+
+/** markerPart: the feed's "…" may replace a whole path segment, a whole query key, a whole query
+ * value or a whole query item (SPEC.md "Redaction"); anywhere else it is not the feed's marker and
+ * the URL is refused. Returns [text, wasRedacted] or null. */
+function markerPart(s, extra) {
+  if (s === "…") return [PLACEHOLDER, true];
+  if (s.includes("…")) return null;
+  const e = encodePart(s, extra);
+  return e === null ? null : [e, false];
+}
+
+/** urlState says what a published remote URL can be used for. Only an explicit absolute http(s)
+ * URL passes: scheme://host[:port][/path][?query], no userinfo, no fragment, no whitespace or
+ * control character, no "…" except as a whole segment, key, value or item. Valid input is
+ * normalised: characters outside the URL-safe set (including "{", "}" and non-ASCII) are
+ * percent-encoded. `redacted` is true when a "…" was replaced, by the placeholder in `url`.
+ * `https` and `port` (a string, "" when absent) are for the clients' own checks. Anything else is
+ * `{usable: false}`. */
 export function urlState(published) {
-  const none = { usable: false, redacted: false, url: "" };
-  if (typeof published !== "string" || published === "" || published === "…") return none;
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(published)) return none;
-  const redacted = published.includes("…");
-  const url = published.replaceAll("…", PLACEHOLDER);
+  const none = { usable: false, redacted: false, url: "", https: false, port: "" };
+  if (typeof published !== "string" || /[\s\x00-\x1f\x7f-\x9f]/.test(published)) return none;
+  const m = /^(https?):\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?$/.exec(published);
+  if (!m) return none;
+  const [, scheme, authority, path, query] = m;
+  // The authority is a host and an optional port: no userinfo, no "…", no encoding games.
+  const a = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.\-]+)(?::([0-9]{1,5}))?$/.exec(authority);
+  if (!a) return none;
   try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return none;
+    if (!new URL(`${scheme}://${authority}`).hostname) return none;
   } catch {
     return none;
   }
-  return { usable: true, redacted, url };
+  let redacted = false;
+  let out = `${scheme}://${authority}`;
+  if (path !== "") {
+    const segs = [];
+    for (const seg of path.slice(1).split("/")) {
+      const p = markerPart(seg, "");
+      if (!p) return none;
+      redacted ||= p[1];
+      segs.push(p[0]);
+    }
+    out += "/" + segs.join("/");
+  }
+  if (query !== undefined) {
+    const items = [];
+    for (const item of query.split("&")) {
+      if (item === "…") { // a whole item (a bare key, or one that could not be judged)
+        redacted = true;
+        items.push(PLACEHOLDER);
+        continue;
+      }
+      const eq = item.indexOf("=");
+      const parts = eq < 0 ? [item] : [item.slice(0, eq), item.slice(eq + 1)];
+      const enc = [];
+      for (const part of parts) {
+        const p = markerPart(part, "/?");
+        if (!p) return none;
+        redacted ||= p[1];
+        enc.push(p[0]);
+      }
+      items.push(enc.join("="));
+    }
+    out += "?" + items.join("&");
+  }
+  return { usable: true, redacted, url: out, https: scheme === "https", port: a[2] || "" };
 }
 
 /** CLIENTS lists the clients in the order the tabs show. `build(name, url)` returns the text to
@@ -148,6 +227,13 @@ export const CLIENTS = [
       "No file to edit. In Claude: Customize > Connectors > + Add > Add custom connector, then paste this URL. " +
       "Anthropic's servers make the connection, so the server must be reachable from the public internet on port 443.",
     lang: "text",
+    // The connection is made from Anthropic's servers to https on the standard port.
+    refuse: (u) =>
+      !u.https
+        ? "Claude's custom connectors need an https URL, so there is nothing to paste here."
+        : u.port && u.port !== "443"
+          ? `Claude's custom connectors reach only the standard HTTPS port 443, and this URL names port ${u.port}.`
+          : null,
     build: (_name, url) => url,
   },
   {
@@ -180,23 +266,40 @@ export const CLIENTS = [
   },
 ];
 
-/** needsConfirmation: a warning remote's snippet is shown only after an explicit "show anyway". */
+/** KNOWN_TIERS are the tiers a snippet is offered for at once. Any other value (a warning, a
+ * missing or an unknown tier from older or newer data) goes through the gate. */
+const KNOWN_TIERS = ["first-party", "third-party", "unconfirmed"];
+
+/** gateOf says why a remote's snippets wait for an explicit "show anyway": "warning" for the
+ * warning tier, "unknown" when the tier is missing or not one this page knows, else null. */
+export function gateOf(remote) {
+  const t = remote?.tier;
+  if (t === "warning") return "warning";
+  return KNOWN_TIERS.includes(t) ? null : "unknown";
+}
+
 export function needsConfirmation(remote) {
-  return remote?.tier === "warning";
+  return gateOf(remote) !== null;
 }
 
 /** buildSnippets returns what the page shows for one remote: its state and, when usable, one
- * entry per client. It never throws on hostile input; an unusable URL yields no snippets. */
+ * entry per client. A client that cannot take this URL has `blocked` (the reason) and no text. It
+ * never throws on hostile input; an unusable URL yields no snippets. */
 export function buildSnippets(serverName, remote) {
   const state = urlState(remote?.url);
   const name = clientName(serverName);
-  const confirm = needsConfirmation(remote);
-  if (!state.usable) return { name, usable: false, redacted: false, confirm, snippets: [] };
+  const gate = gateOf(remote);
+  const confirm = gate !== null;
+  if (!state.usable) return { name, usable: false, redacted: false, confirm, gate, snippets: [] };
   return {
     name,
     usable: true,
     redacted: state.redacted,
     confirm,
-    snippets: CLIENTS.map((c) => ({ id: c.id, label: c.label, where: c.where, lang: c.lang, text: c.build(name, state.url) })),
+    gate,
+    snippets: CLIENTS.map((c) => {
+      const blocked = c.refuse ? c.refuse(state) : null;
+      return { id: c.id, label: c.label, where: c.where, lang: c.lang, blocked, text: blocked ? null : c.build(name, state.url) };
+    }),
   };
 }

@@ -76,7 +76,9 @@ secrets exist; until then the deploy step does nothing.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`
-runs the same tests when `node` is installed.
+runs the same tests when `node` is installed and otherwise skips them, which a plain `go test ./...`
+hides: check with `go test -v -run TestSnippetsJS ./cmd/mcporigin` (a `SKIP` line means the JS tests did
+not run). The daily workflow runs them directly.
 
 ## Contributing an organisation
 

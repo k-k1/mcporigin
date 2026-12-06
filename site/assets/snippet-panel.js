@@ -53,11 +53,11 @@ function tabs(idBase, snippets, redacted, region) {
     const tabId = `${idBase}-tab-${sn.id}`;
     const panelId = `${idBase}-panel-${sn.id}`;
     const tab = h("button", { type: "button", role: "tab", id: tabId, "aria-controls": panelId, text: sn.label });
-    const code = h("code", { class: `lang-${sn.lang}`, text: sn.text });
+    const code = sn.blocked ? null : h("code", { class: `lang-${sn.lang}`, text: sn.text });
     const panel = h("div", { role: "tabpanel", id: panelId, "aria-labelledby": tabId, class: "tabpanel", tabindex: "0" },
-      h("p", { class: "where", text: sn.where }),
-      h("pre", {}, code),
-      copyButton(sn, redacted, code, region));
+      sn.blocked ? h("p", { class: "note", text: `${STRINGS.blockedPrefix} ${sn.blocked}` }) : h("p", { class: "where", text: sn.where }),
+      code ? h("pre", {}, code) : null,
+      code ? copyButton(sn, redacted, code, region) : null);
     tabEls.push(tab);
     panels.push(panel);
     tab.addEventListener("click", () => select(i, false));
@@ -91,7 +91,7 @@ export function snippetPanel(serverName, remote) {
   const body = h("div", { class: "snippet-body" });
   const root = h("section", { class: "snippets", "aria-label": `${STRINGS.heading}: ${remote.url}` },
     h("h3", { text: STRINGS.heading }),
-    h("p", { class: "snippet-tier" }, tierBadge(remote), " ", h("span", { class: "muted", text: STRINGS.tierLine[remote.tier] || "" })),
+    h("p", { class: "snippet-tier" }, tierBadge(remote), " ", h("span", { class: "muted", text: Object.hasOwn(STRINGS.tierLine, remote.tier) ? STRINGS.tierLine[remote.tier] : "" })),
     body, region);
 
   if (!built.usable) {
@@ -100,10 +100,12 @@ export function snippetPanel(serverName, remote) {
   }
 
   const show = () => {
-    body.replaceChildren(
+    // replaceChildren would print a null part as "null": pass only real nodes.
+    body.replaceChildren(...[
       built.redacted ? h("p", { class: "note redacted-note", text: STRINGS.redactedNote }) : null,
       ...tabs(idBase, built.snippets, built.redacted, region),
-      h("p", { class: "muted small", text: STRINGS.noCredentials }));
+      h("p", { class: "muted small", text: STRINGS.noCredentials }),
+    ].filter(Boolean));
   };
 
   if (!built.confirm) {
@@ -111,12 +113,13 @@ export function snippetPanel(serverName, remote) {
     return root;
   }
 
+  const unknown = built.gate === "unknown";
   root.classList.add("gated");
   const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => h("li", { text: r }))) : null;
   const btn = h("button", { type: "button", class: "show-anyway", text: STRINGS.showAnyway });
   body.append(
-    h("div", { class: "warning-box", role: "group", "aria-label": STRINGS.warningTitle },
-      h("p", {}, h("strong", { text: STRINGS.warningTitle }), " ", STRINGS.warningBody),
+    h("div", { class: "warning-box", role: "group", "aria-label": unknown ? STRINGS.unknownTitle : STRINGS.warningTitle },
+      h("p", {}, h("strong", { text: unknown ? STRINGS.unknownTitle : STRINGS.warningTitle }), " ", unknown ? STRINGS.unknownBody : STRINGS.warningBody),
       reasons ? h("p", { class: "small", text: STRINGS.warningReasons }) : null,
       reasons,
       btn));

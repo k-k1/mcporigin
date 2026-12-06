@@ -26,6 +26,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+      - run: node --test tests/js/*.test.mjs
       - run: go build -o mcporigin ./cmd/mcporigin
 
       # The readings are the state: rebuilding them from nothing takes days of daily runs.
