@@ -85,6 +85,48 @@ The first tier whose condition holds:
 A client must show which domain or organisation a `first-party` tier is relative to. The tier
 describes bindings, not reputation.
 
+### Why a remote is unconfirmed
+
+`unconfirmed` is the tier of everything the facts do not settle, and most of the Registry is in it.
+Each `unconfirmed` remote therefore carries `unconfirmedBy`, one value saying why. The field is
+absent for every other tier, and present for every `unconfirmed` one. It is a stable interface,
+unlike `reasons`: a client may count and filter by it. It is a single value, not a list: the values
+partition the tier (the first that holds is the one), so a count adds up, and a client that wants
+more reads the facts, which are published. The first that holds, in this order:
+
+| `unconfirmedBy` | Condition |
+|---|---|
+| `status-not-active` | Everything but S would make the remote `first-party`: O passes, or N and H pass and R passes or is `n/a`. S is not `pass`: the entry is `deprecated`, or has a status the Registry did not use before, or none. |
+| `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
+| `not-read` | R is `unknown`, the remote has no reading, and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
+| `issuer-unknown` | The same, with a reading that selected no issuer: the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata. |
+| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
+
+The order puts first what makes the remote bound but for its status, then the cause that a reading
+cannot lift: a `deprecated` remote that is bound is `status-not-active`, one that is also unread
+is `not-read`, and an `io.github.*` one is `github-namespace` unless O passes for the overlay's account.
+
+**`io.github.*` is not made bindable** (decision 2026-12-06). The namespace proves which GitHub
+account published the entry, not who runs the host, and there is no domain to compare the host with.
+Measured on the feed of 2026-12-06 12:06Z: 21,786 remotes under `io.github.*` (unconfirmed 20,068,
+warning 1,021, third-party 696, first-party 1). Their hosts by registrable domain: `workers.dev`
+4,017, `pipeworx.io` 2,145, `mcp.ai` 1,122, `apify.com` and `apify.actor` about 2,000, then
+`vercel.app`, `onrender.com`, `railway.app` and `trycloudflare.com` in the hundreds. `github.io` is
+not in the top 20 (GitHub Pages cannot serve an MCP endpoint), so a rule binding `<user>.github.io`
+would affect almost nothing. 1,704 hosts contain the GitHub user name, which proves nothing on a
+shared platform where anyone picks the subdomain. The overlay's `github` list is the one exception
+(O): an organisation's own account. So the reason is published instead of the binding.
+
+Measured on the same feed (60,835 remotes, 47,524 `unconfirmed`):
+
+| `unconfirmedBy` | Remotes | Of which read |
+|---|---|---|
+| `not-read` | 23,575 | 0 |
+| `github-namespace` | 20,068 | 84 |
+| `host-not-in-namespace` | 1,990 | 10 |
+| `issuer-unknown` | 1,870 | 1,870 |
+| `status-not-active` | 21 | 21 |
+
 ## Readings
 
 - No credentials, no sign-in, no tool calls. A User-Agent names mcporigin and links here.
@@ -339,6 +381,7 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 | `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
+| `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
 | `readAt` | When the reading was taken; absent when the remote has not been read. |
 | `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
 
@@ -363,7 +406,9 @@ bytes): on 2026-12-06 it came to 33 MiB even without facts and descriptions, ove
 MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `version`, `title`,
 `websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `tier`, `relativeTo`,
 `auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
-`{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. Descriptions,
+`{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. A remote of
+the `unconfirmed` tier also has `unconfirmedBy`, so that the catalog can say why without the pages: on
+2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. Descriptions,
 fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
 the reasons and the reading outcome in `notable.json`.
 
@@ -378,7 +423,7 @@ size. An empty feed has one empty part.
 `notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
 list shows: for each server `name`, `title` and `status`, and for each notable remote what the
 catalog has (`index`, `url`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
-letter) plus `reasons` and `reading`. The server's `version` and `websiteUrl`, and each fact's
+letter) plus `reasons` and `reading`; it holds no `unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
 values and detail, are on its page and in its shard.
 
 Measured on 2026-12-06 (59,399 servers, 60,835 remotes): the catalog 20.1 MiB in 6 parts of 3.2
@@ -395,6 +440,10 @@ not change it. A client should ignore fields it does not know.
 
 Adding `/v0/by-url/`, `/v0/lookup`, the Registry-shaped `/v0/servers/{name}/versions/latest` and
 `notable` in `origin.json` changed no existing field, so `schemaVersion` stays 3.
+
+Adding `unconfirmedBy` to a remote (pages, shards, the catalog and the Functions' answers, which
+return an entry as stored) changed no existing field either: it is an optional field, present
+only on an `unconfirmed` remote, so `schemaVersion` stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

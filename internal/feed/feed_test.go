@@ -1113,3 +1113,213 @@ func TestNotableInfo(t *testing.T) {
 		t.Error("notable.json carries its own size")
 	}
 }
+
+// unconfirmedByEnum reads the schema's list of reasons.
+func unconfirmedByEnum(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Defs struct {
+			UnconfirmedBy struct {
+				Enum []string `json:"enum"`
+			} `json:"unconfirmedBy"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s.Defs.UnconfirmedBy.Enum
+}
+
+// The schema's reasons are exactly the ones judge can give, and unconfirmedBy is on a remote
+// exactly when its tier is unconfirmed: on pages, in shards and in the catalog, not in
+// notable.json (which holds no unconfirmed remote).
+func TestUnconfirmedBy(t *testing.T) {
+	got := unconfirmedByEnum(t)
+	want := []string{judge.UnconfirmedStatus, judge.UnconfirmedGitHub, judge.UnconfirmedNotRead, judge.UnconfirmedIssuerUnknown, judge.UnconfirmedHost}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("schema reasons %v, judge reasons %v", got, want)
+	}
+
+	withPartSize(t, 5)
+	dir := publish(t, 12, 5)
+	es, rs := fixture(12)
+	built := Build(es, loadOverlay(t), rs)
+	type key struct {
+		name  string
+		index int
+	}
+	by := map[key]string{}
+	n := 0
+	for _, s := range built {
+		for _, r := range s.Meta.Origin.Remotes {
+			if (r.Tier == judge.TierUnconfirmed) != (r.UnconfirmedBy != "") {
+				t.Errorf("%s %d: tier %s, unconfirmedBy %q", s.Server.Name, r.Index, r.Tier, r.UnconfirmedBy)
+			}
+			if r.UnconfirmedBy != "" {
+				by[key{s.Server.Name, r.Index}] = r.UnconfirmedBy
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("the fixture has no unconfirmed remote")
+	}
+
+	// Catalog parts carry it.
+	_, parts := readCatalog(t, dir)
+	seen := 0
+	for _, d := range parts {
+		for _, s := range d.Servers {
+			for _, r := range s.Remotes {
+				if r.UnconfirmedBy != by[key{s.Name, r.Index}] {
+					t.Errorf("catalog %s %d: %q, want %q", s.Name, r.Index, r.UnconfirmedBy, by[key{s.Name, r.Index}])
+				}
+				if r.UnconfirmedBy != "" {
+					seen++
+				}
+			}
+		}
+	}
+	if seen != n {
+		t.Errorf("catalog has %d reasons, want %d", seen, n)
+	}
+
+	// By-name shards and pages carry it, and every unconfirmed remote was actually checked in
+	// each (an empty comparison would pass).
+	inShards := 0
+	for k, want := range by {
+		b, err := os.ReadFile(filepath.Join(dir, ByNameDir, Shard(k.name)+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sf ShardFile
+		if err := json.Unmarshal(b, &sf); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, r := range sf.Servers[k.name].Meta.Origin.Remotes {
+			if r.Index == k.index {
+				found = true
+				inShards++
+				if r.UnconfirmedBy != want {
+					t.Errorf("shard %s %d: %q, want %q", k.name, k.index, r.UnconfirmedBy, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("shard %s has no remote %d", k.name, k.index)
+		}
+	}
+	if inShards != n {
+		t.Errorf("checked %d remotes in shards, want %d", inShards, n)
+	}
+	inPages := 0
+	for c := "0"; ; {
+		p := readPage(t, dir, c)
+		for _, s := range p.Servers {
+			for _, r := range s.Meta.Origin.Remotes {
+				if r.UnconfirmedBy != by[key{s.Server.Name, r.Index}] {
+					t.Errorf("page %s %s %d: %q", c, s.Server.Name, r.Index, r.UnconfirmedBy)
+				}
+				if r.UnconfirmedBy != "" {
+					inPages++
+				}
+			}
+		}
+		if p.Metadata.NextCursor == "" {
+			break
+		}
+		c = p.Metadata.NextCursor
+	}
+	if inPages != n {
+		t.Errorf("checked %d remotes on pages, want %d", inPages, n)
+	}
+	nb, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(nb), "unconfirmedBy") {
+		t.Error("notable.json has an unconfirmedBy")
+	}
+
+	// The schema holds a remote to it, in a page (`remote`) and in the catalog (`catalogRemote`):
+	// required when unconfirmed, refused otherwise, and only the listed values. The instances are
+	// real remotes of the published files, changed one way each.
+	schema := compileSchema(t)
+	var page map[string]any
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, PagesDir, "0.json"))), &page); err != nil {
+		t.Fatal(err)
+	}
+	var part map[string]any
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, CatalogDir, "0.json"))), &part); err != nil {
+		t.Fatal(err)
+	}
+	remotesOf := func(servers []any, path ...string) []map[string]any {
+		var out []map[string]any
+		for _, s := range servers {
+			var v any = s
+			for _, k := range path {
+				v = v.(map[string]any)[k]
+			}
+			for _, r := range v.(map[string]any)["remotes"].([]any) {
+				out = append(out, r.(map[string]any))
+			}
+		}
+		return out
+	}
+	for def, remotes := range map[string][]map[string]any{
+		"remote":        remotesOf(page["servers"].([]any), "_meta", OriginKey),
+		"catalogRemote": remotesOf(part["servers"].([]any)),
+	} {
+		var unconf, other map[string]any
+		for _, r := range remotes {
+			if r["tier"] == judge.TierUnconfirmed && unconf == nil {
+				unconf = r
+			}
+			if r["tier"] != judge.TierUnconfirmed && r["tier"] != judge.TierFirstParty && other == nil {
+				other = r
+			}
+		}
+		if unconf == nil || other == nil {
+			t.Fatalf("%s: the fixture lacks an unconfirmed or another remote", def)
+		}
+		with := func(r map[string]any, by any) map[string]any {
+			c := maps.Clone(r)
+			if by == nil {
+				delete(c, "unconfirmedBy")
+			} else {
+				c["unconfirmedBy"] = by
+			}
+			return c
+		}
+		for _, c := range []struct {
+			what string
+			r    map[string]any
+			ok   bool
+		}{
+			{"unconfirmed with its reason", unconf, true},
+			{"unconfirmed without", with(unconf, nil), false},
+			{"unconfirmed with an unknown value", with(unconf, "mystery"), false},
+			{"another tier without", other, true},
+			{"another tier with one", with(other, "not-read"), false},
+		} {
+			b, err := json.Marshal(c.r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inst, err := jsonschema.UnmarshalJSON(strings.NewReader(string(b)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok := schema(def).Validate(inst) == nil; ok != c.ok {
+				t.Errorf("%s, %s: valid %v, want %v", def, c.what, ok, c.ok)
+			}
+		}
+	}
+}

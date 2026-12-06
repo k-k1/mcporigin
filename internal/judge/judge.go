@@ -35,6 +35,21 @@ const (
 	TierUnconfirmed = "unconfirmed"
 )
 
+// Why a remote is unconfirmed (Result.UnconfirmedBy), in the order SPEC.md tries them. The values
+// are a stable interface: a client may count and filter by them.
+const (
+	// UnconfirmedStatus: everything but the Registry status would make the remote first-party.
+	UnconfirmedStatus = "status-not-active"
+	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
+	UnconfirmedGitHub = "github-namespace"
+	// UnconfirmedNotRead: the remote has not been read, and a reading could bind it.
+	UnconfirmedNotRead = "not-read"
+	// UnconfirmedIssuerUnknown: it was read, but no issuer could be told.
+	UnconfirmedIssuerUnknown = "issuer-unknown"
+	// UnconfirmedHost: the host is not within the namespace's domain (or is not known).
+	UnconfirmedHost = "host-not-in-namespace"
+)
+
 // Fact is one fact's result, a human-readable detail, and the values it was computed from. Which
 // values a fact carries is listed in SPEC.md (Feed) and schema/feed.schema.json.
 type Fact struct {
@@ -118,8 +133,11 @@ type Result struct {
 	RelativeTo string   `json:"relativeTo,omitempty"`
 	Auth       Auth     `json:"auth"`
 	Reasons    []string `json:"reasons,omitempty"`
-	Facts      Facts    `json:"facts"`
-	ReadAt     string   `json:"readAt,omitempty"`
+	// UnconfirmedBy is why the tier is unconfirmed, one of the Unconfirmed* values; empty for
+	// every other tier. Reasons is for people, this is the stable one.
+	UnconfirmedBy string `json:"unconfirmedBy,omitempty"`
+	Facts         Facts  `json:"facts"`
+	ReadAt        string `json:"readAt,omitempty"`
 }
 
 // Registrable returns the eTLD+1 of host by the Public Suffix List, private section included, or
@@ -142,6 +160,12 @@ func asciiHost(host string) string {
 		return a
 	}
 	return host
+}
+
+// IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
+func IsGitHubNamespace(name string) bool {
+	ns, _, _ := strings.Cut(name, "/")
+	return strings.HasPrefix(ns, "io.github.")
 }
 
 // NamespaceDomain returns D for a reverse-DNS namespace, or the GitHub account for an
@@ -191,11 +215,16 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	https := err == nil && u.Scheme == "https"
 
 	d, gh := NamespaceDomain(e.Name)
+	isGitHub := IsGitHubNamespace(e.Name)
 	switch {
 	case d != "":
 		f.N = Fact{Result: Pass, Detail: d, NamespaceDomain: d}
-	default:
+	case isGitHub:
 		f.N = Fact{Result: Fail, Detail: "GitHub account " + gh, GitHubAccount: gh}
+	default:
+		// The Registry's names are not validated here: a namespace with no domain that is not a
+		// GitHub account (an empty or malformed one) binds nothing either.
+		f.N = Fact{Result: Fail, Detail: "the namespace is not a domain"}
 	}
 
 	switch {
@@ -265,6 +294,9 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	f.L = lookalike(ov, d, hostReg)
 
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
+	if res.Tier == TierUnconfirmed {
+		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, rd != nil)
+	}
 	return res
 }
 
@@ -593,4 +625,27 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 		why = append(why, "host: "+f.H.Detail)
 	}
 	return TierUnconfirmed, "", why
+}
+
+// unconfirmedBy says why a remote whose tier is unconfirmed is not first-party: the first of
+// SPEC.md's reasons that holds. The reasons partition the tier, so every unconfirmed remote has
+// exactly one.
+func unconfirmedBy(f *Facts, isGitHub, read bool) string {
+	switch {
+	case f.O.Result == Pass || (f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)):
+		// Bound by an organisation or by its namespace: only S keeps it from first-party.
+		return UnconfirmedStatus
+	case isGitHub:
+		// An account the overlay lists, with a host and issuer of the same organisation, passed O
+		// and was taken by the row above.
+		return UnconfirmedGitHub
+	case f.R.Result == Unknown && (f.H.Result == Pass || f.O.Result == Unknown):
+		// An issuer would bind it: the namespace's host, or the organisation's.
+		if read {
+			return UnconfirmedIssuerUnknown
+		}
+		return UnconfirmedNotRead
+	default:
+		return UnconfirmedHost
+	}
 }

@@ -71,6 +71,7 @@ type pageNames struct {
 	ids     map[string]int      // every id, counted
 	tiers   []string
 	auths   []string
+	whys    []string // data-unconfirmed-by, in the page's order
 }
 
 func readPage(t *testing.T, rel string, cat catalogue) pageNames {
@@ -125,6 +126,19 @@ func readPage(t *testing.T, rel string, cat catalogue) pageNames {
 					t.Errorf("tier %q is headed %q, the catalogue labels it %q", v, got, want)
 				}
 				p.tiers = append(p.tiers, v)
+			}
+			if v, ok := attr(n, "data-unconfirmed-by"); ok {
+				if got := headingText(n); got != v {
+					t.Errorf("unconfirmedBy %q is headed %q", v, got)
+				}
+				// The second cell is the catalogue's label, as the filter and the badge show it.
+				cells := children(n, "td")
+				if len(cells) != 3 {
+					t.Errorf("unconfirmedBy %q: %d cells after the heading, want 3", v, len(cells))
+				} else if got, want := textOf(cells[0]), cat.str(t, "unconfirmedBy", v, "label"); got != want {
+					t.Errorf("unconfirmedBy %q is labelled %q, the catalogue %q", v, got, want)
+				}
+				p.whys = append(p.whys, v)
 			}
 			if v, ok := attr(n, "data-auth-kind"); ok {
 				if got := headingText(n); got != v {
@@ -248,6 +262,23 @@ func factsPageMatchesSchema(t *testing.T, rel string, cat catalogue) {
 	}
 	if got, want := sorted(page.auths), sorted(strs(t, obj(t, defs, "auth", "properties", "kind")["enum"])); !slices.Equal(got, want) {
 		t.Errorf("auth.kind: page %v, schema %v", got, want)
+	}
+
+	// Why a remote is unconfirmed: every value of the schema, once, in the spec's order, and the
+	// catalogue's labels (the filter's options and the badge's text) say the same.
+	whys := strs(t, obj(t, defs, "unconfirmedBy")["enum"])
+	if !slices.Equal(page.whys, whys) {
+		t.Errorf("unconfirmedBy: page %v, schema %v", page.whys, whys)
+	}
+	for _, kind := range []string{"remote", "catalogRemote"} {
+		if got := obj(t, defs, kind, "properties", "unconfirmedBy")["$ref"]; got != "#/$defs/unconfirmedBy" {
+			t.Errorf("%s.unconfirmedBy refers to %v", kind, got)
+		}
+	}
+	for _, v := range whys {
+		if got, want := cat.str(t, "whyOptions", v), cat.str(t, "unconfirmedBy", v, "label"); got != want {
+			t.Errorf("filter option %q reads %q, its label %q", v, got, want)
+		}
 	}
 
 	for id, n := range page.ids {

@@ -67,6 +67,17 @@
       </select>
     </div>
     <div class="field">
+      <label for="why">未確認の理由</label>
+      <select id="why" disabled>
+        <option value="">すべての理由</option>
+        <option value="status-not-active">有効ではない</option>
+        <option value="github-namespace">GitHub アカウントの名前空間</option>
+        <option value="not-read">未読み取り</option>
+        <option value="issuer-unknown">発行者が不明</option>
+        <option value="host-not-in-namespace">ホストが名前のドメイン外</option>
+      </select>
+    </div>
+    <div class="field">
       <label for="auth">認証</label>
       <select id="auth">
         <option value="">すべての認証</option>
@@ -82,6 +93,7 @@
     <button id="load-all" type="button" disabled>全サーバーを検索 <span id="all-size" class="muted"></span></button>
     <p id="all-note" class="muted" aria-live="polite"></p>
   </div>
+  <div id="why-breakdown" class="why-breakdown" hidden></div>
 
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <ol id="results" class="servers"></ol>

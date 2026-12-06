@@ -358,3 +358,72 @@ func TestIssuerSpellings(t *testing.T) {
 		}
 	}
 }
+
+// TestUnconfirmedBy holds SPEC.md's reasons and their order (Tiers): status only when everything
+// else would bind the remote, then the GitHub namespace, then a missing issuer (not read, or read
+// without one) where an issuer would bind it, else the host. Each case names what it pins.
+func TestUnconfirmedBy(t *testing.T) {
+	ov := loadOverlay(t)
+	unreached := &reading.Reading{At: "2026-12-06T00:00:00Z", Error: "remote: timeout"}
+	bad := &reading.Reading{At: "2026-12-06T00:00:00Z", Status: 502}
+	cases := []struct {
+		what, name, status, url string
+		rd                      *reading.Reading
+		want                    string
+	}{
+		{"deprecated, bound by namespace and issuer", "com.example/x", "deprecated", "https://mcp.example.com/mcp", open, UnconfirmedStatus},
+		{"deprecated, bound by an organisation", "io.github.github/x", "deprecated", "https://api.githubcopilot.com/mcp/", oauth("https://github.com/login/oauth"), UnconfirmedStatus},
+		{"deprecated and unread: the issuer is the missing piece", "com.example/x", "deprecated", "https://mcp.example.com/mcp", nil, UnconfirmedNotRead},
+		{"deprecated, but the GitHub namespace binds nothing: that comes first", "io.github.someone/x", "deprecated", "https://x.example.org/mcp", open, UnconfirmedGitHub},
+		{"empty status binds like deprecated", "com.example/x", "", "https://mcp.example.com/mcp", open, UnconfirmedStatus},
+
+		{"GitHub namespace, unread", "io.github.someone/x", "active", "https://x.workers.dev/mcp", nil, UnconfirmedGitHub},
+		{"GitHub namespace, read with OAuth", "io.github.someone/x", "active", "https://x.workers.dev/mcp", oauth("https://x.workers.dev"), UnconfirmedGitHub},
+		{"GitHub namespace, read without an issuer", "io.github.someone/x", "active", "https://x.workers.dev/mcp", bad, UnconfirmedGitHub},
+		// N fails for a namespace with no domain that is no GitHub account either (the Registry's
+		// names are not validated here): that is the host's reason, not the GitHub one.
+		{"empty namespace, unread", "./mcp", "active", "https://x.example.org/mcp", nil, UnconfirmedHost},
+		{"no domain and no GitHub account, read", "/mcp", "active", "https://x.example.org/mcp", open, UnconfirmedHost},
+		// An overlay-listed account binds through O only with an issuer: unread or without one it
+		// is a GitHub namespace like any other, and so is one whose host is another party's (O fails).
+		{"overlay-listed GitHub account, unread", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedGitHub},
+		{"overlay-listed GitHub account, read without an issuer", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", bad, UnconfirmedGitHub},
+		{"overlay-listed GitHub account, another party's host", "io.github.github/x", "active", "https://mcp.example.org/mcp", open, UnconfirmedGitHub},
+		{"GitHub namespace, variable host", "io.github.someone/x", "active", "https://{env}.workers.dev/mcp", nil, UnconfirmedGitHub},
+
+		{"namespace and host agree, unread", "com.example/x", "active", "https://mcp.example.com/mcp", nil, UnconfirmedNotRead},
+		{"organisation's namespace and host, unread", "com.github/x", "active", "https://mcp.githubcopilot.com/mcp", nil, UnconfirmedNotRead},
+		{"organisation's namespace and host, read without an issuer", "com.github/x", "active", "https://mcp.githubcopilot.com/mcp", bad, UnconfirmedIssuerUnknown},
+
+		{"read, 5xx", "com.example/x", "active", "https://mcp.example.com/mcp", bad, UnconfirmedIssuerUnknown},
+		{"read, not reached", "com.example/x", "active", "https://mcp.example.com/mcp", unreached, UnconfirmedIssuerUnknown},
+		{"read, OAuth found without valid metadata", "com.example/x", "active", "https://mcp.example.com/mcp", &reading.Reading{At: "2026-12-06T00:00:00Z", Status: 401, Challenge: true, AuthorizationServers: []string{"https://a.example.net"}, Error: "no valid metadata"}, UnconfirmedIssuerUnknown},
+
+		{"host outside the namespace, unread", "com.example/x", "active", "https://mcp.other.com/mcp", nil, UnconfirmedHost},
+		{"host outside the namespace, read", "com.example/x", "active", "https://mcp.other.com/mcp", open, UnconfirmedHost},
+		{"host outside the namespace, not reached", "com.example/x", "active", "https://mcp.other.com/mcp", unreached, UnconfirmedHost},
+		{"variable in the host", "com.example/x", "active", "https://{env}.example.com/mcp", nil, UnconfirmedHost},
+		{"no host", "com.example/x", "active", "https:///mcp", nil, UnconfirmedHost},
+	}
+	for _, c := range cases {
+		e := registry.Entry{Name: c.name, Status: c.status}
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd)
+		if got.Tier != TierUnconfirmed || got.UnconfirmedBy != c.want {
+			t.Errorf("%s: tier %s by %q, want unconfirmed by %q; facts %+v", c.what, got.Tier, got.UnconfirmedBy, c.want, got.Facts)
+		}
+	}
+
+	// Any other tier has none.
+	for _, c := range []struct{ name, url string }{
+		{"com.example/x", "https://mcp.example.com/mcp"},        // first-party
+		{"com.notlon/mcp", "https://mcp.notlon.com/mcp"},        // warning
+		{"com.example/x", "http://mcp.example.com/mcp"},         // warning
+		{"com.insightfulpipe/notion", "https://x.example.org/"}, // third-party
+	} {
+		e := registry.Entry{Name: c.name, Title: "Notion", Status: "active"}
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, open)
+		if got.Tier == TierUnconfirmed || got.UnconfirmedBy != "" {
+			t.Errorf("%s %s: tier %s by %q", c.name, c.url, got.Tier, got.UnconfirmedBy)
+		}
+	}
+}

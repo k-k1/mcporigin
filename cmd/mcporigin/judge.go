@@ -30,6 +30,8 @@ type summary struct {
 	// Reasons counts the first reason of each non-first-party remote, to calibrate the facts
 	// (SPEC.md: L thresholds are to be calibrated on the full Registry).
 	Reasons map[string]int `json:"reasons"`
+	// Unconfirmed counts the unconfirmed remotes by why (SPEC.md, Tiers).
+	Unconfirmed map[string]int `json:"unconfirmed"`
 	// Organisations lists every remote judged first-party relative to an overlay organisation.
 	Organisations map[string][]string `json:"organisations"`
 }
@@ -60,7 +62,7 @@ func runJudge(args []string) error {
 		byURL[rs[i].URL] = &rs[i]
 	}
 
-	sum := summary{Tiers: map[string]int{}, Auth: map[string]int{}, Reasons: map[string]int{}, Organisations: map[string][]string{}}
+	sum := summary{Tiers: map[string]int{}, Auth: map[string]int{}, Reasons: map[string]int{}, Unconfirmed: map[string]int{}, Organisations: map[string][]string{}}
 	var res []originEntry
 	for _, e := range entries {
 		oe := originEntry{Name: e.Name, Version: e.Version, Status: e.Status}
@@ -76,6 +78,9 @@ func runJudge(args []string) error {
 				sum.Auth[r.Auth.Kind]++
 			}
 			sum.Tiers[r.Tier]++
+			if r.UnconfirmedBy != "" {
+				sum.Unconfirmed[r.UnconfirmedBy]++
+			}
 			if r.Tier == judge.TierFirstParty && r.Facts.O.Result == judge.Pass {
 				sum.Organisations[r.RelativeTo] = append(sum.Organisations[r.RelativeTo], e.Name+" "+rem.URL)
 			}
