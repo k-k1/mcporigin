@@ -1,6 +1,7 @@
 // One server's page: its entry comes from the by-name shard SPEC.md defines, so a lookup is one
 // small file rather than the whole catalog.
 import { h, fetchJSON, shardOf, remoteBlock, formatTime } from "./common.js";
+import { snippetPanel } from "./snippet-panel.js";
 
 const REGISTRY = "https://registry.modelcontextprotocol.io";
 const root = document.getElementById("server");
@@ -65,7 +66,12 @@ async function main() {
       h("div", {}, h("dt", { text: "Full server.json" }), h("dd", {}, h("a", { href: registryURL, rel: "noopener", text: "In the Official MCP Registry" })))),
     s.description ? h("p", { class: "description", text: s.description }) : null,
     h("h2", { text: `Remotes (${origin.remotes.length})` }),
-    h("ul", { class: "remotes" }, origin.remotes.map((r) => remoteBlock(r, { open: true }))),
+    h("ul", { class: "remotes" }, origin.remotes.map((r) => {
+      // The panel goes between the remote's reading line and its "why" disclosure.
+      const li = remoteBlock(r, { open: true });
+      li.insertBefore(snippetPanel(s.name, r), li.querySelector("details.why"));
+      return li;
+    })),
     others.length
       ? h("div", {}, h("h2", { text: "Other remotes, not judged" }),
           h("p", { class: "muted", text: "mcporigin judges streamable-http remotes only." }),
