@@ -44,7 +44,7 @@ export default {
     },
     "github-namespace": {
       label: "GitHub account namespace",
-      meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with (unless the overlay lists the account).",
+      meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with (an account the overlay lists binds through its organisation).",
     },
     "not-read": {
       label: "Not read yet",
@@ -56,7 +56,7 @@ export default {
     },
     "host-not-in-namespace": {
       label: "Host outside the name's domain",
-      meaning: "Its host is not under the name's domain (or has a variable in it, or is missing) and no known organisation ties them. That is not a warning: many servers run on a platform's domain.",
+      meaning: "Its host is not under the name's domain (or has a variable in it, or is missing, or the name has no domain) and no known organisation ties them. That is not a warning: many servers run on a platform's domain.",
     },
   },
   whyOptions: {

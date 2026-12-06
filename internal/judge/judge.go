@@ -619,6 +619,8 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 		why = append(why, "Registry status "+f.S.Detail)
 	case f.R.Result == Unknown && f.H.Result == Pass:
 		why = append(why, "token issuer not confirmed: "+strings.TrimSpace(f.R.Detail))
+	case f.N.Result == Fail && f.N.GitHubAccount == "" && !strings.HasPrefix(f.N.Detail, "GitHub account"):
+		why = append(why, "the namespace is not a domain, so it does not bind a host")
 	case f.N.Result == Fail:
 		why = append(why, "the namespace is a GitHub account, which does not bind a host")
 	case f.H.Result != Pass:
@@ -635,8 +637,9 @@ func unconfirmedBy(f *Facts, isGitHub, read bool) string {
 	case f.O.Result == Pass || (f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)):
 		// Bound by an organisation or by its namespace: only S keeps it from first-party.
 		return UnconfirmedStatus
-	case isGitHub && f.O.Result != Unknown:
-		// An account the overlay lists binds through O once its issuer is read: that is below.
+	case isGitHub:
+		// An account the overlay lists, with a host and issuer of the same organisation, passed O
+		// and was taken by the row above.
 		return UnconfirmedGitHub
 	case f.R.Result == Unknown && (f.H.Result == Pass || f.O.Result == Unknown):
 		// An issuer would bind it: the namespace's host, or the organisation's.

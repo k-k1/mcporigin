@@ -384,8 +384,11 @@ func TestUnconfirmedBy(t *testing.T) {
 		// names are not validated here): that is the host's reason, not the GitHub one.
 		{"empty namespace, unread", "./mcp", "active", "https://x.example.org/mcp", nil, UnconfirmedHost},
 		{"no domain and no GitHub account, read", "/mcp", "active", "https://x.example.org/mcp", open, UnconfirmedHost},
-		{"overlay-listed GitHub account, unread: O would bind it once read", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedNotRead},
-		{"overlay-listed GitHub account, read without an issuer", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", bad, UnconfirmedIssuerUnknown},
+		// An overlay-listed account binds through O only with an issuer: unread or without one it
+		// is a GitHub namespace like any other, and so is one whose host is another party's (O fails).
+		{"overlay-listed GitHub account, unread", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedGitHub},
+		{"overlay-listed GitHub account, read without an issuer", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", bad, UnconfirmedGitHub},
+		{"overlay-listed GitHub account, another party's host", "io.github.github/x", "active", "https://mcp.example.org/mcp", open, UnconfirmedGitHub},
 		{"GitHub namespace, variable host", "io.github.someone/x", "active", "https://{env}.workers.dev/mcp", nil, UnconfirmedGitHub},
 
 		{"namespace and host agree, unread", "com.example/x", "active", "https://mcp.example.com/mcp", nil, UnconfirmedNotRead},
