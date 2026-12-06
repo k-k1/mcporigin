@@ -198,8 +198,12 @@ async function loadAll() {
   }
 }
 
-// showFilters puts a filters.js state into the page's selects and keeps it.
+// showFilters puts a filters.js state into the page's selects and keeps it. The note that a link's
+// filter waits for the full catalog goes when nothing waits any more.
 function showFilters(f) {
+  if (state.filters.pendingTier || state.filters.pendingWhy) {
+    if (!f.pendingTier && !f.pendingWhy && allNote.textContent === T.catalog.pendingTier) allNote.textContent = "";
+  }
   state.filters = f;
   tierSel.value = f.tier;
   whySel.value = f.why;

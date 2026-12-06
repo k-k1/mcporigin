@@ -619,8 +619,6 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 		why = append(why, "Registry status "+f.S.Detail)
 	case f.R.Result == Unknown && f.H.Result == Pass:
 		why = append(why, "token issuer not confirmed: "+strings.TrimSpace(f.R.Detail))
-	case f.N.Result == Fail && f.N.GitHubAccount == "" && !strings.HasPrefix(f.N.Detail, "GitHub account"):
-		why = append(why, "the namespace is not a domain, so it does not bind a host")
 	case f.N.Result == Fail:
 		why = append(why, "the namespace is a GitHub account, which does not bind a host")
 	case f.H.Result != Pass:
