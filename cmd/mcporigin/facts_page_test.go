@@ -35,6 +35,33 @@ func attr(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
+// headingText is the text of a row's header cell as a reader sees it: the decorative marks
+// (aria-hidden) are left out.
+func headingText(row *html.Node) string {
+	var sb strings.Builder
+	var collect func(n *html.Node)
+	collect = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			if v, _ := attr(n, "aria-hidden"); v == "true" {
+				return
+			}
+		}
+		if n.Type == html.TextNode {
+			sb.WriteString(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			collect(c)
+		}
+	}
+	for c := row.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.Data == "th" {
+			collect(c)
+			break
+		}
+	}
+	return strings.TrimSpace(sb.String())
+}
+
 // pageNames is what the page says about the schema's vocabulary, by data attribute.
 type pageNames struct {
 	facts   map[string]string   // letter -> data-key
@@ -72,16 +99,30 @@ func readPage(t *testing.T) pageNames {
 				section = letter
 				defer func() { section = "" }()
 			}
+			if v, _ := attr(n, "class"); v == "fact-letter" {
+				if got := textOf(n); got != section {
+					t.Errorf("the heading of fact %s shows %q", section, got)
+				}
+			}
 			if r, ok := attr(n, "data-result"); ok {
 				if section == "" {
 					t.Errorf("data-result %q outside a fact section", r)
 				}
+				if got := headingText(n); got != r {
+					t.Errorf("fact %s: the row for %q is headed %q", section, r, got)
+				}
 				p.results[section] = append(p.results[section], r)
 			}
 			if v, ok := attr(n, "data-tier"); ok {
+				if got := headingText(n); !strings.EqualFold(got, v) {
+					t.Errorf("tier %q is headed %q", v, got)
+				}
 				p.tiers = append(p.tiers, v)
 			}
 			if v, ok := attr(n, "data-auth-kind"); ok {
+				if got := headingText(n); got != v {
+					t.Errorf("auth.kind %q is headed %q", v, got)
+				}
 				p.auths = append(p.auths, v)
 			}
 		}
@@ -91,6 +132,21 @@ func readPage(t *testing.T) pageNames {
 	}
 	visit(doc)
 	return p
+}
+
+func textOf(n *html.Node) string {
+	var sb strings.Builder
+	var collect func(n *html.Node)
+	collect = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			sb.WriteString(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			collect(c)
+		}
+	}
+	collect(n)
+	return strings.TrimSpace(sb.String())
 }
 
 func sorted(s []string) []string {

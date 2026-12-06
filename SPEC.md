@@ -27,8 +27,8 @@ client that re-checks, follow it.
   `https` on the remote's own host. Redirects are never followed, and only public addresses are
   dialled.
 
-Only `streamable-http` remotes are read. A remote whose host contains a variable is not read, and
-every fact that needs the host is `unknown`.
+Only `streamable-http` remotes are read. A remote whose URL contains a variable is not read. When the variable is in the host, H and R are
+`unknown`; O, C and L are judged from the inputs that are known.
 
 ## Definitions
 
@@ -50,12 +50,12 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | Fact | `pass` when |
 |---|---|
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
-| **H** host | The URL scheme is `https`, the host is not an IP literal, and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable. |
+| **H** host | The URL scheme is `https`, the host is not an IP literal, and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable. A URL with no host is a `fail`. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not reached, or answered anything else without a challenge, leaves R `unknown`. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means the token comes from another party than the server: the shape of a server that collects tokens for a service it is not. |
-| **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and the issuer is not read. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
+| **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation; a remote with no issuer (R `n/a`) passes when its namespace and host belong to one. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not, or to different organisations (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and R is `unknown`, whatever the reason the issuer is not known. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
 | **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. The label is split into parts at everything but letters, `0` and `1`, and a *candidate* is one part or up to three neighbouring parts joined (`git--hub` gives `github`); a candidate's skeleton is taken after joining (`figr-na` looks like `figma`). It fails on the first of, term by term: **brandTerm**, one part written exactly as the term (`notion-mcp`, `stripe-payments`, `github.locker`, `stripe.net`); **confusable**, a candidate whose skeleton is the term's but which is written otherwise (`g00gle`, `str1pe-pay`, `git--hub`, `githu-b-login`), or one that starts or ends with the term's skeleton without containing the term as written (`str1pepay`), for a term of five letters or more; **brandTerm**, a candidate that starts or ends with the term as written (`githubcard`, `mcpgoogle`), for a term of five letters or more; **editDistance**, an edit distance of 1 between the label's and the term's skeletons, for a term of six letters or more (`gogle`). A `commonWord` term takes part in the first two only: an ordinary word is one edit from other ordinary words and starts many names (`stride`, `stripecheckup`), but as a whole part or disguised it names the brand. Terms shorter than four letters are not compared. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
-| **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such (a `fail`). An entry with no status is `unknown`. |
+| **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such (a `fail`): any status other than `active` is a `fail`. An entry with an empty status is `unknown`. |
 
 ## Authentication
 
@@ -77,9 +77,9 @@ The first tier whose condition holds:
 
 | Tier | Condition |
 |---|---|
-| `warning` | L fails; or S is `deleted`; or R fails; or the URL is not `https` or its host is an IP literal |
+| `warning` | L fails; or S is `deleted`; or R fails; or the URL is not `https` or its host is an IP literal (a URL with no host, or a variable in the host, is not judged by this rule) |
 | `third-party` | C fails |
-| `first-party` | S is `active`, and (N, H and R pass or R is `n/a`) or O passes |
+| `first-party` | S is `active`, and either O passes, or N and H pass and R passes or is `n/a` |
 | `unconfirmed` | anything else, including every `deprecated` entry and every remote not yet read |
 
 A client must show which domain or organisation a `first-party` tier is relative to. The tier
