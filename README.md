@@ -74,6 +74,12 @@ npx wrangler pages dev dist --port 8788
 root. The daily run deploys `dist/` once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 secrets exist; until then the deploy step does nothing.
 
+The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
+module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`
+runs the same tests when `node` is installed and otherwise skips them, which a plain `go test ./...`
+hides: check with `go test -v -run TestSnippetsJS ./cmd/mcporigin` (a `SKIP` line means the JS tests did
+not run). The daily workflow runs them directly.
+
 ## Contributing an organisation
 
 Open a pull request that edits `overlay/organisations.json`. Include evidence that every domain

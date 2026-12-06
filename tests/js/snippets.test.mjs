@@ -1,0 +1,241 @@
+// Tests for site/assets/snippets.js: run with `node --test tests/js/` (cmd/mcporigin runs them too
+// when node is installed). Each snippet is parsed back by an independent reader, so a quoting
+// bug shows as a changed value, not as a changed string.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PLACEHOLDER, buildSnippets, clientName, gateOf, jsonText, needsConfirmation, shellQuote, tomlString, urlState } from "../../site/assets/snippets.js";
+
+// Raw strings that are hostile to a shell, JSON or TOML. Escaping is tested on them directly,
+// apart from URL validation (which refuses or encodes most of them before they reach a snippet).
+const HOSTILE = [
+  "https://h.example/a'b",
+  "https://h.example/$(touch pwned)",
+  "https://h.example/`touch pwned`",
+  "https://h.example/a b?x=1&y=2;touch pwned",
+  'https://h.example/q"uote\\back',
+  "https://h.example/'; touch pwned; echo '",
+  "https://h.example/!history*glob?[x]{a,b}~",
+  "https://h.example/${HOME}\\",
+  "it's \"quoted\" \\ \u0001 \u007f \u00e9 \u2603",
+];
+
+const remote = (url, tier = "third-party") => ({ index: 0, url, tier });
+const byId = (built, id) => built.snippets.find((s) => s.id === id);
+
+test("clientName: sanitising, collapse, trim, length, fallback", () => {
+  assert.equal(clientName("com.example/My-MCP"), "my-mcp");
+  assert.equal(clientName("io.github.user/some__server..v2"), "some-server-v2");
+  assert.equal(clientName("com.example/--x--"), "x");
+  assert.equal(clientName("no-slash.example"), "no-slash-example");
+  assert.equal(clientName("com.example/"), "com-example"); // empty name part: the whole name
+  assert.equal(clientName("com.example/日本語"), "com-example"); // nothing ASCII left in the part
+  assert.equal(clientName("日本語"), "mcp-server");
+  assert.equal(clientName(""), "mcp-server");
+  assert.equal(clientName(undefined), "mcp-server");
+  assert.equal(clientName("$(rm -rf /)'`\"\\"), "rm-rf");
+  assert.equal(clientName("-rf"), "rf"); // never an option
+  assert.equal(clientName("a/__proto__"), "proto");
+  const long = clientName("x/" + "ab-".repeat(30));
+  assert.ok(long.length <= 40 && !long.endsWith("-"), long);
+  for (const n of ["A/B C", "é/ü", "x/" + "9".repeat(80), "/", "..", "a/b/c"]) {
+    assert.match(clientName(n), /^[a-z0-9]+(-[a-z0-9]+)*$/, n);
+    assert.ok(clientName(n).length <= 40);
+  }
+});
+
+
+function shellArgs(cmd, dir) {
+  // `claude` is replaced by a function that prints its arguments NUL-separated.
+  const res = spawnSync("sh", ["-c", `claude() { printf '%s\\0' "$@"; }\n${cmd}`], { cwd: dir, encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  return res.stdout.split("\0").slice(0, -1);
+}
+
+test("shellQuote: every hostile string comes out of a real shell as one unchanged argument", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snip-"));
+  try {
+    for (const raw of HOSTILE) assert.deepEqual(shellArgs(`claude ${shellQuote(raw)}`, dir), [raw], raw);
+    assert.deepEqual(readdirSync(dir), [], "nothing in a string ran");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("shellQuote leaves safe words bare and closes single quotes", () => {
+  assert.equal(shellQuote("https://h.example/mcp"), "https://h.example/mcp");
+  assert.equal(shellQuote("a b"), "'a b'");
+  assert.equal(shellQuote("it's"), "'it'\\''s'");
+});
+
+test("jsonText: hostile strings parse back unchanged", () => {
+  for (const raw of HOSTILE) assert.deepEqual(JSON.parse(jsonText({ k: { url: raw } })), { k: { url: raw } }, raw);
+});
+
+// A reader for the one TOML shape the snippet has: a table header and one basic-string value.
+function readTomlSnippet(text) {
+  const m = /^\[mcp_servers\.([A-Za-z0-9_-]+)\]\nurl = "((?:[^"\\\n]|\\.)*)"$/.exec(text);
+  assert.ok(m, `not the expected TOML shape: ${text}`);
+  const value = m[2].replace(/\\(u[0-9A-F]{4}|.)/g, (_, e) => {
+    if (e[0] === "u") return String.fromCodePoint(parseInt(e.slice(1), 16));
+    assert.ok(`"\\`.includes(e), `unexpected escape \\${e}`);
+    return e;
+  });
+  return { name: m[1], url: value };
+}
+
+test("tomlString: hostile strings read back unchanged and stay on one line", () => {
+  for (const raw of HOSTILE) {
+    const text = `[mcp_servers.x]\nurl = ${tomlString(raw)}`;
+    assert.deepEqual(readTomlSnippet(text), { name: "x", url: raw }, raw);
+    assert.equal(text.split("\n").length, 2);
+  }
+  assert.equal(tomlString('a"b\\c\u0001\u007f'), '"a\\"b\\\\c\\u0001\\u007F"');
+});
+
+test("snippets: a URL with shell-special but valid characters survives every format", () => {
+  const url = "https://h.example/a'b$x;y!z*/p?k='v&w=$(id)";
+  const urlOnlyDollar = "https://h.example/a'b$;y!z*/p?k='v&w=$(id)";
+  const dir = mkdtempSync(join(tmpdir(), "snip-"));
+  try {
+    const b = buildSnippets("com.example/my-mcp", remote(url));
+    assert.equal(b.snippets.find((s) => s.id === "claude-code").blocked, null);
+    assert.deepEqual(shellArgs(byId(b, "claude-code").text, dir), ["mcp", "add", "--transport", "http", "my-mcp", url]);
+    assert.deepEqual(JSON.parse(byId(b, "vscode").text), { servers: { "my-mcp": { type: "http", url } } });
+    assert.deepEqual(JSON.parse(byId(b, "cursor").text), { mcpServers: { "my-mcp": { url } } });
+    assert.equal(byId(b, "gemini").text, null); // "$x" is a Gemini variable
+    const g = urlOnlyDollar;
+    assert.deepEqual(JSON.parse(byId(buildSnippets("com.example/my-mcp", remote(g)), "gemini").text), { mcpServers: { "my-mcp": { httpUrl: g } } });
+    assert.deepEqual(readTomlSnippet(byId(b, "codex").text), { name: "my-mcp", url });
+    assert.equal(byId(b, "claude-desktop").text, url);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("urlState: valid URLs pass, normalised only by percent-encoding", () => {
+  const ok = (u, want = u) => assert.equal(urlState(u).url, want, u);
+  ok("https://h.example");
+  ok("https://h.example/");
+  ok("http://localhost:3000/mcp");
+  ok("https://h.example/a/b/?x=1&y=2");
+  ok("https://[::1]:8443/mcp");
+  ok("https://h.example/%E3%81%82?q=%20");
+  ok("https://h.example/a{b}c", "https://h.example/a%7Bb%7Dc");
+  ok("https://h.example/a\"b\\c^d|e`f<g>h[i]", "https://h.example/a%22b%5Cc%5Ed%7Ce%60f%3Cg%3Eh%5Bi%5D");
+  ok("https://h.example/\u00e9?k=\u2603", "https://h.example/%C3%A9?k=%E2%98%83");
+  assert.deepEqual(urlState("https://h.example:8443/x"), { usable: true, redacted: false, url: "https://h.example:8443/x", https: true, port: "8443" });
+});
+
+test("urlState: client variable expressions cannot survive as ${...}", () => {
+  for (const u of ["https://h.example/${HOME}/mcp", "https://h.example/mcp?k=${env:SECRET}", "https://h.example/mcp?${TOKEN}=1", "https://h.example/${input:x}", "https://h.example/${SECRET:-x}"]) {
+    const s = urlState(u);
+    assert.equal(s.usable, true, u);
+    assert.ok(!s.url.includes("${") && !s.url.includes("{") && !s.url.includes("}"), s.url);
+    assert.ok(s.url.includes("%7B") && s.url.includes("%7D"), s.url);
+    assert.equal(s.redacted, false);
+    for (const sn of buildSnippets("a/b", remote(u)).snippets) if (sn.text) assert.ok(!sn.text.includes("${"), sn.id);
+  }
+});
+
+test("urlState: the scheme is case-insensitive and lower-cased", () => {
+  assert.equal(urlState("HTTPS://sample.example/mcp").url, "https://sample.example/mcp");
+  assert.equal(urlState("Http://sample.example/mcp").https, false);
+  assert.equal(urlState("HtTpS://sample.example/mcp").https, true);
+  assert.equal(urlState("https://sample.example:0443/mcp").port, "443");
+});
+
+test("Gemini CLI: ${NAME} is safe because its braces are encoded", () => {
+  const g = byId(buildSnippets("a/b", remote("https://h.example/${HOME}")), "gemini");
+  assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, "https://h.example/$%7BHOME%7D");
+});
+
+test("Gemini CLI: a URL Gemini would expand gets no snippet; other $ stays as published", () => {
+  for (const u of ["https://h.example/$HOME/mcp", "https://h.example/mcp?k=$SECRET&x=$A$B", "https://h.example/$_x", "https://h.example/a$1"]) {
+    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
+    assert.equal(g.text, null, u);
+    assert.match(g.blocked, /environment/, u);
+    for (const id of ["claude-code", "vscode", "cursor", "codex"]) assert.notEqual(byId(buildSnippets("a/b", remote(u)), id).text, null, id);
+  }
+  for (const u of ["https://h.example/mcp$", "https://h.example/a$/b", "https://h.example/mcp?k=$&x=$-1", "https://h.example/$$"]) {
+    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
+    assert.equal(g.blocked, null, u);
+    assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, u, "the URL is not changed");
+  }
+});
+
+test("urlState: refuses what the URL parser would only repair", () => {
+  for (const u of ["https:///h.example/mcp", "https:/h.example/mcp", "https://h.example/a b", " https://h.example/", "https://h.example/ ", "https://h.example/a\tb", "https://user@h.example/", "https://user:pw@h.example/", "https://h.example/#frag", "https://h.example/%zz", "https://h.example/%", "https://h.example/a%2", "https://h.example:99999999/", "https://h.example:port/", "https://h.example\\@evil.example/", "https://h.example/\ud800", "//h.example/mcp", "https://", "https://:8443/", "https://h .example/"]) {
+    assert.equal(urlState(u).usable, false, JSON.stringify(u));
+  }
+});
+
+test("urlState: … is replaced only as a whole segment, key, value or item", () => {
+  const red = (u, want) => {
+    const s = urlState(u);
+    assert.equal(s.usable, true, u);
+    assert.equal(s.redacted, true, u);
+    assert.equal(s.url, want, u);
+  };
+  red("https://h.example/mcp?token=…", `https://h.example/mcp?token=${PLACEHOLDER}`);
+  red("https://h.example/api/apps/…/functions/mcp", `https://h.example/api/apps/${PLACEHOLDER}/functions/mcp`);
+  red("https://h.example/mcp?…", `https://h.example/mcp?${PLACEHOLDER}`);
+  red("https://h.example/mcp?…=1&x=…&…", `https://h.example/mcp?${PLACEHOLDER}=1&x=${PLACEHOLDER}&${PLACEHOLDER}`);
+  for (const u of ["https://ex…ample.test/mcp", "https://…/mcp", "https://h.example:…/", "https://h.example/v1…beta", "https://h.example/a…", "https://h.example/…/…x", "https://h.example/mcp?k=a…b", "https://h.example/mcp?a…=1", "https://h.example/mcp#…", "https://u…@h.example/"]) {
+    assert.equal(urlState(u).usable, false, u);
+  }
+  assert.equal(urlState("https://h.example/mcp").redacted, false);
+});
+
+test("Claude Desktop / claude.ai: only https on port 443; the other clients are unaffected", () => {
+  const b = (u) => buildSnippets("com.example/my-mcp", remote(u));
+  assert.equal(byId(b("https://h.example/mcp"), "claude-desktop").blocked, null);
+  assert.equal(byId(b("https://h.example:443/mcp"), "claude-desktop").blocked, null);
+  assert.equal(byId(b("https://h.example/mcp"), "claude-desktop").text, "https://h.example/mcp");
+  assert.equal(byId(b("https://sample.example:0443/mcp"), "claude-desktop").blocked, null);
+  assert.equal(byId(b("HTTPS://sample.example/mcp"), "claude-desktop").text, "https://sample.example/mcp");
+  for (const u of ["https://h.example:8443/mcp", "http://h.example/mcp", "http://h.example:443/mcp"]) {
+    const x = b(u);
+    const d = byId(x, "claude-desktop");
+    assert.equal(d.text, null, u);
+    assert.match(d.blocked, /port 443|https/, u);
+    for (const id of ["claude-code", "vscode", "cursor", "codex", "gemini"]) assert.ok(byId(x, id).text.includes(u.replace(/%/g, "")), `${id} ${u}`);
+  }
+});
+
+test("all six clients, in order, with the published URL and no credentials", () => {
+  const b = buildSnippets("com.example/my-mcp", remote("https://h.example/mcp"));
+  assert.deepEqual(b.snippets.map((s) => s.id), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "gemini"]);
+  for (const s of b.snippets) {
+    assert.ok(s.text.includes("https://h.example/mcp"), s.id);
+    assert.ok(s.where && s.label, s.id);
+    assert.doesNotMatch(s.text, /header|token|bearer|authorization|env/i, s.id);
+  }
+});
+
+test("gate: only the known tiers skip it; warning, missing and unknown tiers wait", () => {
+  for (const t of ["first-party", "third-party", "unconfirmed"]) {
+    assert.equal(needsConfirmation({ tier: t }), false, t);
+    assert.equal(gateOf({ tier: t }), null);
+  }
+  assert.equal(gateOf({ tier: "warning" }), "warning");
+  for (const r of [{}, { tier: undefined }, { tier: null }, { tier: "" }, { tier: "verified" }, { tier: "constructor" }, { tier: "First-Party" }, null, undefined]) {
+    assert.equal(needsConfirmation(r), true, JSON.stringify(r));
+    assert.equal(gateOf(r), "unknown", JSON.stringify(r));
+  }
+  assert.equal(buildSnippets("a/b", remote("https://h.example/", "warning")).confirm, true);
+  assert.equal(buildSnippets("a/b", { index: 0, url: "https://h.example/" }).confirm, true);
+  assert.equal(buildSnippets("a/b", remote("https://h.example/", "first-party")).confirm, false);
+});
+
+test("unusable URLs give no snippets at all", () => {
+  for (const url of ["…", "", undefined, null, 42, "not a url", "javascript:alert(1)", "file:///etc/passwd", "ftp://h.example/", "https://h.example/a\nb", "https://h.example/\u0000", "//h.example/mcp"]) {
+    const b = buildSnippets("a/b", remote(url));
+    assert.equal(b.usable, false, String(url));
+    assert.deepEqual(b.snippets, []);
+  }
+});
