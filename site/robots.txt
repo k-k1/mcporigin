@@ -1,0 +1,7 @@
+# Everything is open to crawlers. The JSON under /v0/ and /schema/ is kept out of search results
+# by an X-Robots-Tag header, which a crawler can only see if it may fetch the files: do not
+# Disallow them here.
+User-agent: *
+Allow: /
+
+Sitemap: https://mcporigin.dev/sitemap.xml

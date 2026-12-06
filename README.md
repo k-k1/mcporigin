@@ -88,7 +88,14 @@ is this server first-party, who runs this URL, how to fetch everything, how to s
 lookup; the docs read their sizes and counts from `v0/origin.json`, never from the page.
 `site/assets/urlkey.js` normalises URLs and is shared by the page and the Function.
 
-`mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both.
+`mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both, and
+writes `dist/sitemap.xml` itself: the home, facts and docs pages in both languages as absolute URLs
+with their `hreflang` alternates, and `lastmod` the publication's `generatedAt`. Search engines: every
+page but the server pages names itself in its own language as `rel="canonical"`; the server pages have
+none (one file serves every `?name=`, so a static canonical would call every server `/server/`);
+`404.html` is `noindex` and not in the sitemap; the files under `/v0/` and `/schema/` and every
+answer of the Functions carry `X-Robots-Tag: noindex`; and `site/robots.txt` allows everything and
+announces the sitemap (it must not `Disallow` the data, or a crawler could never see the header).
 Serve it locally with the Function, as the host will:
 
 ```sh

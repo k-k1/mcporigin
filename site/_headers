@@ -28,6 +28,17 @@
 /v0/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
+  X-Robots-Tag: noindex
 /schema/*
   Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
+
+# For crawlers: the sitemap is written by `mcporigin site` with the publication's date, so it
+# revalidates like a page; robots.txt hardly changes. Both are static files (_routes.json).
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600
