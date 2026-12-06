@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/v0/servers"],
-  "exclude": []
+  "include": ["/v0/servers", "/v0/servers/*", "/v0/lookup"],
+  "exclude": ["/v0/servers/pages/*"]
 }

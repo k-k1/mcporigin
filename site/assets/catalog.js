@@ -1,7 +1,8 @@
 // The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them.
-import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, TIERS, AUTH_KINDS } from "./common.js";
+import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, TIERS, AUTH_KINDS } from "./common.js";
+import { initCheck } from "./check.js";
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
 
@@ -14,6 +15,7 @@ const status = document.getElementById("status");
 const more = document.getElementById("more");
 const allBtn = document.getElementById("load-all");
 const allNote = document.getElementById("all-note");
+const allSize = document.getElementById("all-size");
 const pubInfo = document.getElementById("pub-info");
 
 const state = {
@@ -166,7 +168,7 @@ async function loadCatalog() {
 
 async function loadAll() {
   allBtn.disabled = true;
-  allNote.textContent = "Loading every server (about 2 MB)…";
+  allNote.textContent = "Loading every server…";
   try {
     const dump = await loadCatalog();
     const at = dump.info.generatedAt;
@@ -191,8 +193,18 @@ async function loadAll() {
   }
 }
 
+// The size of "search all" is the catalog's, from origin.json, never written into the page.
+async function showCatalogSize() {
+  try {
+    const info = await fetchJSON("/v0/origin.json");
+    allSize.textContent = `(${formatBytes(info.catalog.reduce((n, p) => n + p.bytes, 0))} uncompressed)`;
+  } catch {}
+}
+
 async function main() {
   readParams();
+  initCheck();
+  showCatalogSize();
   let timer;
   qInput.addEventListener("input", () => {
     clearTimeout(timer);

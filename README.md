@@ -38,8 +38,8 @@ first-party, or why it is not.
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
 | [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
-| [`site/`](site/) | The website: the catalog, a page per server and how to use the JSON. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
-| [`functions/v0/servers.js`](functions/v0/servers.js) | The one Pages Function: `/v0/servers?cursor=<n>` serves page `<n>` |
+| [`site/`](site/) | The website: the catalog with a box to check a server by name or URL, a page per server and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
+| [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
 
 ## The feed
@@ -49,18 +49,29 @@ first-party, or why it is not.
 - `v0/servers/pages/<cursor>.json`: the Registry's generic API, 100 servers a page, each entry
   annotated under `_meta["dev.mcporigin/origin"]` with every remote's tier, facts and reading;
 - `v0/by-name/<shard>.json`: the same entries in 256 files keyed by name, for lookups;
+- `v0/by-url/<shard>.json`: every remote in 256 files keyed by its normalised URL (query values
+  as `…`), mapping to the servers that publish it;
+- `GET /v0/lookup?name=<name>` and `GET /v0/lookup?url=<url>`: a function over those shards that
+  answers with just that server, or the servers that publish the URL, so a client needs no
+  hashing; and the Registry's own `GET /v0/servers/{name}/versions/latest` for clients written
+  for it;
 - `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
   the fields a list shows (facts reduced to their results, the reasons, the reading);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
   parts of 10,000 servers so that no file nears the host's 25 MiB cap (this replaces `api.json`: read `catalog` in `origin.json`, then each part);
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
-  parts, and the schema.
+  parts and sizes `notable.json`, and the schema.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
 and every field.
 
 ## The website
+
+The home page's "check a server" box and `/docs/` (a guide that starts from what you want to know:
+is this server first-party, who runs this URL, how to fetch everything, how to search) use the
+lookup; the docs read their sizes and counts from `v0/origin.json`, never from the page.
+`site/assets/urlkey.js` normalises URLs and is shared by the page and the Function.
 
 `mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both.
 Serve it locally with the Function, as the host will:
@@ -71,7 +82,8 @@ npx wrangler pages dev dist --port 8788
 ```
 
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
-root. The daily run deploys `dist/` once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small
+feed and runs them. The daily run deploys `dist/` once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 secrets exist; until then the deploy step does nothing.
 
 ## Contributing an organisation

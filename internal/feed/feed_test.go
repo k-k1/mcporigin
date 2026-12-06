@@ -435,6 +435,34 @@ func TestSchema(t *testing.T) {
 	for _, p := range shards {
 		validateFile(t, schema("shard"), p)
 	}
+	byURL, _ := filepath.Glob(filepath.Join(dir, ByURLDir, "*.json"))
+	if len(byURL) != 256 {
+		t.Errorf("%d by-url shards", len(byURL))
+	}
+	for _, p := range byURL {
+		validateFile(t, schema("byUrlShard"), p)
+	}
+	// origin.json sizes notable.json, and no other file may say so (a stale size elsewhere would
+	// outlive the file it describes).
+	const sized = `"notable":{"path":"/v0/notable.json","servers":0,"remotes":0,"bytes":1},`
+	for _, c := range []struct{ rel, def, key string }{
+		{"v0/catalog/0.json", "dump", `"info":{`},
+		{NotableFile, "notable", `"info":{`},
+		{PagesDir + "/0.json", "page", `"dev.mcporigin/origin":{`},
+		{ByNameDir + "/00.json", "shard", `"info":{`},
+		{ByURLDir + "/00.json", "byUrlShard", `"info":{`},
+	} {
+		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(c.rel)))
+		i := strings.LastIndex(b, c.key)
+		b = b[:i+len(c.key)] + sized + b[i+len(c.key):]
+		if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(b)); schema(c.def).Validate(inst) == nil {
+			t.Errorf("%s accepts a notable size in its info", c.rel)
+		}
+	}
+	noNotable := strings.Replace(readFileString(t, filepath.Join(dir, InfoFile)), `"notable"`, `"notables"`, 1)
+	if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(noNotable)); schema("publication").Validate(inst) == nil {
+		t.Error("publication accepts origin.json without notable")
+	}
 
 	// The root is the origin object of one server.
 	p := readPage(t, dir, "0")
@@ -1050,5 +1078,32 @@ func TestAnyFileOverCapFails(t *testing.T) {
 	}
 	if got := readFileString(t, filepath.Join(dir, InfoFile)); got != before {
 		t.Error("the previous publication changed")
+	}
+}
+
+// origin.json states notable.json's size and counts, so that nothing needs to hard-code them.
+func TestNotableInfo(t *testing.T) {
+	dir := publish(t, 12, 5)
+	var info Info
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &info); err != nil {
+		t.Fatal(err)
+	}
+	nd := readNotable(t, dir)
+	remotes := 0
+	for _, s := range nd.Servers {
+		remotes += len(s.Remotes)
+	}
+	n := info.Notable
+	if n == nil {
+		t.Fatal("origin.json has no notable")
+	}
+	if want := int64(len(readFileString(t, filepath.Join(dir, NotableFile)))); int64(n.Bytes) != want {
+		t.Errorf("notable.bytes = %d, the file is %d", n.Bytes, want)
+	}
+	if n.Path != "/"+NotableFile || n.Servers != len(nd.Servers) || n.Remotes != remotes || remotes == 0 {
+		t.Errorf("notable = %+v, the file lists %d servers and %d remotes", *n, len(nd.Servers), remotes)
+	}
+	if nd.Info.Notable != nil {
+		t.Error("notable.json carries its own size")
 	}
 }

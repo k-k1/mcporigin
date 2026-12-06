@@ -2,19 +2,23 @@ package feed
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // Layout of the published directory (SPEC.md, Feed).
 const (
 	PagesDir    = "v0/servers/pages" // <n>.json; page 0 is the first, nextCursor names the next
 	ByNameDir   = "v0/by-name"       // <shard>.json, see Shard
+	ByURLDir    = "v0/by-url"        // <shard>.json, see NormalizeURL and URLShard
 	CatalogDir  = "v0/catalog"       // <n>.json, the catalog's parts, listed in origin.json
 	NotableFile = "v0/notable.json"
 	InfoFile    = "v0/origin.json"
@@ -210,6 +214,10 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		}
 	}
 
+	if err := w.urlIndex(servers, info); err != nil {
+		return err
+	}
+
 	parts := []CatalogPart{}
 	for lo := 0; lo == 0 || lo < len(servers); lo += CatalogPartServers {
 		hi := min(lo+CatalogPartServers, len(servers))
@@ -235,17 +243,58 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		omitted += o
 	}
 	nd.Info.DeletedOmitted = &omitted
-	if _, err := w.json(NotableFile, nd); err != nil {
+	nbytes, err := w.json(NotableFile, nd)
+	if err != nil {
 		return err
 	}
-	// Only origin.json lists the parts: a part or a page carries the publication's generatedAt,
-	// which is what ties it to this list.
+	// Only origin.json lists the parts and sizes the notable list: a part or a page carries the
+	// publication's generatedAt, which is what ties it to them.
 	info.Catalog = parts
+	remotes := 0
+	for _, n := range nd.Servers {
+		remotes += len(n.Remotes)
+	}
+	info.Notable = &NotableInfo{Path: "/" + NotableFile, Servers: len(nd.Servers), Remotes: remotes, Bytes: nbytes}
 	if _, err := w.json(InfoFile, info); err != nil {
 		return err
 	}
 	for rel, b := range extra {
 		if err := w.bytes(rel, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// urlIndex writes the by-url shards: every judged remote of every server, by the shard of its
+// host, so a lookup by URL reads one small file and then the by-name shards of what it found.
+func (w *writer) urlIndex(servers []Server, info Info) error {
+	shards := map[string]map[string][]URLRef{}
+	for _, s := range servers {
+		for _, r := range s.Meta.Origin.Remotes {
+			host, key, ok := NormalizeURL(r.URL)
+			if !ok {
+				continue
+			}
+			k := URLShard(host)
+			if shards[k] == nil {
+				shards[k] = map[string][]URLRef{}
+			}
+			shards[k][key] = append(shards[k][key], URLRef{Name: s.Server.Name, Index: r.Index})
+		}
+	}
+	for i := range 256 {
+		k := fmt.Sprintf("%02x", i)
+		m := shards[k]
+		if m == nil {
+			m = map[string][]URLRef{}
+		}
+		for _, refs := range m {
+			slices.SortFunc(refs, func(a, b URLRef) int {
+				return cmp.Or(strings.Compare(a.Name, b.Name), a.Index-b.Index)
+			})
+		}
+		if _, err := w.json(filepath.Join(ByURLDir, k+".json"), URLShardFile{Info: info, URLs: m}); err != nil {
 			return err
 		}
 	}

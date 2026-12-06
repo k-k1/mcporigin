@@ -550,30 +550,68 @@
               }
             }
           }
+        },
+        "notable": {
+          "description": "v0/origin.json only (required there, see publication; absent from every other file): notable.json's size and how many servers and remotes it lists, so that a page can say what a client is about to load.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "servers",
+            "remotes",
+            "bytes"
+          ],
+          "properties": {
+            "path": {
+              "const": "/v0/notable.json"
+            },
+            "servers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "remotes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         }
       }
     },
     "publication": {
-      "description": "v0/origin.json: the publication info, which alone lists the catalog's parts.",
+      "description": "v0/origin.json: the publication info, which alone lists the catalog's parts and sizes notable.json.",
       "allOf": [
         {
           "$ref": "#/$defs/info"
         }
       ],
       "required": [
-        "catalog"
+        "catalog",
+        "notable"
       ]
     },
     "sharedInfo": {
-      "description": "The publication info as every file but v0/origin.json carries it: info without the catalog list, which only origin.json (see publication) has.",
+      "description": "The publication info as every file but v0/origin.json carries it: info without the catalog list and the notable size, which only origin.json (see publication) has.",
       "allOf": [
         {
           "$ref": "#/$defs/info"
         },
         {
           "not": {
-            "required": [
-              "catalog"
+            "anyOf": [
+              {
+                "required": [
+                  "catalog"
+                ]
+              },
+              {
+                "required": [
+                  "notable"
+                ]
+              }
             ]
           }
         }
@@ -1064,8 +1102,17 @@
             },
             {
               "not": {
-                "required": [
-                  "catalog"
+                "anyOf": [
+                  {
+                    "required": [
+                      "catalog"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "notable"
+                    ]
+                  }
                 ]
               }
             }
@@ -1126,6 +1173,48 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/server"
+          }
+        }
+      }
+    },
+    "byUrlShard": {
+      "description": "v0/by-url/<shard>.json: normalised URL to the remotes published at it. The shard is the first two lower-case hex digits of the SHA-256 of the URL's normalised host (SPEC.md, Feed, By URL). A remote is named by its server's name and its index in the Registry's remotes[], as in a by-name shard's entry.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "urls"
+      ],
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/sharedInfo"
+        },
+        "urls": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^https?://[^/?#@\\\\\\s]+(/[^?#\\\\\\s]*)?(\\?[^#\\\\\\s]+)?$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "index"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
           }
         }
       }

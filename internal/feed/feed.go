@@ -52,6 +52,18 @@ type Info struct {
 	DeletedOmitted *int `json:"deletedOmitted,omitempty"`
 	// Catalog is set in v0/origin.json only: the parts of the catalog, in order.
 	Catalog []CatalogPart `json:"catalog,omitempty"`
+	// Notable is set in v0/origin.json only: the size of notable.json, so that a page that
+	// tells a reader what it is about to load never states a figure of its own.
+	Notable *NotableInfo `json:"notable,omitempty"`
+}
+
+// NotableInfo describes notable.json (SPEC.md, The catalog): its path, how many servers and
+// remotes it lists and its size.
+type NotableInfo struct {
+	Path    string `json:"path"`
+	Servers int    `json:"servers"`
+	Remotes int    `json:"remotes"`
+	Bytes   int    `json:"bytes"`
 }
 
 // CatalogPart names one file of the catalog (SPEC.md, The catalog): its path, how many servers
