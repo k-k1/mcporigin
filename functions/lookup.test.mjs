@@ -270,6 +270,38 @@ test("/v0/servers still pages", { skip }, async () => {
   assert.equal((await call(registry, "/v0/servers?cursor=x")).res.status, 400);
 });
 
+test("every answer of the Functions is noindex: data, errors, 304 and HEAD", { skip }, async () => {
+  const noindex = (res, what) => assert.equal(res.headers.get("X-Robots-Tag"), "noindex", what);
+  for (const [fn, path, init] of [
+    [lookup, "/v0/lookup?name=com.notion%2Fmcp"],
+    [lookup, "/v0/lookup?name=com.notion%2Fmcp", { method: "HEAD" }],
+    [lookup, "/v0/lookup?url=https%3A%2F%2Fmcp.notion.com%2Fmcp"],
+    [lookup, "/v0/lookup?name=com.example.none%2Fmcp"], // 404
+    [lookup, "/v0/lookup"], // 400
+    [lookup, "/v0/lookup?name=x", { method: "POST" }], // 405
+    [registry, "/v0/servers/com.notion%2Fmcp/versions/latest"],
+    [registry, "/v0/servers/com.example.none%2Fmcp/versions/latest"], // 404
+    [registry, "/v0/servers/com.notion%2Fmcp/versions/latest", { method: "POST" }], // 405
+    [registry, "/v0/servers/x"], // 404
+    [registry, "/v0/servers?cursor=0"], // handed on to servers.js
+    [servers, "/v0/servers?cursor=0"],
+    [servers, "/v0/servers?cursor=0", { method: "HEAD" }],
+    [servers, "/v0/servers?cursor=x"], // 400
+    [servers, "/v0/servers?cursor=99999"], // 404
+    [servers, "/v0/servers?cursor=0", { method: "DELETE" }], // 405
+  ]) {
+    const { res } = await call(fn, path, init);
+    noindex(res, `${init?.method || "GET"} ${path} -> ${res.status}`);
+  }
+  // 502 (a broken publication) and 304 (the host revalidated the page).
+  const broken = { ASSETS: { fetch: async () => { throw new Error("boom"); } } };
+  noindex(await lookup({ request: new Request(ORIGIN + "/v0/lookup?name=a.b%2Fc"), env: broken }), "502");
+  const same = { ASSETS: { fetch: async () => new Response(null, { status: 304, headers: { ETag: '"x"' } }) } };
+  const res = await servers({ request: new Request(ORIGIN + "/v0/servers?cursor=0", { headers: { "If-None-Match": '"x"' } }), env: same });
+  assert.equal(res.status, 304);
+  noindex(res, "304");
+});
+
 // An in-memory host for the shards that the stale-index and broken-file tests build.
 function memEnv(files) {
   return {

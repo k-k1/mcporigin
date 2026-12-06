@@ -6,6 +6,9 @@ export const HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Cache-Control": "public, max-age=300",
   "X-Content-Type-Options": "nosniff",
+  // The JSON is data for clients, not pages for a search engine to list; this is what _headers
+  // gives the files under /v0/ too.
+  "X-Robots-Tag": "noindex",
 };
 
 /** problem answers an error in JSON: {status, error}. */

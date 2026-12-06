@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/xml"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,7 +29,7 @@ func sources(t *testing.T) (dir, site, pub string) {
 	dir = t.TempDir()
 	site, pub = filepath.Join(dir, "site"), filepath.Join(dir, "public")
 	writeFiles(t, site, map[string]string{"index.html": "page", "_routes.json": "{}", "assets/a.js": "js"})
-	writeFiles(t, pub, map[string]string{feed.InfoFile: "{}", "api.json": "[]"})
+	writeFiles(t, pub, map[string]string{feed.InfoFile: `{"generatedAt":"2026-12-06T03:04:05Z"}`, "api.json": "[]"})
 	return dir, site, pub
 }
 
@@ -38,8 +40,8 @@ func TestAssembleCombinesBoth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 5 {
-		t.Errorf("files = %d, want 5", n)
+	if n != 6 { // the five copied and sitemap.xml
+		t.Errorf("files = %d, want 6", n)
 	}
 	for _, rel := range []string{"index.html", "_routes.json", "assets/a.js", feed.InfoFile, "api.json"} {
 		if _, err := os.Stat(filepath.Join(out, rel)); err != nil {
@@ -100,5 +102,91 @@ func TestAssembleNeedsBothSources(t *testing.T) {
 	os.Remove(filepath.Join(pub, feed.InfoFile))
 	if _, err := assemble(filepath.Join(dir, "dist"), site, pub); err == nil {
 		t.Error("accepted a feed without origin.json")
+	}
+}
+
+func TestAssembleWritesTheSitemap(t *testing.T) {
+	dir, site, pub := sources(t)
+	out := filepath.Join(dir, "dist")
+	if _, err := assemble(out, site, pub); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "sitemap.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Well-formed XML in the sitemaps.org namespace, with the xhtml one declared for the alternates.
+	var doc struct {
+		XMLName xml.Name
+		URLs    []struct {
+			Loc     string `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 loc"`
+			Lastmod string `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 lastmod"`
+			Links   []struct {
+				Rel      string `xml:"rel,attr"`
+				Hreflang string `xml:"hreflang,attr"`
+				Href     string `xml:"href,attr"`
+			} `xml:"http://www.w3.org/1999/xhtml link"`
+		} `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 url"`
+	}
+	if err := xml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("sitemap.xml is not well-formed: %v\n%s", err, raw)
+	}
+	if doc.XMLName.Space != "http://www.sitemaps.org/schemas/sitemap/0.9" || doc.XMLName.Local != "urlset" {
+		t.Errorf("root is %v, want sitemaps.org urlset", doc.XMLName)
+	}
+	if !strings.Contains(string(raw), `xmlns:xhtml="http://www.w3.org/1999/xhtml"`) {
+		t.Error("the xhtml namespace is not declared")
+	}
+	var locs []string
+	for _, u := range doc.URLs {
+		locs = append(locs, u.Loc)
+		page, ja := strings.CutPrefix(u.Loc, "https://mcporigin.dev/ja")
+		if !ja {
+			page = strings.TrimPrefix(u.Loc, "https://mcporigin.dev")
+		}
+		if u.Lastmod != "2026-12-06T03:04:05Z" {
+			t.Errorf("%s: lastmod %q, want the publication's generatedAt", u.Loc, u.Lastmod)
+		}
+		var got []string
+		for _, l := range u.Links {
+			if l.Rel != "alternate" {
+				t.Errorf("%s: link rel %q", u.Loc, l.Rel)
+			}
+			got = append(got, l.Hreflang+"="+l.Href)
+		}
+		want := []string{"en=https://mcporigin.dev" + page, "ja=https://mcporigin.dev/ja" + page, "x-default=https://mcporigin.dev" + page}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: alternates %v, want %v", u.Loc, got, want)
+		}
+	}
+	wantLocs := []string{
+		"https://mcporigin.dev/", "https://mcporigin.dev/facts/", "https://mcporigin.dev/docs/",
+		"https://mcporigin.dev/ja/", "https://mcporigin.dev/ja/facts/", "https://mcporigin.dev/ja/docs/",
+	}
+	if !slices.Equal(locs, wantLocs) {
+		t.Errorf("urls %v, want exactly %v", locs, wantLocs)
+	}
+}
+
+func TestSitemapNeedsADatedPublicationAndIsNeverShadowed(t *testing.T) {
+	dir, site, pub := sources(t)
+	out := filepath.Join(dir, "dist")
+	for _, info := range []string{`{}`, `{"generatedAt":"yesterday"}`, `{"generatedAt":"2026-12-06"}`, `[`} {
+		writeFiles(t, pub, map[string]string{feed.InfoFile: info})
+		if _, err := assemble(out, site, pub); err == nil || !strings.Contains(err.Error(), feed.InfoFile) {
+			t.Errorf("info %s: err = %v, want a refusal naming %s", info, err, feed.InfoFile)
+		}
+	}
+	writeFiles(t, pub, map[string]string{feed.InfoFile: `{"generatedAt":"2026-12-06T03:04:05+09:00"}`})
+	if _, err := assemble(out, site, pub); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(out, "sitemap.xml")); !strings.Contains(string(raw), "<lastmod>2026-12-05T18:04:05Z</lastmod>") {
+		t.Errorf("an offset is not turned into UTC:\n%s", raw)
+	}
+	// A hand-written sitemap in the site would be overwritten silently: it is refused instead.
+	writeFiles(t, site, map[string]string{"sitemap.xml": "stale"})
+	if _, err := assemble(filepath.Join(dir, "dist2"), site, pub); err == nil || !strings.Contains(err.Error(), "sitemap.xml") {
+		t.Errorf("err = %v, want a collision on sitemap.xml", err)
 	}
 }

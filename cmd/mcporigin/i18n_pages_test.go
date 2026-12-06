@@ -162,6 +162,7 @@ type pageFacts struct {
 	code       []string // the text of every <code> and <pre>
 	scripts    []string
 	alternates []string // hreflang=href of the <link rel=alternate>
+	canonical  []string // href of every <link rel=canonical>
 	switches   []*html.Node
 }
 
@@ -211,10 +212,14 @@ func readFacts(t *testing.T, rel string) pageFacts {
 			src, _ := attr(n, "src")
 			p.scripts = append(p.scripts, src)
 		case "link":
-			if rel, _ := attr(n, "rel"); rel == "alternate" {
+			rel, _ := attr(n, "rel")
+			h, _ := attr(n, "href")
+			switch rel {
+			case "alternate":
 				l, _ := attr(n, "hreflang")
-				h, _ := attr(n, "href")
 				p.alternates = append(p.alternates, l+"="+h)
+			case "canonical":
+				p.canonical = append(p.canonical, h)
 			}
 		}
 		if blockTags[n.Data] {
@@ -264,6 +269,23 @@ func TestJapanesePagesMirrorTheEnglishOnes(t *testing.T) {
 			for lang, p := range map[string]pageFacts{"en": en, "ja": ja} {
 				if got := sorted(p.alternates); !slices.Equal(got, sorted(want)) {
 					t.Errorf("%s page: alternates %v, want %v", lang, got, want)
+				}
+			}
+			// canonical: each page names itself, in its own language, and is one of the alternates.
+			for lang, p := range map[string]pageFacts{"en": en, "ja": ja} {
+				self := siteURL + path
+				if lang == "ja" {
+					self = siteURL + "/ja" + path
+				}
+				want := []string{self}
+				if name == "server" {
+					want = nil // one file serves every ?name=; see TestServerPagesHaveNoCanonical
+				}
+				if !slices.Equal(p.canonical, want) {
+					t.Errorf("%s page: canonical %v, want %v", lang, p.canonical, want)
+				}
+				if len(want) == 1 && !slices.Contains(p.alternates, map[string]string{"en": "en", "ja": "ja"}[lang]+"="+self) {
+					t.Errorf("%s page: canonical %s is not among its hreflang alternates %v", lang, self, p.alternates)
 				}
 			}
 			// The switch leads to the other language's page, and says so.
@@ -590,4 +612,135 @@ func proseText(n *html.Node) string {
 	}
 	collect(n)
 	return sb.String()
+}
+
+// ---- for search engines -------------------------------------------------------------------------
+
+// The server pages are one file for every ?name=. A static canonical would tell a search engine that
+// every server is /server/ (or, with ?name= written in, that every server is that one), so they
+// carry none; each ?name= URL is then its own page to the engine. A script setting it would only be
+// seen by an engine that renders it. Per-server pages and URLs are a separate piece of work.
+func TestServerPagesHaveNoCanonical(t *testing.T) {
+	for _, rel := range []string{"site/server/index.html", "site/ja/server/index.html"} {
+		if got := readFacts(t, rel).canonical; len(got) != 0 {
+			t.Errorf("%s has canonical %v", rel, got)
+		}
+	}
+	scripts, _ := filepath.Glob(filepath.Join("..", "..", "site", "assets", "*.js"))
+	for _, f := range scripts {
+		if raw, err := os.ReadFile(f); err == nil && strings.Contains(string(raw), `"canonical"`) {
+			t.Errorf("%s sets a canonical; the choice is to have none", f)
+		}
+	}
+}
+
+// Every page is in the sitemap (but the server pages) and the sitemap lists no other page; the
+// 404 page is in neither and says noindex.
+func TestSitemapListsTheStaticPages(t *testing.T) {
+	var want []string
+	for _, p := range sitePages(t) {
+		if strings.HasSuffix(p, "/server/") {
+			continue
+		}
+		want = append(want, siteURL+p)
+	}
+	var got []string
+	for _, lang := range []string{"", "/ja"} {
+		for _, p := range sitemapPages {
+			got = append(got, siteURL+lang+p)
+		}
+	}
+	if !slices.Equal(sorted(want), sorted(got)) {
+		t.Errorf("sitemap pages %v, site pages %v", got, want)
+	}
+}
+
+func TestNotFoundPageIsNoindex(t *testing.T) {
+	var robots []string
+	walk(parseRepoHTML(t, "site/404.html"), func(n *html.Node) {
+		if n.Data == "meta" {
+			if name, _ := attr(n, "name"); name == "robots" {
+				c, _ := attr(n, "content")
+				robots = append(robots, c)
+			}
+		}
+	})
+	if !slices.Equal(robots, []string{"noindex"}) {
+		t.Errorf("404.html robots meta %v, want noindex", robots)
+	}
+	if got := readFacts(t, "site/404.html").canonical; len(got) != 0 {
+		t.Errorf("404.html has canonical %v", got)
+	}
+}
+
+// robots.txt and the sitemap are static files for crawlers: not routed to a Function, a content
+// type and cache rule each, the data kept out of search results by header and not by robots.txt
+// (a crawler blocked there would never see the header), and the CSP untouched.
+func TestCrawlerFilesAndRobotsHeaders(t *testing.T) {
+	var routes struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	}
+	readRepoJSON(t, "site/_routes.json", &routes)
+	headers, err := os.ReadFile(filepath.Join("..", "..", "site", "_headers"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := map[string][]string{}
+	cur := ""
+	for _, line := range strings.Split(string(headers), "\n") {
+		switch {
+		case strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "":
+		case strings.HasPrefix(line, " "):
+			rules[cur] = append(rules[cur], strings.TrimSpace(line))
+		default:
+			cur = strings.TrimSpace(line)
+		}
+	}
+	for _, p := range []string{"/sitemap.xml", "/robots.txt"} {
+		for _, inc := range routes.Include {
+			if matches(inc, p) {
+				t.Errorf("_routes.json includes %q: %s would reach a Function", inc, p)
+			}
+		}
+		if len(rules[p]) == 0 {
+			t.Errorf("_headers has no rule for %s", p)
+		}
+	}
+	if !slices.Contains(rules["/sitemap.xml"], "Content-Type: application/xml; charset=utf-8") {
+		t.Errorf("sitemap rules %v", rules["/sitemap.xml"])
+	}
+	if !slices.Contains(rules["/robots.txt"], "Content-Type: text/plain; charset=utf-8") {
+		t.Errorf("robots.txt rules %v", rules["/robots.txt"])
+	}
+	for _, p := range []string{"/v0/*", "/schema/*"} {
+		if !slices.Contains(rules[p], "X-Robots-Tag: noindex") {
+			t.Errorf("%s rules %v lack X-Robots-Tag: noindex", p, rules[p])
+		}
+	}
+	for pattern, hs := range rules {
+		for _, h := range hs {
+			if strings.HasPrefix(h, "X-Robots-Tag:") && pattern != "/v0/*" && pattern != "/schema/*" {
+				t.Errorf("%s sets %s: only the data is noindex", pattern, h)
+			}
+		}
+	}
+	robots, err := os.ReadFile(filepath.Join("..", "..", "site", "robots.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, l := range strings.Split(string(robots), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			lines = append(lines, l)
+		}
+	}
+	if !slices.Contains(lines, "Sitemap: "+siteURL+"/sitemap.xml") {
+		t.Errorf("robots.txt does not announce the sitemap: %v", lines)
+	}
+	for _, l := range lines {
+		if strings.HasPrefix(strings.ToLower(l), "disallow:") && strings.TrimSpace(l[len("disallow:"):]) != "" {
+			t.Errorf("robots.txt blocks crawling: %s", l)
+		}
+	}
 }

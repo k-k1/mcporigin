@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
 	"flag"
 	"fmt"
 	"io"
@@ -8,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
 )
@@ -15,6 +19,61 @@ import (
 // siteMarker is a file every assembly contains. assemble replaces an existing output directory
 // only when it holds one, so a mistyped --out never deletes a directory it did not make.
 const siteMarker = "_routes.json"
+
+// SitemapFile is written by assemble, from the publication's date, so it is in neither source.
+const SitemapFile = "sitemap.xml"
+
+// siteOrigin is where the site is served; the sitemap's URLs are absolute, as the protocol requires.
+const siteOrigin = "https://mcporigin.dev"
+
+// sitemapPages are the pages in the sitemap, as English paths; each is listed in both languages
+// (Japanese under /ja/). The server pages are left out: one file serves every ?name=, and a page
+// per server comes with the per-server URLs. 404.html is not a page.
+var sitemapPages = []string{"/", "/facts/", "/docs/"}
+
+// sitemap renders the sitemaps.org urlset for the pages, each with its alternates in both
+// languages (hreflang en, ja and x-default, the English page) and lastmod, the publication's time.
+func sitemap(lastmod time.Time) []byte {
+	var b bytes.Buffer
+	esc := func(s string) string {
+		var e bytes.Buffer
+		_ = xml.EscapeText(&e, []byte(s))
+		return e.String()
+	}
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">` + "\n")
+	mod := lastmod.UTC().Format("2006-01-02T15:04:05Z")
+	for _, lang := range []string{"", "/ja"} {
+		for _, p := range sitemapPages {
+			fmt.Fprintf(&b, "  <url>\n    <loc>%s</loc>\n    <lastmod>%s</lastmod>\n", esc(siteOrigin+lang+p), mod)
+			for _, alt := range [][2]string{{"en", p}, {"ja", "/ja" + p}, {"x-default", p}} {
+				fmt.Fprintf(&b, "    <xhtml:link rel=\"alternate\" hreflang=\"%s\" href=\"%s\"/>\n", alt[0], esc(siteOrigin+alt[1]))
+			}
+			b.WriteString("  </url>\n")
+		}
+	}
+	b.WriteString("</urlset>\n")
+	return b.Bytes()
+}
+
+// publicationTime reads when the feed in pub was generated, from its publication info.
+func publicationTime(pub string) (time.Time, error) {
+	raw, err := os.ReadFile(filepath.Join(pub, feed.InfoFile))
+	if err != nil {
+		return time.Time{}, err
+	}
+	var info struct {
+		GeneratedAt string `json:"generatedAt"`
+	}
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return time.Time{}, fmt.Errorf("%s: %w", feed.InfoFile, err)
+	}
+	t, err := time.Parse(time.RFC3339, info.GeneratedAt)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s: generatedAt %q is not a date and time: %w", feed.InfoFile, info.GeneratedAt, err)
+	}
+	return t, nil
+}
 
 func runSite(args []string) error {
 	fs := flag.NewFlagSet("site", flag.ExitOnError)
@@ -42,6 +101,10 @@ func assemble(out, site, pub string) (int, error) {
 	}
 	if fi, err := os.Stat(filepath.Join(pub, feed.InfoFile)); err != nil || fi.IsDir() {
 		return 0, fmt.Errorf("%s has no %s: run publish first", pub, feed.InfoFile)
+	}
+	lastmod, err := publicationTime(pub)
+	if err != nil {
+		return 0, err
 	}
 	// The marker check below would accept the website's own directory, so out must be apart
 	// from both sources before anything is replaced.
@@ -102,6 +165,17 @@ func assemble(out, site, pub string) (int, error) {
 			return 0, err
 		}
 	}
+
+	// The sitemap is made here, so a copy of it in either source would be shadowed: refuse it as
+	// any other path in more than one place.
+	sm := filepath.Join(tmp, SitemapFile)
+	if _, err := os.Lstat(sm); err == nil {
+		return 0, fmt.Errorf("%s is in more than one source", SitemapFile)
+	}
+	if err := os.WriteFile(sm, sitemap(lastmod), 0o644); err != nil {
+		return 0, err
+	}
+	files++
 
 	if err := os.RemoveAll(out); err != nil {
 		return 0, err

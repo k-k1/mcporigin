@@ -342,7 +342,7 @@ func TestFactsPageIsStatic(t *testing.T) {
 	}
 	dir := t.TempDir()
 	pub := filepath.Join(dir, "public")
-	writeFiles(t, pub, map[string]string{"v0/origin.json": "{}", "api.json": "[]"})
+	writeFiles(t, pub, map[string]string{"v0/origin.json": `{"generatedAt":"2026-12-06T00:00:00Z"}`, "api.json": "[]"})
 	out := filepath.Join(dir, "dist")
 	if _, err := assemble(out, filepath.Join("..", "..", "site"), pub); err != nil {
 		t.Fatal(err)
