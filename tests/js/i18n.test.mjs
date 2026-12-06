@@ -337,3 +337,19 @@ test("an unconfirmed remote says why, in the page's language, and nothing else d
   const all = [...ja.text, ...ja.attrs].join("|");
   for (const w of ["GitHub account namespace", "Why it is unconfirmed", "proves which GitHub account"]) assert.ok(!all.includes(w), `ja leaks "${w}"`);
 });
+
+// ---- the check box's "not found" -------------------------------------------------------------
+
+test("the lookup's 404 messages read in Japanese on a Japanese page", () => {
+  // The messages are the Function's own; read them from its source so a new or reworded one fails here.
+  const source = readFileSync(new URL("../../functions/_lib/lookup.js", import.meta.url), "utf8");
+  const messages = [...source.matchAll(/LookupError\(404, "([^"]+)"\)/g)].map((m) => m[1]);
+  assert.equal(messages.length, 2, "the Function's 404 messages");
+  for (const m of messages) {
+    const ja = CATALOGUES.ja.check.notFound(m);
+    assert.ok(!ja.includes(m), `ja shows the English "${m}"`);
+    assert.match(ja, /^[^A-Za-z]*[぀-ヿ一-鿿]/, m);
+  }
+  // Anything else is shown as it came.
+  assert.ok(CATALOGUES.ja.check.notFound("something new").startsWith("something new"));
+});

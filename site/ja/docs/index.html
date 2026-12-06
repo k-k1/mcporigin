@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JSON の使い方 · mcporigin</title>
-<meta name="description" content="サーバーがファーストパーティかどうか、ある URL を誰が運営しているか、全件をどう取得するかを mcporigin に尋ねる方法です。1 つの URL、1 つの例、そして読む場所を示します。">
+<meta name="description" content="サーバーがファーストパーティか、設定にある URL を誰が運営しているか、全件の取得方法など、目的別に mcporigin の JSON の使い方を説明します。呼び出す URL、例、見るべきフィールドをまとめています。">
 <meta name="color-scheme" content="light dark">
 <link rel="alternate" hreflang="en" href="https://mcporigin.dev/docs/">
 <link rel="alternate" hreflang="ja" href="https://mcporigin.dev/ja/docs/">
@@ -14,68 +14,68 @@
 <script type="module" src="/assets/docs.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">ドキュメントへ移動</a>
+<a class="skip" href="#main">本文へ移動</a>
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
-  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">ファクトの意味</a> <a href="/ja/docs/" aria-current="page">JSON の使い方</a> <a class="lang-switch" href="/docs/" hreflang="en" lang="en">English</a></nav>
+  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/" aria-current="page">JSON の使い方</a> <a class="lang-switch" href="/docs/" hreflang="en" lang="en">English</a></nav>
 </header>
 <main id="main" class="prose">
   <h1>JSON の使い方</h1>
-  <p>このサイトのすべては、サインインなしで誰でもどのオリジンからでも取得できる JSON です(CORS は <code>*</code> を許可します)。1 日に 1 回、<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>から作り直しています。知りたいことから始めてください。それぞれの答えの元になるファイルは、<a href="#files">後ろの節</a>に一覧があります。この JSON の字面(フィールド名、値、URL、例)は言語によらず同じで、このページで翻訳しているのは説明文だけです。</p>
+  <p>このサイトのデータはすべて JSON で、サインインなしで誰でも、どのオリジンからでも取得できます（CORS は <code>*</code> を許可）。<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から 1 日 1 回作り直しています。知りたいことに合わせて、該当する節から読んでください。元になるファイルの一覧は<a href="#files">後半</a>にあります。フィールド名・値・URL・例は言語に関係なく同じで、訳しているのは説明文だけです。</p>
   <p id="live" class="muted" aria-live="polite"></p>
 
   <nav aria-label="このページの目次" class="toc">
     <ol>
-      <li><a href="#first-party">このサーバーはファーストパーティか</a></li>
-      <li><a href="#url">設定にあるこの URL を運営しているのは誰か</a></li>
+      <li><a href="#first-party">サーバーがファーストパーティか調べる</a></li>
+      <li><a href="#url">設定にある URL の運営元を調べる</a></li>
       <li><a href="#everything">全件を取得する</a></li>
       <li><a href="#search">検索する</a></li>
-      <li><a href="#answers">答えはどう見えるか</a></li>
-      <li><a href="#static">lookup を使わない方法: シャード</a></li>
-      <li><a href="#files">全ファイル</a></li>
-      <li><a href="#meaning">区分の意味</a></li>
-      <li><a href="#redaction">伏せ字(Redaction)</a></li>
+      <li><a href="#answers">レスポンスの例</a></li>
+      <li><a href="#static">lookup を使わずに取得する（シャード）</a></li>
+      <li><a href="#files">ファイル一覧</a></li>
+      <li><a href="#meaning">分類の意味</a></li>
+      <li><a href="#redaction">マスク処理</a></li>
       <li><a href="#schema">スキーマとバージョン</a></li>
       <li><a href="#licence">ライセンス</a></li>
     </ol>
   </nav>
 
-  <h2 id="first-party">このサーバーはファーストパーティか</h2>
-  <p><strong>呼び出し</strong> <code>GET /v0/lookup?name=&lt;server name&gt;</code>。名前はレジストリに載っている形(<code>com.notion/mcp</code>)で、URL エンコードして渡します。</p>
+  <h2 id="first-party">サーバーがファーストパーティか調べる</h2>
+  <p><strong>呼び出す：</strong><code>GET /v0/lookup?name=&lt;server name&gt;</code>。名前は Registry に載っている形（<code>com.notion/mcp</code>）を URL エンコードして渡します。</p>
 <pre><code>curl -sG https://mcporigin.dev/v0/lookup --data-urlencode 'name=com.notion/mcp' \
   | jq '.servers[]._meta["dev.mcporigin/origin"].remotes[] | {url, tier, relativeTo, auth: .auth.kind, readAt}'</code></pre>
-  <p><strong>読む場所</strong> <code>servers[0]._meta["dev.mcporigin/origin"].remotes[]</code> です。サーバーは複数のリモートを持つことがあり、それぞれ個別に判定されます。リモートごとに <code>tier</code> を表示し、<code>first-party</code> なら何を基準にしているか(<code>relativeTo</code>。組織またはドメイン)も表示してください。基準のないファーストパーティは、誰も確かめられない主張です。<code>auth.kind</code> と <code>readAt</code> も表示し、区分がファーストパーティ以外のときは <code>reasons</code> も表示します。<a href="#answers">次の節以降</a>に実際の答えと、各フィールドの使いどころがあります。</p>
+  <p><strong>見るところ：</strong><code>servers[0]._meta["dev.mcporigin/origin"].remotes[]</code>。1 つのサーバーが複数のリモートを持つことがあり、リモートごとに判定しています。リモートごとに <code>tier</code> を表示し、<code>first-party</code> のときは何が基準か（<code>relativeTo</code>。組織またはドメイン）も必ず表示してください。基準のないファーストパーティは、誰も検証できません。<code>auth.kind</code> と <code>readAt</code> も表示し、ファーストパーティ以外のときは <code>reasons</code> も表示します。実際のレスポンスと各フィールドの使い方は<a href="#answers">後の節</a>にあります。</p>
   <ul>
-    <li><strong>200</strong>: <code>{info, servers: [entry]}</code>。エントリはレジストリの API のページにあるものと同じ形で、mcporigin のファクトが <code>_meta["dev.mcporigin/origin"]</code> の下に付きます。どの公開のものかは <code>info.generatedAt</code> で分かります。</li>
-    <li><strong>404</strong>: その名前は公開にありません。mcporigin が載せるのは <code>streamable-http</code> のリモートを持つサーバーだけで、名前は完全一致で照合します。</li>
-    <li><strong>400</strong>: <code>name</code> がない、空または長すぎる、または <code>name</code> と <code>url</code> の両方がある。エラーは JSON で、<code>{"status": 400, "error": "…"}</code> の形です(エラーメッセージの文言は英語のままです)。</li>
+    <li><strong>200</strong>：<code>{info, servers: [entry]}</code>。エントリは Registry の API のページと同じ形で、mcporigin の判定結果が <code>_meta["dev.mcporigin/origin"]</code> に入ります。どの時点のデータかは <code>info.generatedAt</code> で分かります。</li>
+    <li><strong>404</strong>：その名前は現在のデータにありません。mcporigin が扱うのは <code>streamable-http</code> のリモートを持つサーバーだけで、名前は完全一致で照合します。</li>
+    <li><strong>400</strong>：<code>name</code> がない、空または長すぎる、または <code>name</code> と <code>url</code> を両方指定した。エラーは <code>{"status": 400, "error": "…"}</code> の形の JSON です（メッセージは英語です）。</li>
   </ul>
-  <p>レジストリ自身の API 向けに書かれたクライアントは、代わりに <code>GET /v0/servers/{name}/versions/latest</code> を呼べます。名前は URL エンコードします(<code>com.notion%2Fmcp</code>)。答えはエントリだけで、レジストリが返すのと同じ <code>{server, _meta}</code> です。mcporigin が持っているバージョンだけが返り、指定できるのは <code>latest</code> かそのバージョン自身の文字列です。</p>
+  <p>Registry の API 向けに作られたクライアントなら、<code>GET /v0/servers/{name}/versions/latest</code> も使えます。名前は URL エンコードします（<code>com.notion%2Fmcp</code>）。レスポンスは Registry と同じくエントリ単体（<code>{server, _meta}</code>）です。返すのは mcporigin が持っているバージョンだけで、指定できるのは <code>latest</code> かそのバージョン番号です。</p>
 
-  <h2 id="url">設定にあるこの URL を運営しているのは誰か</h2>
-  <p><strong>呼び出し</strong> <code>GET /v0/lookup?url=&lt;remote URL&gt;</code>。クライアントの設定にある URL を、URL エンコードして渡します。</p>
+  <h2 id="url">設定にある URL の運営元を調べる</h2>
+  <p><strong>呼び出す：</strong><code>GET /v0/lookup?url=&lt;remote URL&gt;</code>。クライアントの設定にある URL を URL エンコードして渡します。</p>
 <pre><code>curl -sG https://mcporigin.dev/v0/lookup --data-urlencode 'url=https://mcp.notion.com/mcp' \
   | jq '{url, total, matches, servers: [.servers[].server.name]}'</code></pre>
-  <p><strong>読む場所</strong> <code>servers</code> には、この URL を公開しているサーバーが入ります。<code>matches</code> は、そのリモート(<code>remotes[]</code> の <code>name</code> と <code>index</code>)のどれがこの URL か、そしてどのくらい確かか(<code>match</code>、<a href="#candidates">後述</a>)を示します。そのリモートを<a href="#first-party">上</a>と同じように読んでください。<code>url</code> は、あなたの URL が照合された形です。<code>total</code> はこの URL を公開しているサーバー全部の数で、答えに入るのは多くて 5 件です(完全一致を先に、続いて名前順)。プラットフォームが千のサーバーに対して同じ URL を公開していれば、<code>total: 1000</code> で 5 件が返ります。答えにサーバーが<em>1 つもない</em>ときは、誰もその URL をレジストリに公開していないというだけで、その URL についての判定ではありません。</p>
+  <p><strong>見るところ：</strong><code>servers</code> にはこの URL を公開しているサーバーが入り、<code>matches</code> にはそのうちどのリモート（<code>remotes[]</code> の <code>name</code> と <code>index</code>）が該当するかと、どの程度確かか（<code>match</code>、<a href="#candidates">後述</a>）が入ります。該当するリモートは<a href="#first-party">前の節</a>と同じように読んでください。<code>url</code> は照合に使った正規化後の URL です。<code>total</code> はこの URL を公開しているサーバーの総数で、レスポンスに入るのは最大 5 件です（完全一致が先、次に名前順）。たとえばプラットフォームが 1,000 個のサーバーで同じ URL を公開していれば、<code>total: 1000</code> で 5 件だけ返ります。サーバーが<em>1 件もない</em>場合は、その URL を Registry に公開した人がいないというだけで、URL の良し悪しの判定ではありません。</p>
   <ul>
-    <li><strong>200</strong> <code>{info, url, total, servers, matches}</code>。<strong>404</strong> その URL を公開しているサーバーがない。<strong>400</strong> ホスト名が通常の形をした <code>http</code> または <code>https</code> の URL ではない、または長すぎる。<strong>502</strong> 公開のファイルが食い違っていた(2 回の読み取りの間にデプロイがあった)ので、もう一度試してください。</li>
+    <li><strong>200</strong> <code>{info, url, total, servers, matches}</code>、<strong>404</strong> この URL を公開しているサーバーがない、<strong>400</strong> 通常のホスト名を持つ <code>http</code> / <code>https</code> の URL ではない、または長すぎる、<strong>502</strong> 公開データのファイル同士が食い違っていた（読み込みの途中でデプロイがあった）。502 の場合は再試行してください。</li>
   </ul>
-  <h3>URL の照合の仕方</h3>
-  <p>フィードはどの URL も<a href="#redaction">伏せ字にして</a>公開するので、lookup は伏せ字にした形で照合します。実際のトークンを含むあなたの本物の URL でも、見つかります。</p>
+  <h3>URL の照合ルール</h3>
+  <p>フィードの URL はすべて<a href="#redaction">マスク</a>してあるので、lookup もマスク後の形で照合します。本物のトークンが入った手元の URL でも、そのまま見つかります。</p>
   <ul>
-    <li>スキームとホストは小文字で比べ、ホストは ASCII(IDNA)形で、末尾のドットは除きます。ホストは通常の DNS 名(英数字と内側のハイフンからなるラベル。表意文字や全角のピリオド、全角の英字は畳み込みます)か、ドット区切りの IPv4 アドレスです。IPv6 リテラル、<code>_</code> を含む名前、IP アドレスの変わった書き方(<code>127.1</code>、<code>0x7f.1</code>)、パスの前のバックスラッシュ(<code>good.example\@other.example</code>)、不正な <code>%</code> エスケープ、2,048 文字を超えるキーは、どれも照合できません(400)。ポートは、そのスキームの既定(<code>https</code> は <code>:443</code>、<code>http</code> は <code>:80</code>)でない限り比べます。ユーザー情報とフラグメントは無視します。</li>
-    <li>パスは書かれたとおりに読みます。<code>%41</code> と <code>A</code> は同じで、<code>%2F</code> はエスケープされたスラッシュのまま、<code>/a/../b</code> は解決しません。</li>
-    <li>末尾の <code>/</code> は関係ありません。<code>https://h.example/</code> と <code>https://h.example</code> は同じ URL で、<code>/mcp</code> と <code>/mcp/</code> もそうです。</li>
-    <li>クエリの値はすべて無視します。フィードは <code>?token=…</code> の形で持っているためです(そのため、クエリのある URL は候補にしかなりません。後述)。キーとその順序は比べ、クエリがあるかないかも区別します。<code>/mcp</code> と <code>/mcp?x=1</code> は別の URL です。</li>
-    <li>フィードが <code>…</code> に置き換えたパスの区間(認証情報だったかもしれないもの。<a href="#redaction">伏せ字</a>を参照)は、あなたの URL のその位置にある区間なら何にでも一致します。レジストリの URL にあるテンプレート変数(<code>{tenant}</code> など)も同じです。それ以外にあいまいなところはありません。別のパス、別のホスト、別のスキームは別の URL です。文字どおりの <code>%7Btenant%7D</code> は、ただの文字列です。</li>
-    <li>ホストに変数を持つリモート(<code>https://{region}.h.example/mcp</code>)は索引にありません。フィードが <code>…</code> として公開したものも同じです。</li>
+    <li>スキームとホストは小文字にして比べます。ホストは ASCII（IDNA）形式にし、末尾のドットは取り除きます。ホストとして扱うのは通常の DNS 名（英数字と途中のハイフンからなるラベル。和文や全角のピリオド、全角英字は半角に変換）か、ドット区切りの IPv4 アドレスです。IPv6 リテラル、<code>_</code> を含む名前、IP アドレスの変則的な表記（<code>127.1</code>、<code>0x7f.1</code>）、パスの前のバックスラッシュ（<code>good.example\@other.example</code>）、不正な <code>%</code> エスケープ、2,048 文字を超えるキーは照合できません（400）。ポートは、スキームのデフォルト（<code>https</code> の <code>:443</code>、<code>http</code> の <code>:80</code>）以外なら比べます。ユーザー情報とフラグメントは無視します。</li>
+    <li>パスは書かれたとおりに比べます。<code>%41</code> と <code>A</code> は同じものとして扱いますが、<code>%2F</code> はエスケープされたスラッシュのままで、<code>/a/../b</code> も解決しません。</li>
+    <li>末尾の <code>/</code> は区別しません。<code>https://h.example/</code> と <code>https://h.example</code> は同じ URL で、<code>/mcp</code> と <code>/mcp/</code> も同じです。</li>
+    <li>クエリの値はすべて無視します。フィードには <code>?token=…</code> の形でしか入っていないためです（そのため、クエリ付きの URL は必ず「候補」になります。後述）。キーとその順番は比べ、クエリの有無も区別します。<code>/mcp</code> と <code>/mcp?x=1</code> は別の URL です。</li>
+    <li>フィードが <code>…</code> に置き換えたパスの一部（認証情報の可能性があるもの。<a href="#redaction">マスク処理</a>を参照）は、手元の URL のその位置に何があっても一致します。Registry の URL のテンプレート変数（<code>{tenant}</code> など）も同様です。それ以外のあいまい一致はありません。パス・ホスト・スキームが違えば別の URL です。文字どおりの <code>%7Btenant%7D</code> はただの文字列として扱います。</li>
+    <li>ホストに変数を含むリモート（<code>https://{region}.h.example/mcp</code>）はインデックスに入っていません。フィードで <code>…</code> として公開した URL も同様です。</li>
   </ul>
   <h3 id="candidates">完全一致と候補</h3>
-  <p>キーが一致しても、まだ同じ URL とは限りません。<code>match</code> が <code>exact</code> になるのは、公開された URL があなたのものであり、その中に伏せ字がないときだけです。つまり、クエリがなく(フィードはクエリの値を公開しないので、<code>?a=1</code> と <code>?a=2</code> は同じキーです)、<code>…</code> の区間も <code>{variable}</code> もありません。それ以外は <code>candidate</code> です。キーが同じでも、<code>…</code> や変数があなたの URL の中身の代わりになっているだけでも同じです。別のリモートが同じに見えることがあるので、「かもしれない」として表示してください。順序は、完全一致、キーがあなたのものと同じ候補、その他の順で、最初の 5 件が答えに入ります。サーバーは、あるリモートでは完全一致、別のリモートでは候補ということがあるので、<code>matches</code> の各エントリを読んでください。このため、クエリのある URL は、公開しているサーバーが 1 つだけでも、常に候補です。</p>
-  <p><strong>URL を確認するために本物のトークンを送らないでください。</strong>lookup は GET なので、渡した URL はリクエストに含まれ、経路上のあらゆるログにも残ります。秘密のある場所には <code>…</code> を置いてください(<code>?token=…</code>、<code>/s/…/mcp</code>)。同じように一致します。<a href="/ja/">ホームページ</a>の確認ボックスは、何かを送る前にクエリの値を置き換えます(<em>パス</em>の中のトークンは、入力されたままの形で送ります)。確認へのリンクを作るときは、サーバーが決して受け取らない <code>#</code> の後ろに置きます: <code>/#check=https://mcp.notion.com/mcp</code>。<code>/?check=com.notion/mcp</code> が使えるのはサーバー名だけです。ページへのリクエストのクエリは、すでにサーバーの手元にあるからです。</p>
+  <p>キーが一致しても、同じ URL とは限りません。<code>match</code> が <code>exact</code> になるのは、公開されている URL が手元の URL と同じで、マスクされた部分がない場合だけです。つまりクエリがなく（フィードはクエリの値を公開しないので、<code>?a=1</code> と <code>?a=2</code> は同じキーになります）、<code>…</code> の部分も <code>{variable}</code> もない場合です。それ以外は、キーが同じでも、<code>…</code> や変数が手元の URL の一部を代わりに表しているだけでも <code>candidate</code> です。別のリモートが同じに見えている可能性があるので、「該当する可能性がある」として表示してください。並び順は、完全一致、キーが手元と同じ候補、その他の順で、先頭の 5 件がレスポンスに入ります。あるリモートでは完全一致、別のリモートでは候補、というサーバーもあるので、<code>matches</code> の各エントリを確認してください。このため、クエリ付きの URL は、公開しているサーバーが 1 つだけでも常に候補になります。</p>
+  <p><strong>URL を調べるのに本物のトークンを送らないでください。</strong>lookup は GET なので、渡した URL はリクエストに含まれ、経路上のログにも残ります。認証情報の部分は <code>…</code> に書き換えてください（<code>?token=…</code>、<code>/s/…/mcp</code>）。書き換えても同じように一致します。<a href="/ja/">トップページ</a>の入力欄は、送信前にクエリの値をマスクします（<em>パス</em>に入ったトークンは入力どおり送信されます）。調べた結果へのリンクを作るときは、サーバーに送られない <code>#</code> の後ろに書きます（<code>/#check=https://mcp.notion.com/mcp</code>）。<code>/?check=com.notion/mcp</code> はサーバー名にしか使えません。ページを開いた時点でクエリがサーバーに送られてしまうためです。</p>
 
   <h2 id="everything">全件を取得する</h2>
-  <p><strong>呼び出し</strong> <code>GET /v0/origin.json</code> を取得し、続けて <code>catalog</code> に挙がっている各パートを取得します。パートはすべてのサーバーを平らに持っていて、合計で <span data-live="catalog-total">…</span> です(ホストが圧縮する前の大きさ。<code>Accept-Encoding</code> を送ってください)。</p>
+  <p><strong>呼び出す：</strong><code>GET /v0/origin.json</code> を取得し、<code>catalog</code> に載っているファイルをすべて取得します。全サーバーがフラットな配列で入っていて、合計で<span data-live="catalog-total">…</span> です（ホストが圧縮する前のサイズ。<code>Accept-Encoding</code> を付けて取得してください）。</p>
 <pre><code>async function everything(base = "https://mcporigin.dev") {
   for (let attempt = 0; attempt &lt; 3; attempt++) {
     try {
@@ -95,18 +95,18 @@
   }
   throw new Error("the feed kept changing; try again later");
 }</code></pre>
-  <p><strong>読む場所</strong> 各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>(種類が不明のときはなし)、<code>readAt</code>、そして 7 つのファクトの結果を文字ごとに並べたもの(<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。<a href="/ja/facts/">文字の意味</a>)です。各パートの <code>info.generatedAt</code> は <code>origin.json</code> のものと等しく、<em>かつ</em>パートの合計が <code>origin.json</code> の <code>servers</code> 件になっていなければ、2 つの公開が混ざっています。そのときだけ使い、食い違ったりリクエストが失敗したりしたら、<code>origin.json</code> からやり直してください。値・理由・読み取りの結果はカタログにはありません。lookup の答えと <code>notable.json</code> にあります。</p>
-  <p>HTTP 越しには、レジストリ自身のページングも使えます。<code>GET /v0/servers</code>、続けて <code>metadata.nextCursor</code> がなくなるまで <code>GET /v0/servers?cursor=&lt;n&gt;</code> です(1 ページ 100 サーバー。<code>limit</code> は受け付けますが無視します。不正なカーソルは 400、最後のページより先は 404)。各ページは <code>_meta["dev.mcporigin/origin"]</code> にその公開の <code>generatedAt</code> を持っています。最初のページのものと違ったら、ページ 0 からやり直してください。同じページは <code>/v0/servers/pages/&lt;n&gt;.json</code> のファイルでもあります。</p>
+  <p><strong>見るところ：</strong>各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>（種類が不明な場合はなし）、<code>readAt</code>、そして 7 つの判定項目の結果を項目の文字ごとにまとめたもの（<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。文字の意味は<a href="/ja/facts/">判定の仕組み</a>）です。各ファイルの <code>info.generatedAt</code> が <code>origin.json</code> と同じで、<em>かつ</em>サーバーの合計が <code>origin.json</code> の <code>servers</code> と一致していることを確認してください。一致しなければ 2 つの時点のデータが混ざっています。一致したときだけ使い、食い違いやリクエストの失敗があれば <code>origin.json</code> からやり直します。値・理由・チェックの詳細はカタログには入っていません。lookup のレスポンスと <code>notable.json</code> にあります。</p>
+  <p>Registry と同じページングも使えます。<code>GET /v0/servers</code> から始めて、<code>metadata.nextCursor</code> がなくなるまで <code>GET /v0/servers?cursor=&lt;n&gt;</code> を呼びます（1 ページ 100 サーバー。<code>limit</code> は受け付けますが無視します。不正なカーソルは 400、最終ページより後は 404）。各ページの <code>_meta["dev.mcporigin/origin"]</code> にはそのデータの <code>generatedAt</code> が入っているので、最初のページと違っていたらページ 0 からやり直してください。同じページは <code>/v0/servers/pages/&lt;n&gt;.json</code> のファイルとしても取得できます。</p>
 
   <h2 id="search">検索する</h2>
-  <p><strong>呼び出し</strong> 重要なものを検索するなら <code>GET /v0/notable.json</code>(<span data-live="notable-total">…</span>)、全サーバーなら <code>GET /v0/catalog/&lt;n&gt;.json</code> です。検索のエンドポイントはありません。<a href="/ja/">ホームページ</a>のように、クライアントで絞り込んでください。</p>
+  <p><strong>呼び出す：</strong>注目のサーバーを検索するなら <code>GET /v0/notable.json</code>（<span data-live="notable-total">…</span>）、全サーバーなら <code>GET /v0/catalog/&lt;n&gt;.json</code> です。検索用のエンドポイントはないので、<a href="/ja/">トップページ</a>と同じようにクライアント側で絞り込んでください。</p>
 <pre><code>curl -s --compressed https://mcporigin.dev/v0/notable.json \
   | jq -r '.servers[] | select(.remotes[].tier == "warning") | .name'</code></pre>
-  <p><strong>読む場所</strong> <code>servers[].remotes[]</code> です。カタログにあるものに加えて、<code>reasons</code>(区分がファーストパーティでない理由。人向けの文で、安定したインターフェースではありません)と <code>reading</code>(読み取りで得た HTTP ステータスと、どこでどう止まったか)があります。<code>notable.json</code> が持つのは、レジストリが active または deprecated としているサーバーの、ファーストパーティ・サードパーティ・警告のリモートです。未確認のリモートと deleted のサーバーはカタログにだけあります。上と同じく、一覧とパートは同じ公開のものを使ってください。</p>
+  <p><strong>見るところ：</strong><code>servers[].remotes[]</code>。カタログと同じフィールドに加えて、<code>reasons</code>（ファーストパーティでない理由。人が読むための文で、仕様として固定したものではありません）と <code>reading</code>（チェックで得た HTTP ステータスと、どこでどう中断したか）が入っています。<code>notable.json</code> に入っているのは、Registry で active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のリモートです。未確認のリモートと deleted のサーバーはカタログにだけあります。前の節と同じく、一覧とカタログのファイルは同じ時点のデータを使ってください。</p>
 
-  <h2 id="answers">答えはどう見えるか</h2>
-  <p>lookup の答えを短くしたもので、それぞれ記載の公開から取った実物です。各ファクトはその結果だけに縮めています(実際の答えには、各ファクトの値と詳細も付きます)。形の見本として読んでください。今の値は 1 回の呼び出しで取れます。</p>
-  <h3>ファーストパーティ: <code>com.notion/mcp</code></h3>
+  <h2 id="answers">レスポンスの例</h2>
+  <p>lookup の実際のレスポンスを短くしたもので、それぞれ記載の時点のデータから取っています。各判定項目は結果だけにしています（実際のレスポンスには各項目の値と詳細も入ります）。形の参考として見てください。最新の値は 1 回呼べば取得できます。</p>
+  <h3>ファーストパーティ：<code>com.notion/mcp</code></h3>
 <pre><code>{ "info": { "generatedAt": "2026-12-06T13:17:51Z" },
   "servers": [{ "server": { "name": "com.notion/mcp", "version": "1.2.0" },
     "_meta": { "dev.mcporigin/origin": { "remotes": [{
@@ -118,7 +118,7 @@
       "facts": { "namespace": "pass", "host": "pass", "issuer": "pass", "organisation": "pass",
                  "brandClaim": "pass", "lookalike": "pass", "status": "pass" },
       "readAt": "2026-12-05T15:10:08Z" }] } } }] }</code></pre>
-  <h3>サードパーティ: <code>ai.adctrl/adctrl</code></h3>
+  <h3>サードパーティ：<code>ai.adctrl/adctrl</code></h3>
 <pre><code>{ "index": 0,
   "url": "https://app.adctrl.ai/mcp",
   "tier": "third-party",
@@ -127,7 +127,7 @@
              "brandClaim": "fail", "lookalike": "pass", "status": "pass" },
   "reasons": ["named for Google (Google), run on adctrl.ai"],
   "readAt": "2026-12-06T11:41:56Z" }</code></pre>
-  <h3>警告: <code>ai.aard/aard</code></h3>
+  <h3>警告：<code>ai.aard/aard</code></h3>
 <pre><code>{ "index": 0,
   "url": "https://api.aard.ai/mcp",
   "tier": "warning",
@@ -136,74 +136,74 @@
              "brandClaim": "pass", "lookalike": "pass", "status": "pass" },
   "reasons": ["token issuer: https://aard.authkit.app is not on aard.ai"],
   "readAt": "2026-12-06T11:40:23Z" }</code></pre>
-  <p>2 つ目と 3 つ目は、<code>remotes[]</code> の中のオブジェクトである 1 つのリモートを示しています。今の答えは <a href="/v0/lookup?name=ai.aard%2Faard"><code>/v0/lookup?name=ai.aard/aard</code></a> を取得すると見られます。</p>
-  <h3>クライアントが表示すべきもの</h3>
+  <p>2 つ目と 3 つ目は、<code>remotes[]</code> の中のオブジェクト（リモート 1 つ分）だけを載せています。最新のレスポンスは <a href="/v0/lookup?name=ai.aard%2Faard"><code>/v0/lookup?name=ai.aard/aard</code></a> で確認できます。</p>
+  <h3>クライアントで表示するもの</h3>
   <div class="table-wrap">
   <table>
-    <thead><tr><th scope="col">フィールド</th><th scope="col">どう表示するか</th></tr></thead>
+    <thead><tr><th scope="col">フィールド</th><th scope="col">表示のしかた</th></tr></thead>
     <tbody>
-      <tr><td><code>tier</code></td><td><code>first-party</code>、<code>third-party</code>、<code>warning</code>、<code>unconfirmed</code> を、色だけでなく言葉でも示します。<a href="#meaning">それぞれの意味</a>。</td></tr>
-      <tr><td><code>relativeTo</code></td><td>ファーストパーティの区分には必ず付けます。「first-party <em>relative to Notion</em>」(<code>name</code>)や「relative to <code>notion.com</code>」(<code>domain</code>)のようにです。ちょうど区分がファーストパーティのときにだけ存在します。</td></tr>
-      <tr><td><code>auth.kind</code></td><td>クライアントがどうサインインするか(<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>)であって、誰がサーバーを運営しているかではありません。<code>oauth</code> のときは <code>issuer</code>、<code>metadataValid</code>、<code>s256</code>、<code>registration</code> も。</td></tr>
-      <tr><td><code>readAt</code></td><td>読み取った時刻を「read 2026-12-05」のように示し、今の状態だと誤解されないようにします。リモートをまだ読み取っていなければ存在しません。その場合は「まだ読み取っていません」と表示します。</td></tr>
-      <tr><td><code>reasons</code></td><td>区分がファーストパーティでないとき、1 行ずつ文として表示します。</td></tr>
-      <tr><td><code>facts</code></td><td>7 つそれぞれを、説明へのリンクを付けた文字で示します。<a href="/ja/facts/#N">N</a> 名前空間、<a href="/ja/facts/#H">H</a> ホスト、<a href="/ja/facts/#R">R</a> 発行者、<a href="/ja/facts/#O">O</a> 組織、<a href="/ja/facts/#C">C</a> ブランドの名乗り、<a href="/ja/facts/#L">L</a> 紛らわしい名前、<a href="/ja/facts/#S">S</a> 状態。結果は <code>pass</code>、<code>fail</code>、<code>unknown</code>、<code>n/a</code> のいずれかです。lookup では、各ファクトは名前(<code>namespace</code>、<code>host</code>、<code>issuer</code>、…)の下に <code>{result, detail, …values}</code> として入ります。カタログと <code>notable.json</code> では、文字の下に結果だけが入ります。</td></tr>
+      <tr><td><code>tier</code></td><td><code>first-party</code>、<code>third-party</code>、<code>warning</code>、<code>unconfirmed</code> を、色だけでなく文字でも表示します。<a href="#meaning">それぞれの意味</a></td></tr>
+      <tr><td><code>relativeTo</code></td><td>ファーストパーティのときは必ず表示します。「Notion を基準にファーストパーティ」（<code>name</code>）や「<code>notion.com</code> を基準に」（<code>domain</code>）のように示します。このフィールドは分類がファーストパーティのときだけ入っています。</td></tr>
+      <tr><td><code>auth.kind</code></td><td>クライアントの認証方式（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）で、サーバーの運営元とは関係ありません。<code>oauth</code> のときは <code>issuer</code>、<code>metadataValid</code>、<code>s256</code>、<code>registration</code> もあります。</td></tr>
+      <tr><td><code>readAt</code></td><td>チェックした日時を「2026-12-05 にチェック」のように表示し、現在の状態だと誤解されないようにします。未チェックのリモートには入っていないので、その場合は「未チェック」と表示します。</td></tr>
+      <tr><td><code>reasons</code></td><td>ファーストパーティ以外のとき、1 行ずつテキストで表示します。</td></tr>
+      <tr><td><code>facts</code></td><td>7 つの項目を文字で示し、それぞれ説明にリンクします。<a href="/ja/facts/#N">N</a> 名前空間、<a href="/ja/facts/#H">H</a> ホスト、<a href="/ja/facts/#R">R</a> 認可サーバー、<a href="/ja/facts/#O">O</a> 組織、<a href="/ja/facts/#C">C</a> ブランドの名乗り、<a href="/ja/facts/#L">L</a> 類似ドメイン、<a href="/ja/facts/#S">S</a> ステータス。結果は <code>pass</code>、<code>fail</code>、<code>unknown</code>、<code>n/a</code> のどれかです。lookup では各項目が名前（<code>namespace</code>、<code>host</code>、<code>issuer</code> など）の下に <code>{result, detail, …values}</code> として入り、カタログと <code>notable.json</code> では文字の下に結果だけが入ります。</td></tr>
     </tbody>
   </table>
   </div>
-  <p><strong>ファーストパーティは推奨ではありません。</strong>読み取った内容によって、名前・ホスト・発行者が結びついているという意味です。それを表示する場所では、そのことを伝えてください。トークンの送り先をクライアントが決める前には、<a href="#meaning">後述</a>の節も読んでください。</p>
+  <p><strong>ファーストパーティはお墨付きではありません。</strong>チェックの結果、名前・ホスト・認可サーバーが揃っていたという意味です。表示する場所ではそのことも伝えてください。また、クライアントがトークンの送り先を決める前に、<a href="#meaning">後の節</a>も読んでください。</p>
 
-  <h2 id="static">lookup を使わない方法: シャード</h2>
-  <p>lookup は静的なファイルの上にかぶせた薄い関数で、ファイルは残っています。関数を動かせない場所(単純なファイルホスト、ミラー、ビルド手順)ではそちらを使ってください。</p>
-  <p><strong>名前から。</strong>サーバーのシャードは、その名前の UTF-8 バイト列の SHA-256 の、小文字の 16 進で最初の 2 桁です。<code>com.notion/mcp</code> のハッシュは <code>5604fe60…</code> なので、<code>/v0/by-name/56.json</code> のキー <code>com.notion/mcp</code> にあります。名前がそのシャードになければ、その公開には存在しません。</p>
+  <h2 id="static">lookup を使わずに取得する（シャード）</h2>
+  <p>lookup は静的ファイルを読む薄い関数で、静的ファイル自体もそのまま公開しています。関数を動かせない環境（静的ファイルのホスティング、ミラー、ビルド処理など）ではファイルを直接使ってください。</p>
+  <p><strong>名前から探す。</strong>シャードは、サーバー名の UTF-8 バイト列の SHA-256 を小文字の 16 進で表した先頭 2 文字です。<code>com.notion/mcp</code> のハッシュは <code>5604fe60…</code> なので、<code>/v0/by-name/56.json</code> のキー <code>com.notion/mcp</code> に入っています。シャードに名前がなければ、そのサーバーは現在のデータにありません。</p>
 <pre><code>shard=$(printf %s 'com.notion/mcp' | sha256sum | cut -c1-2)
 curl -s "https://mcporigin.dev/v0/by-name/$shard.json" \
   | jq '.servers["com.notion/mcp"]._meta["dev.mcporigin/origin"].remotes[] | {url, tier, relativeTo}'</code></pre>
-  <p><strong>URL から。</strong>URL を<a href="#url">上</a>のとおり正規化し、その<em>ホスト</em>(小文字、ASCII、ポートなし)を取ります。シャードは、そのホストの SHA-256 の最初の 2 桁の 16 進です。<code>/v0/by-url/&lt;shard&gt;.json</code> は <code>{info, urls}</code> で、<code>urls</code> は、そのシャードのホストにある正規化済みの各 URL を、それを公開しているリモートの <code>{name, index}</code> に対応づけます。続けて、各名前を名前のシャードから読みます。</p>
+  <p><strong>URL から探す。</strong>URL を<a href="#url">前述</a>のルールで正規化し、<em>ホスト</em>（小文字、ASCII、ポートなし）を取り出します。シャードは、そのホストの SHA-256 を 16 進で表した先頭 2 文字です。<code>/v0/by-url/&lt;shard&gt;.json</code> は <code>{info, urls}</code> の形で、<code>urls</code> はそのシャードに属するホストの正規化済み URL ごとに、それを公開しているリモートの <code>{name, index}</code> を持っています。あとは各名前を名前のシャードから読みます。</p>
 <pre><code>async function shardOf(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return new Uint8Array(digest)[0].toString(16).padStart(2, "0");
 }
 const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await shardOf("mcp.notion.com")}.json`)).json();
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
-  <p>等しいかどうかを超える照合規則(<code>…</code> の区間が任意の区間の代わりになること)は、ウェブサイトと lookup が実行している <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と、<code>SPEC.md</code> にあります。</p>
+  <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
-  <h2 id="files">全ファイル</h2>
+  <h2 id="files">ファイル一覧</h2>
   <div class="table-wrap">
   <table>
-    <thead><tr><th scope="col">ファイル</th><th scope="col">使いどころ</th></tr></thead>
+    <thead><tr><th scope="col">ファイル</th><th scope="col">用途</th></tr></thead>
     <tbody>
-      <tr><td><code>/v0/lookup?name=</code>, <code>/v0/lookup?url=</code></td><td>1 つのサーバーや 1 つの URL についての問いに答える(関数)。</td></tr>
-      <tr><td><code>/v0/servers/{name}/versions/latest</code></td><td>同じエントリを、レジストリ自身の形で得る(関数)。</td></tr>
-      <tr><td><code>/v0/by-name/&lt;shard&gt;.json</code></td><td>すべてのサーバーを名前ごとに持つ 256 個のファイル。lookup が読むものです。</td></tr>
-      <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>各リモートの URL を、それを公開しているサーバーに対応づける、小さな 256 個のファイル。</td></tr>
-      <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>すべてのサーバーを、レジストリの API の形でページ送りする(<code>/v0/servers/pages/&lt;n&gt;.json</code> にかぶせた関数)。</td></tr>
-      <tr><td><code>/v0/notable.json</code></td><td>重要なものを表示する: <span data-live="notable-total">…</span>。</td></tr>
-      <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する: <span data-live="catalog-total">…</span>。</td></tr>
-      <tr><td><code>/v0/origin.json</code></td><td>公開の情報だけ。生成した時刻、件数、判定に使ったオーバーレイ、<code>notable.json</code> とカタログの各パートの大きさ。</td></tr>
-      <tr><td><code>/schema/feed.schema.json</code></td><td>上のどれかを検証する。</td></tr>
+      <tr><td><code>/v0/lookup?name=</code>, <code>/v0/lookup?url=</code></td><td>1 つのサーバーや URL について調べる（関数）。</td></tr>
+      <tr><td><code>/v0/servers/{name}/versions/latest</code></td><td>同じエントリを Registry と同じ形で取得する（関数）。</td></tr>
+      <tr><td><code>/v0/by-name/&lt;shard&gt;.json</code></td><td>全サーバーを名前で引けるようにした 256 個のファイル。lookup が読んでいます。</td></tr>
+      <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>リモートの URL から公開しているサーバーを引くための、256 個の小さなファイル。</td></tr>
+      <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>全サーバーを Registry の API と同じ形でページングする（<code>/v0/servers/pages/&lt;n&gt;.json</code> を読む関数）。</td></tr>
+      <tr><td><code>/v0/notable.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
+      <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
+      <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> とカタログの各ファイルのサイズ。</td></tr>
+      <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="muted">大きさは、このページを開いたときに <code>/v0/origin.json</code> から読みます。ホストはファイルをその場で圧縮します。</p>
+  <p class="muted">サイズは、このページを開いたときに <code>/v0/origin.json</code> から読み込んでいます。ファイルはホストが配信時に圧縮します。</p>
 
-  <h2 id="meaning">区分の意味</h2>
-  <p>区分が表すのは<strong>結びつきであって、安全性や推奨ではありません</strong>。<code>first-party</code> は、公開名・ホスト・OAuth の発行者が、読み取った内容によって結びついているという意味です(1 つのドメイン、オーバーレイにある 1 つの組織、またはオーバーレイに載っている委任先の ID プロバイダー)。それは <code>relativeTo</code> が示すドメインまたは組織を基準にしたもので、どちらかを必ず表示してください。提供元や MCP プロジェクトがサーバーを保証するという意味でも、サーバーが安全だという意味でもありません。<code>third-party</code> は、サーバーが他の組織のブランドを、別の者のホストから名乗っているという意味です。<code>warning</code> は、紛らわしいドメイン、別の発行者、削除済みのエントリ、または HTTPS でない URL を指します。<code>unconfirmed</code> は、上のどの条件でも決まらないものすべてで、<code>deprecated</code> のエントリや、他に不利な点がない未読み取りのリモートなどです。<a href="/ja/facts/">各ファクト(N、H、R、O、C、L、S)と各区分の意味</a>は、実際の例とともに、専用のページで説明しています。</p>
-  <p><code>auth.kind</code>(<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>)は、クライアントがどう認証するかを表すもので、誰がサーバーを運営しているかではありません。OAuth のサーバーは、どの区分にもなりえます。</p>
-  <p><strong>トークンの送り先を決めるクライアントは、サインインのときにもう一度確認しなければなりません。</strong>フィードは以前に行った読み取りです。<code>readAt</code> がその時刻を示し、リモートは種類に応じて毎日・毎週・毎月読み直されます。トークンを送る前に、リモートの保護リソースメタデータと発行者のメタデータを自分で取得し、フィードが言っていることと今も一致するか確かめてください。</p>
+  <h2 id="meaning">分類の意味</h2>
+  <p>分類が表すのは<strong>対応関係であって、安全性やお墨付きではありません</strong>。<code>first-party</code> は、チェックの結果、公開名・ホスト・OAuth の認可サーバーが揃っていた（同じドメイン、オーバーレイの同じ組織、またはオーバーレイに載っている委任先の ID プロバイダー）という意味で、<code>relativeTo</code> が示すドメインまたは組織が基準です。基準は必ず表示してください。提供元や MCP プロジェクトがサーバーを保証しているわけでも、サーバーが安全なわけでもありません。<code>third-party</code> は、他の組織のブランドを名乗っているのに、その組織のものではないホストで動いているサーバーです。<code>warning</code> は、類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかです。<code>unconfirmed</code> は上のどの条件でも決まらなかったもので、<code>deprecated</code> のエントリや、ほかに問題のない未チェックのリモートなどです。各判定項目（N、H、R、O、C、L、S）と各分類の意味は、実例とあわせて<a href="/ja/facts/">判定の仕組み</a>で説明しています。</p>
+  <p><code>auth.kind</code>（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）はクライアントの認証方式を表すもので、サーバーの運営元とは関係ありません。OAuth のサーバーはどの分類にもなりえます。</p>
+  <p><strong>トークンの送り先を決めるクライアントは、サインインの時点で必ずもう一度確認してください。</strong>フィードは過去のチェック結果です。日時は <code>readAt</code> で分かり、リモートは種類に応じて毎日・毎週・毎月チェックし直しています。トークンを送る前に、リモートの Protected Resource Metadata と認可サーバーのメタデータを自分で取得し、フィードの内容と今も一致しているか確認してください。</p>
 
-  <h2 id="redaction">伏せ字(Redaction)</h2>
-  <p>フィードは、クエリ文字列の値を決して再公開しません。どの URL(リモート、<code>websiteUrl</code>、発行者)も、ユーザー情報とフラグメントなしで公開し、クエリの値は <code>…</code> に置き換えてキーは残します(<code>?token=…&amp;x=…</code>)。認証情報かもしれないパスの区間やクエリのキー(<code>ghp_</code> のような既知のキーの接頭辞、JSON Web Token、ランダムなキーのように英字と数字が混ざった長い並び。エスケープの有無を問いません)は、<code>…</code> に置き換えます。この規則は意図的に広くしてあり、UUID や 16 進のオブジェクト ID のようにキーに見える ID も置き換え、発行者のそのような区間も同じです。URL や発行者をそのままの形で必要とするクライアントは、レジストリまたは認可サーバーのメタデータから読んでください。それでも安全な形にならない URL は、<code>…</code> として公開します。タイトルと説明文では、URL のスキーム、ユーザー情報、クエリの値、URL の断片、または同じ規則で認証情報かもしれないものを含む語は、語ごと <code>…</code> に置き換えます。読み取りのエラーは、その種類だけを公開します。</p>
-  <p>フィードが持つのは各 <code>server.json</code> の一部で、名前・バージョン・タイトル・説明文・ウェブサイト・リモートです。パッケージ、ヘッダーと変数、公開されたままの URL は<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>にあります。<code>server.json</code> の全文は、そこで名前とバージョンから読んでください。</p>
+  <h2 id="redaction">マスク処理</h2>
+  <p>フィードはクエリ文字列の値を再公開しません。URL（リモート、<code>websiteUrl</code>、認可サーバー）はすべて、ユーザー情報とフラグメントを除き、クエリの値を <code>…</code> に置き換えてキーだけ残した形で公開します（<code>?token=…&amp;x=…</code>）。認証情報の可能性があるパスの一部やクエリのキー（<code>ghp_</code> のような既知のキーの接頭辞、JSON Web Token、ランダムなキーのような英数字の長い並び。エスケープの有無は問いません）も <code>…</code> に置き換えます。このルールはあえて広めにしていて、UUID や 16 進のオブジェクト ID のようなキーに見える ID も置き換えます。認可サーバーの URL の同様の部分も同じです。URL や認可サーバーをそのままの形で使いたいクライアントは、Registry か認可サーバーのメタデータから取得してください。それでも安全な形にならない URL は <code>…</code> として公開します。タイトルと説明文では、URL のスキーム、ユーザー情報、クエリの値、URL の一部、または同じルールで認証情報の可能性があるものを含む語を、語ごと <code>…</code> に置き換えます。チェック時のエラーは種類だけを公開します。</p>
+  <p>フィードに入っているのは各 <code>server.json</code> の一部（名前、バージョン、タイトル、説明文、ウェブサイト、リモート）です。パッケージ、ヘッダーと変数、公開されたままの URL は<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> にあります。<code>server.json</code> の全文は、そちらで名前とバージョンを指定して取得してください。</p>
 
   <h2 id="schema">スキーマとバージョン</h2>
-  <p>スキーマは <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a> です。ルートは <code>_meta["dev.mcporigin/origin"]</code> の下のオブジェクトで、その <code>$defs</code> が、ページ、名前と URL のシャード、カタログ、注目の一覧、公開の情報を定義します。各公開は <code>schemaVersion</code> を <code>/v0/origin.json</code> と各ページに記します(現在: <strong id="schema-version">読み込み中…</strong>)。これが変わるのは、フィールドが削除された、または意味が変わったときで、省略できるフィールドが増えただけでは変わりません。知らないフィールドやファクトの値は無視し、意味が変わったかもしれないフィールドに頼る前に <code>schemaVersion</code> を確かめてください。</p>
+  <p>スキーマは <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a> です。ルートは <code>_meta["dev.mcporigin/origin"]</code> の中のオブジェクトで、<code>$defs</code> にページ、名前と URL のシャード、カタログ、注目の一覧、公開データの情報の定義があります。各データの <code>schemaVersion</code> は <code>/v0/origin.json</code> と各ページに入っています（現在：<strong id="schema-version">読み込み中…</strong>）。この値が変わるのはフィールドの削除や意味の変更があったときで、省略可能なフィールドを追加しただけでは変わりません。知らないフィールドや判定項目の値は無視し、意味が変わった可能性のあるフィールドを使う前に <code>schemaVersion</code> を確認してください。</p>
 
   <h2 id="licence">ライセンス</h2>
-  <p>フィード(<code>/v0/</code> と <code>/schema/</code> の下のすべて)は <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しており、公開の情報がそのことを述べています(<code>license</code>。補っているレジストリを示す <code>source</code> も付きます)。レジストリ自身のデータは、公式 MCP レジストリの規約により、CC0 1.0 でパブリックドメインに捧げられています。出典の表示は歓迎しますが、必須ではありません。mcporigin は独立したプロジェクトで、MCP プロジェクトやレジストリとは提携しておらず、承認も後援も受けていません。</p>
+  <p>フィード（<code>/v0/</code> と <code>/schema/</code> 以下のすべて）は <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しており、公開データの情報にもそう記載しています（<code>license</code>。元の Registry を示す <code>source</code> も付きます）。Registry 自体のデータも、公式 MCP Registry の規約により CC0 1.0 でパブリックドメインになっています。クレジット表記は歓迎しますが、必須ではありません。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。</p>
 </main>
 <footer class="site">
-  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>から取得し、mcporigin が補っています。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトやレジストリとは提携しておらず、承認も後援も受けていません。</p>
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。</p>
 </footer>
 </body>
 </html>
