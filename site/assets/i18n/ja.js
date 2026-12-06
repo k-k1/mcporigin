@@ -94,7 +94,7 @@ export default {
     R: { name: "認可サーバー", meaning: "OAuth の認可サーバーがホストと同じ運営元のものである" },
     O: { name: "組織", meaning: "ホストと認可サーバーが、オーバーレイの同じ組織のものである" },
     C: { name: "ブランドの名乗り", meaning: "他の組織のブランドを名乗っていない" },
-    L: { name: "類似ドメイン", meaning: "ホストが既知の組織のドメインに似せていない" },
+    L: { name: "類似ドメイン", meaning: "ホストが既知の組織のドメインに似ていない" },
     S: { name: "ステータス", meaning: "Registry でサーバーが active になっている" },
   },
   factsTable: {
@@ -231,7 +231,7 @@ export default {
     tierLine: {
       "first-party": "名前・ホスト・OAuth の認可サーバーが同じ運営元のものです。おすすめという意味ではありません。",
       "third-party": "ホストが公開者のドメイン配下にありません。公開者ではなく第三者のサーバーかもしれません。",
-      warning: "名前・ホスト・認可サーバーの運営元が食い違っているか、既知の組織に似せています。",
+      warning: "名前・ホスト・認可サーバーの運営元が食い違っているか、既知の組織に似ています。",
       unconfirmed: "mcporigin では運営元を確認できませんでした。理由は分類の横に表示しています。",
     },
     redactedNote: (placeholder) =>
