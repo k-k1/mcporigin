@@ -380,6 +380,12 @@ func TestUnconfirmedBy(t *testing.T) {
 		{"GitHub namespace, unread", "io.github.someone/x", "active", "https://x.workers.dev/mcp", nil, UnconfirmedGitHub},
 		{"GitHub namespace, read with OAuth", "io.github.someone/x", "active", "https://x.workers.dev/mcp", oauth("https://x.workers.dev"), UnconfirmedGitHub},
 		{"GitHub namespace, read without an issuer", "io.github.someone/x", "active", "https://x.workers.dev/mcp", bad, UnconfirmedGitHub},
+		// N fails for a namespace with no domain that is no GitHub account either (the Registry's
+		// names are not validated here): that is the host's reason, not the GitHub one.
+		{"empty namespace, unread", "./mcp", "active", "https://x.example.org/mcp", nil, UnconfirmedHost},
+		{"no domain and no GitHub account, read", "/mcp", "active", "https://x.example.org/mcp", open, UnconfirmedHost},
+		{"overlay-listed GitHub account, unread: O would bind it once read", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedNotRead},
+		{"overlay-listed GitHub account, read without an issuer", "io.github.github/x", "active", "https://api.githubcopilot.com/mcp/", bad, UnconfirmedIssuerUnknown},
 		{"GitHub namespace, variable host", "io.github.someone/x", "active", "https://{env}.workers.dev/mcp", nil, UnconfirmedGitHub},
 
 		{"namespace and host agree, unread", "com.example/x", "active", "https://mcp.example.com/mcp", nil, UnconfirmedNotRead},

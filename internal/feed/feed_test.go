@@ -1190,9 +1190,11 @@ func TestUnconfirmedBy(t *testing.T) {
 		t.Errorf("catalog has %d reasons, want %d", seen, n)
 	}
 
-	// By-name shards carry it, as the pages do.
-	for name := range map[string]bool{"com.example000/x": true, "com.example001/x": true, "com.example002/x": true} {
-		b, err := os.ReadFile(filepath.Join(dir, ByNameDir, Shard(name)+".json"))
+	// By-name shards and pages carry it, and every unconfirmed remote was actually checked in
+	// each (an empty comparison would pass).
+	inShards := 0
+	for k, want := range by {
+		b, err := os.ReadFile(filepath.Join(dir, ByNameDir, Shard(k.name)+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1200,12 +1202,24 @@ func TestUnconfirmedBy(t *testing.T) {
 		if err := json.Unmarshal(b, &sf); err != nil {
 			t.Fatal(err)
 		}
-		for _, r := range sf.Servers[name].Meta.Origin.Remotes {
-			if r.UnconfirmedBy != by[key{name, r.Index}] {
-				t.Errorf("shard %s %d: %q, want %q", name, r.Index, r.UnconfirmedBy, by[key{name, r.Index}])
+		found := false
+		for _, r := range sf.Servers[k.name].Meta.Origin.Remotes {
+			if r.Index == k.index {
+				found = true
+				inShards++
+				if r.UnconfirmedBy != want {
+					t.Errorf("shard %s %d: %q, want %q", k.name, k.index, r.UnconfirmedBy, want)
+				}
 			}
 		}
+		if !found {
+			t.Errorf("shard %s has no remote %d", k.name, k.index)
+		}
 	}
+	if inShards != n {
+		t.Errorf("checked %d remotes in shards, want %d", inShards, n)
+	}
+	inPages := 0
 	for c := "0"; ; {
 		p := readPage(t, dir, c)
 		for _, s := range p.Servers {
@@ -1213,12 +1227,18 @@ func TestUnconfirmedBy(t *testing.T) {
 				if r.UnconfirmedBy != by[key{s.Server.Name, r.Index}] {
 					t.Errorf("page %s %s %d: %q", c, s.Server.Name, r.Index, r.UnconfirmedBy)
 				}
+				if r.UnconfirmedBy != "" {
+					inPages++
+				}
 			}
 		}
 		if p.Metadata.NextCursor == "" {
 			break
 		}
 		c = p.Metadata.NextCursor
+	}
+	if inPages != n {
+		t.Errorf("checked %d remotes on pages, want %d", inPages, n)
 	}
 	nb, err := os.ReadFile(filepath.Join(dir, NotableFile))
 	if err != nil {
@@ -1228,27 +1248,78 @@ func TestUnconfirmedBy(t *testing.T) {
 		t.Error("notable.json has an unconfirmedBy")
 	}
 
-	// The schema holds a remote to it: required when unconfirmed, refused otherwise, and only the
-	// listed values.
+	// The schema holds a remote to it, in a page (`remote`) and in the catalog (`catalogRemote`):
+	// required when unconfirmed, refused otherwise, and only the listed values. The instances are
+	// real remotes of the published files, changed one way each.
 	schema := compileSchema(t)
-	for _, c := range []struct {
-		def, tier, extra string
-		ok               bool
-	}{
-		{"catalogRemote", "unconfirmed", `,"unconfirmedBy":"not-read"`, true},
-		{"catalogRemote", "unconfirmed", ``, false},
-		{"catalogRemote", "unconfirmed", `,"unconfirmedBy":"mystery"`, false},
-		{"catalogRemote", "first-party", `,"unconfirmedBy":"not-read","relativeTo":{"domain":"a.example"}`, false},
-		{"catalogRemote", "warning", ``, true},
-		{"catalogRemote", "warning", `,"unconfirmedBy":"not-read"`, false},
-	} {
-		doc := `{"index":0,"url":"https://a.example/mcp","tier":"` + c.tier + `","facts":{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}` + c.extra + `}`
-		inst, err := jsonschema.UnmarshalJSON(strings.NewReader(doc))
-		if err != nil {
-			t.Fatal(err)
+	var page map[string]any
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, PagesDir, "0.json"))), &page); err != nil {
+		t.Fatal(err)
+	}
+	var part map[string]any
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, CatalogDir, "0.json"))), &part); err != nil {
+		t.Fatal(err)
+	}
+	remotesOf := func(servers []any, path ...string) []map[string]any {
+		var out []map[string]any
+		for _, s := range servers {
+			var v any = s
+			for _, k := range path {
+				v = v.(map[string]any)[k]
+			}
+			for _, r := range v.(map[string]any)["remotes"].([]any) {
+				out = append(out, r.(map[string]any))
+			}
 		}
-		if ok := schema(c.def).Validate(inst) == nil; ok != c.ok {
-			t.Errorf("%s %s%s: valid %v, want %v", c.def, c.tier, c.extra, ok, c.ok)
+		return out
+	}
+	for def, remotes := range map[string][]map[string]any{
+		"remote":        remotesOf(page["servers"].([]any), "_meta", OriginKey),
+		"catalogRemote": remotesOf(part["servers"].([]any)),
+	} {
+		var unconf, other map[string]any
+		for _, r := range remotes {
+			if r["tier"] == judge.TierUnconfirmed && unconf == nil {
+				unconf = r
+			}
+			if r["tier"] != judge.TierUnconfirmed && r["tier"] != judge.TierFirstParty && other == nil {
+				other = r
+			}
+		}
+		if unconf == nil || other == nil {
+			t.Fatalf("%s: the fixture lacks an unconfirmed or another remote", def)
+		}
+		with := func(r map[string]any, by any) map[string]any {
+			c := maps.Clone(r)
+			if by == nil {
+				delete(c, "unconfirmedBy")
+			} else {
+				c["unconfirmedBy"] = by
+			}
+			return c
+		}
+		for _, c := range []struct {
+			what string
+			r    map[string]any
+			ok   bool
+		}{
+			{"unconfirmed with its reason", unconf, true},
+			{"unconfirmed without", with(unconf, nil), false},
+			{"unconfirmed with an unknown value", with(unconf, "mystery"), false},
+			{"another tier without", other, true},
+			{"another tier with one", with(other, "not-read"), false},
+		} {
+			b, err := json.Marshal(c.r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inst, err := jsonschema.UnmarshalJSON(strings.NewReader(string(b)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok := schema(def).Validate(inst) == nil; ok != c.ok {
+				t.Errorf("%s, %s: valid %v, want %v", def, c.what, ok, c.ok)
+			}
 		}
 	}
 }

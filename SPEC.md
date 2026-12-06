@@ -96,14 +96,15 @@ more reads the facts, which are published. The first that holds, in this order:
 
 | `unconfirmedBy` | Condition |
 |---|---|
-| `status-not-active` | Everything but S would make the remote `first-party`: O passes, or N and H pass and R passes or is `n/a`. S is not `pass`: the entry is `deprecated` (any other status but `deleted`, or none, is the same). |
-| `github-namespace` | N fails: the namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D. Whether or not the remote was read. See below. |
-| `not-read` | R is `unknown`, the remote has no reading, and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation). |
+| `status-not-active` | Everything but S would make the remote `first-party`: O passes, or N and H pass and R passes or is `n/a`. S is not `pass`: the entry is `deprecated`, or has a status the Registry did not use before, or none. |
+| `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O: it is first-party, `status-not-active` when S is not `pass`, and while its issuer is unknown `not-read` or `issuer-unknown`). Whether or not the remote was read, and whatever its status. See below. |
+| `not-read` | R is `unknown`, the remote has no reading, and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | The same, with a reading that selected no issuer: the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata. |
-| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing. Reading it would not change that. |
+| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
 
-The order puts the cause that a reading cannot lift first: a `deprecated` remote that is also unread
-is `not-read`, and an `io.github.*` one is `github-namespace` whatever its status.
+The order puts first what makes the remote bound but for its status, then the cause that a reading
+cannot lift: a `deprecated` remote that is bound is `status-not-active`, one that is also unread
+is `not-read`, and an `io.github.*` one is `github-namespace` unless the overlay lists its account.
 
 **`io.github.*` is not made bindable** (decision 2026-12-06). The namespace proves which GitHub
 account published the entry, not who runs the host, and there is no domain to compare the host with.

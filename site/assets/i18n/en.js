@@ -40,15 +40,15 @@ export default {
   unconfirmedBy: {
     "status-not-active": {
       label: "Not active",
-      meaning: "Its name and host would bind it, but the Registry lists it as deprecated (or gives no status).",
+      meaning: "Its name and host (or an organisation) would bind it, but the Registry does not list it as active: it is deprecated, has another status, or has none.",
     },
     "github-namespace": {
       label: "GitHub account namespace",
-      meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with.",
+      meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with (unless the overlay lists the account).",
     },
     "not-read": {
       label: "Not read yet",
-      meaning: "Its host fits the name, but mcporigin has not read the remote yet, so its OAuth issuer is not known.",
+      meaning: "Its host fits the name (or one organisation owns both), but mcporigin has not read the remote yet, so its OAuth issuer is not known.",
     },
     "issuer-unknown": {
       label: "Issuer unknown",
@@ -56,7 +56,7 @@ export default {
     },
     "host-not-in-namespace": {
       label: "Host outside the name's domain",
-      meaning: "Its host is not under the name's domain (or has a variable in it) and no known organisation ties them. That is not a warning: many servers run on a platform's domain.",
+      meaning: "Its host is not under the name's domain (or has a variable in it, or is missing) and no known organisation ties them. That is not a warning: many servers run on a platform's domain.",
     },
   },
   whyOptions: {

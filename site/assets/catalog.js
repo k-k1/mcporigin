@@ -1,7 +1,8 @@
 // The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them.
-import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, TIERS, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
+import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
+import { linkedTier, tierForReason, reasonForTier } from "./filters.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -55,13 +56,14 @@ function indexServer(s) {
 function readParams() {
   const p = new URLSearchParams(location.search);
   qInput.value = p.get("q") || "";
-  const tier = p.get("tier");
-  // Unconfirmed remotes are only in the catalog, which loads on request; the linked filter is kept
-  // and applied once the reader loads every server.
-  if (tier === "unconfirmed") state.pendingTier = tier;
-  else if (TIERS.includes(tier)) tierSel.value = tier;
+  // Unconfirmed remotes and their reasons are only in the catalog, which loads on request: a
+  // linked filter on them is kept and applied once the reader loads every server, when a reason
+  // this page does not know is checked against the catalog's own.
+  const linked = linkedTier(p.get("tier"), p.get("why"));
+  tierSel.value = linked.tier;
+  state.pendingTier = linked.pendingTier;
+  state.pendingWhy = linked.pendingWhy;
   if (AUTH_KINDS.includes(p.get("auth"))) authSel.value = p.get("auth");
-  if (UNCONFIRMED_BY.includes(p.get("why"))) state.pendingWhy = p.get("why");
 }
 
 function writeParams() {
@@ -200,7 +202,8 @@ async function loadAll() {
       state.pendingTier = "";
     }
     if (state.pendingWhy) {
-      whySel.value = state.pendingWhy;
+      // Only a reason the select offers (a known one, or one the catalog has) is applied.
+      if ([...whySel.options].some((o) => o.value === state.pendingWhy)) whySel.value = state.pendingWhy;
       state.pendingWhy = "";
     }
     apply();
@@ -208,6 +211,15 @@ async function loadAll() {
     allBtn.disabled = false;
     allNote.textContent = T.catalog.couldNotLoadAll(e.message);
   }
+}
+
+// reasonChosen applies a reason picked in the select or on a breakdown button. Choosing one makes
+// the tier unconfirmed, the only tier it can match; clearing it leaves the tier as it was.
+function reasonChosen() {
+  state.pendingWhy = "";
+  state.pendingTier = "";
+  tierSel.value = tierForReason(whySel.value, tierSel.value);
+  apply();
 }
 
 // showBreakdown counts the unconfirmed remotes of the whole catalog by reason and lists them, each
@@ -222,11 +234,9 @@ function showBreakdown() {
   breakdown.replaceChildren(h("p", { class: "muted", text: T.catalog.whyBreakdown }),
     h("ul", { class: "why-counts" }, [...counts].map(([v, n]) =>
       h("li", {}, h("button", { type: "button", class: "link", onclick: () => {
-        state.pendingTier = "";
-        state.pendingWhy = "";
         if (![...whySel.options].some((o) => o.value === v)) whySel.append(h("option", { value: v, text: unconfirmedLabel(v) }));
         whySel.value = v;
-        apply();
+        reasonChosen();
       }, text: T.catalog.whyCount(unconfirmedLabel(v), n) })))));
   breakdown.hidden = false;
 }
@@ -252,13 +262,12 @@ async function main() {
   });
   tierSel.addEventListener("change", () => {
     state.pendingTier = "";
+    // A reason belongs to unconfirmed remotes: another tier would match nothing.
+    whySel.value = reasonForTier(tierSel.value, whySel.value);
     apply();
   });
   authSel.addEventListener("change", apply);
-  whySel.addEventListener("change", () => {
-    state.pendingWhy = "";
-    apply();
-  });
+  whySel.addEventListener("change", reasonChosen);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     apply();

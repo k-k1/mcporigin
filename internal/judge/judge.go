@@ -162,6 +162,12 @@ func asciiHost(host string) string {
 	return host
 }
 
+// IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
+func IsGitHubNamespace(name string) bool {
+	ns, _, _ := strings.Cut(name, "/")
+	return strings.HasPrefix(ns, "io.github.")
+}
+
 // NamespaceDomain returns D for a reverse-DNS namespace, or the GitHub account for an
 // io.github.* one.
 func NamespaceDomain(name string) (domain, githubAccount string) {
@@ -209,11 +215,16 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	https := err == nil && u.Scheme == "https"
 
 	d, gh := NamespaceDomain(e.Name)
+	isGitHub := IsGitHubNamespace(e.Name)
 	switch {
 	case d != "":
 		f.N = Fact{Result: Pass, Detail: d, NamespaceDomain: d}
-	default:
+	case isGitHub:
 		f.N = Fact{Result: Fail, Detail: "GitHub account " + gh, GitHubAccount: gh}
+	default:
+		// The Registry's names are not validated here: a namespace with no domain that is not a
+		// GitHub account (an empty or malformed one) binds nothing either.
+		f.N = Fact{Result: Fail, Detail: "the namespace is not a domain"}
 	}
 
 	switch {
@@ -284,7 +295,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
 	if res.Tier == TierUnconfirmed {
-		res.UnconfirmedBy = unconfirmedBy(f, rd != nil)
+		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, rd != nil)
 	}
 	return res
 }
@@ -619,12 +630,13 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 // unconfirmedBy says why a remote whose tier is unconfirmed is not first-party: the first of
 // SPEC.md's reasons that holds. The reasons partition the tier, so every unconfirmed remote has
 // exactly one.
-func unconfirmedBy(f *Facts, read bool) string {
+func unconfirmedBy(f *Facts, isGitHub, read bool) string {
 	switch {
 	case f.O.Result == Pass || (f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)):
 		// Bound by an organisation or by its namespace: only S keeps it from first-party.
 		return UnconfirmedStatus
-	case f.N.Result == Fail:
+	case isGitHub && f.O.Result != Unknown:
+		// An account the overlay lists binds through O once its issuer is read: that is below.
 		return UnconfirmedGitHub
 	case f.R.Result == Unknown && (f.H.Result == Pass || f.O.Result == Unknown):
 		// An issuer would bind it: the namespace's host, or the organisation's.
