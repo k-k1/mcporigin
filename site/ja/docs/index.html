@@ -44,7 +44,7 @@
   <p><strong>呼び出す：</strong><code>GET /v0/lookup?name=&lt;server name&gt;</code>。名前は Registry に載っている形（<code>com.notion/mcp</code>）を URL エンコードして渡します。</p>
 <pre><code>curl -sG https://mcporigin.dev/v0/lookup --data-urlencode 'name=com.notion/mcp' \
   | jq '.servers[]._meta["dev.mcporigin/origin"].remotes[] | {url, tier, relativeTo, auth: .auth.kind, readAt}'</code></pre>
-  <p><strong>見るところ：</strong><code>servers[0]._meta["dev.mcporigin/origin"].remotes[]</code>。1 つのサーバーが複数のリモートを持つことがあり、リモートごとに判定しています。リモートごとに <code>tier</code> を表示し、<code>first-party</code> のときは何が基準か（<code>relativeTo</code>。組織またはドメイン）も必ず表示してください。基準のないファーストパーティは、誰も検証できません。<code>auth.kind</code> と <code>readAt</code> も表示し、ファーストパーティ以外のときは <code>reasons</code> も表示します。実際のレスポンスと各フィールドの使い方は<a href="#answers">後の節</a>にあります。</p>
+  <p><strong>見るところ：</strong><code>servers[0]._meta["dev.mcporigin/origin"].remotes[]</code>。1 つのサーバーが複数のリモートを持つことがあり、リモートごとに判定しています。リモートごとに <code>tier</code> を表示し、<code>first-party</code> のときは何が基準か（<code>relativeTo</code>。組織またはドメイン）も必ず表示してください。基準を示さずにファーストパーティと表示しても、誰も検証できません。<code>auth.kind</code> と <code>readAt</code> も表示し、ファーストパーティ以外のときは <code>reasons</code> も表示します。実際のレスポンスと各フィールドの使い方は<a href="#answers">後の節</a>にあります。</p>
   <ul>
     <li><strong>200</strong>：<code>{info, servers: [entry]}</code>。エントリは Registry の API のページと同じ形で、mcporigin の判定結果が <code>_meta["dev.mcporigin/origin"]</code> に入ります。どの時点のデータかは <code>info.generatedAt</code> で分かります。</li>
     <li><strong>404</strong>：その名前は現在のデータにありません。mcporigin が扱うのは <code>streamable-http</code> のリモートを持つサーバーだけで、名前は完全一致で照合します。</li>
@@ -151,7 +151,7 @@
     </tbody>
   </table>
   </div>
-  <p><strong>ファーストパーティはお墨付きではありません。</strong>チェックの結果、名前・ホスト・認可サーバーが揃っていたという意味です。表示する場所ではそのことも伝えてください。また、クライアントがトークンの送り先を決める前に、<a href="#meaning">後の節</a>も読んでください。</p>
+  <p><strong>ファーストパーティと判定されたサーバーでも、おすすめという意味ではありません。</strong>判定が示すのは、チェックの結果、名前・ホスト・認可サーバーが揃っていたことだけです。表示する場所ではそのことも伝えてください。また、クライアントがトークンの送り先を決める前に、<a href="#meaning">後の節</a>も読んでください。</p>
 
   <h2 id="static">lookup を使わずに取得する（シャード）</h2>
   <p>lookup は静的ファイルを読む薄い関数で、静的ファイル自体もそのまま公開しています。関数を動かせない環境（静的ファイルのホスティング、ミラー、ビルド処理など）ではファイルを直接使ってください。</p>
@@ -188,7 +188,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p class="muted">サイズは、このページを開いたときに <code>/v0/origin.json</code> から読み込んでいます。ファイルはホストが配信時に圧縮します。</p>
 
   <h2 id="meaning">分類の意味</h2>
-  <p>分類が表すのは<strong>対応関係であって、安全性やお墨付きではありません</strong>。<code>first-party</code> は、チェックの結果、公開名・ホスト・OAuth の認可サーバーが揃っていた（同じドメイン、オーバーレイの同じ組織、またはオーバーレイに載っている委任先の ID プロバイダー）という意味で、<code>relativeTo</code> が示すドメインまたは組織が基準です。基準は必ず表示してください。提供元や MCP プロジェクトがサーバーを保証しているわけでも、サーバーが安全なわけでもありません。<code>third-party</code> は、他の組織のブランドを名乗っているのに、その組織のものではないホストで動いているサーバーです。<code>warning</code> は、類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかです。<code>unconfirmed</code> は上のどの条件でも決まらなかったもので、<code>deprecated</code> のエントリや、ほかに問題のない未チェックのリモートなどです。各判定項目（N、H、R、O、C、L、S）と各分類の意味は、実例とあわせて<a href="/ja/facts/">判定の仕組み</a>で説明しています。</p>
+  <p>分類が表すのは<strong>対応関係であって、安全性やおすすめ度ではありません</strong>。<code>first-party</code> と判定されたリモートは、チェックの結果、公開名・ホスト・OAuth の認可サーバーが揃っていた（同じドメイン、オーバーレイの同じ組織、またはオーバーレイに載っている委任先の ID プロバイダー）もので、<code>relativeTo</code> が示すドメインまたは組織が基準です。基準は必ず表示してください。提供元や MCP プロジェクトがサーバーを保証しているわけでも、サーバーが安全なわけでもありません。<code>third-party</code> と判定されるのは、他の組織のブランドを名乗っているのに、その組織のものではないホストで動いているサーバーです。<code>warning</code> と判定されるのは、類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかに当てはまるものです。<code>unconfirmed</code> と判定されるのは上のどの条件でも決まらなかったもので、<code>deprecated</code> のエントリや、ほかに問題のない未チェックのリモートなどです。各判定項目（N、H、R、O、C、L、S）と各分類の意味は、実例とあわせて<a href="/ja/facts/">判定の仕組み</a>で説明しています。</p>
   <p><code>auth.kind</code>（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）はクライアントの認証方式を表すもので、サーバーの運営元とは関係ありません。OAuth のサーバーはどの分類にもなりえます。</p>
   <p><strong>トークンの送り先を決めるクライアントは、サインインの時点で必ずもう一度確認してください。</strong>フィードは過去のチェック結果です。日時は <code>readAt</code> で分かり、リモートは種類に応じて毎日・毎週・毎月チェックし直しています。トークンを送る前に、リモートの Protected Resource Metadata と認可サーバーのメタデータを自分で取得し、フィードの内容と今も一致しているか確認してください。</p>
 

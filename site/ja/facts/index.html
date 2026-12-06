@@ -22,7 +22,7 @@
 <main id="main" class="prose facts-page">
   <h1>判定の仕組み</h1>
   <p class="lede">mcporigin は、リモートサーバーごとに公開されているメタデータから 7 つの項目を判定し、その組み合わせで分類（仕様上の tier）を決めます。このページでは、仕様書を読まなくても分かるように各項目を説明します。正式な定義は <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md">SPEC.md</a>（英語）で、このページと食い違う場合は SPEC.md が優先です。</p>
-  <p>各項目の結果は次の 4 つのどれかです。<span class="result result-pass"><span aria-hidden="true">✓</span> pass</span>、<span class="result result-fail"><span aria-hidden="true">✗</span> fail</span>、<span class="result result-na"><span aria-hidden="true">–</span> n/a</span>（その項目が当てはまらない。悪い兆候ではありません）、<span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span>（判断できるだけの情報がない）。<code>fail</code> は食い違いがあるという証拠で、悪意の証明ではありません。<code>pass</code> もお墨付きではありません。結果はフィードの値のまま、言語に関係なく同じ表記で表示します。</p>
+  <p>各項目の結果は次の 4 つのどれかです。<span class="result result-pass"><span aria-hidden="true">✓</span> pass</span>、<span class="result result-fail"><span aria-hidden="true">✗</span> fail</span>、<span class="result result-na"><span aria-hidden="true">–</span> n/a</span>（その項目が当てはまらない。悪い兆候ではありません）、<span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span>（判断できるだけの情報がない）。判定結果が <code>fail</code> でも、食い違いがあるという証拠にすぎず、悪意の証明ではありません。<code>pass</code> でも、おすすめという意味ではありません。結果はフィードの値のまま、言語に関係なく同じ表記で表示します。</p>
   <p>例はすべて、2026-12-06 時点の公開データにある実在のリモートです。分類や結果はサーバーやオーバーレイの更新で変わるので、最新の状態は例のリンク先で確認してください。例がない結果は、その時点で該当するリモートがなかったものです。</p>
 
   <nav aria-label="このページの目次" class="toc">
@@ -207,7 +207,7 @@
   </section>
 
   <h2 id="tiers">判定項目から分類が決まる流れ</h2>
-  <p>分類は、次の表を上から順に見て、最初に条件を満たした行で決まります。そのため、警告は下の行で何が pass でも優先され、どの条件も満たさないリモートは未確認になります。項目の例にもあるとおり、L と C はチェックが不要なので、未チェックのリモートでも警告やサードパーティになることがあります。</p>
+  <p>分類は、次の表を上から順に見て、最初に条件を満たした行で決まります。そのため、警告の条件に当てはまれば下の行で何が pass していても警告と判定され、どの条件も満たさないリモートは未確認になります。項目の例にもあるとおり、L と C はチェックが不要なので、未チェックのリモートでも警告やサードパーティになることがあります。</p>
   <div class="table-wrap">
     <table class="tiers">
       <caption class="visually-hidden">4 つの分類と、それぞれの条件と実例</caption>
@@ -220,10 +220,10 @@
       </tbody>
     </table>
   </div>
-  <p>ファーストパーティには必ず<em>基準</em>があります。O が pass なら組織、そうでなければ名前空間のドメインです。どちらが基準かを必ず表示してください。分類が表すのはチェックで確認できた対応関係で、評判や実際の運営者ではありません。ファーストパーティだからといって、提供元や MCP プロジェクトがサーバーを保証しているわけでも、安全なわけでもありません。また、ほとんどの公開者は自分のサーバーを自分のドメインに置いているので、ファーストパーティというだけでは有名なサービスかどうかは分かりません。それを見分けるのは O とオーバーレイの組織です。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a></p>
+  <p>ファーストパーティという判定には必ず<em>基準</em>があります。O が pass なら組織、そうでなければ名前空間のドメインです。どちらが基準かを必ず表示してください。分類が表すのはチェックで確認できた対応関係で、評判や実際の運営者ではありません。ファーストパーティと判定されたからといって、提供元や MCP プロジェクトがサーバーを保証しているわけでも、安全なわけでもありません。また、ほとんどの公開者は自分のサーバーを自分のドメインに置いているので、ファーストパーティと判定されたというだけでは有名なサービスかどうかは分かりません。それを見分けるのは O とオーバーレイの組織です。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a></p>
 
   <h2 id="unconfirmed">未確認になる理由（<code>unconfirmedBy</code>）</h2>
-  <p>未確認は、判定項目だけでは決めきれないものがすべて入る分類で、Registry の大半がここに入ります。そのため未確認のリモートには、理由を表す <code>unconfirmedBy</code> を付けています。理由は重複しません。次の表で最初に当てはまった行が、そのリモートの理由です。ほかの分類にはこのフィールドはありません。値はあらかじめ定義した固定の一覧なので、クライアントで集計や絞り込みに使えます（<code>reasons</code> の文章は人が読むためのものです）。</p>
+  <p>判定項目だけでは決めきれないリモートはすべて未確認と判定され、Registry の大半がここに入ります。そのため未確認と判定されたリモートには、理由を表す <code>unconfirmedBy</code> を付けています。理由は重複しません。次の表で最初に当てはまった行が、そのリモートの理由です。ほかの分類にはこのフィールドはありません。値はあらかじめ定義した固定の一覧なので、クライアントで集計や絞り込みに使えます（<code>reasons</code> の文章は人が読むためのものです）。</p>
   <div class="table-wrap">
     <table class="unconfirmed-by">
       <caption class="visually-hidden">未確認になる 5 つの理由と、それぞれの条件と実例</caption>
