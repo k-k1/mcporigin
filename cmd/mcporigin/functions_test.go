@@ -1,0 +1,104 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/reading"
+	"github.com/k-k1/mcporigin/internal/registry"
+)
+
+// The Functions in functions/ and the website's urlkey.js are tested in Node (functions/*.test.mjs)
+// against a feed that publish wrote, so that the shard layout they read is the one Go writes.
+func TestFunctions(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	// The Functions and urlkey.js are ES modules in .js files, which Node reads as such from 22.7.
+	v, _ := exec.Command(node, "--version").Output()
+	var major, minor int
+	if _, err := fmt.Sscanf(string(v), "v%d.%d", &major, &minor); err != nil || major < 22 || (major == 22 && minor < 7) {
+		t.Skipf("node %s is older than 22.7", strings.TrimSpace(string(v)))
+	}
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := func(u string) []registry.Remote { return []registry.Remote{{Type: "streamable-http", URL: u}} }
+	es := []registry.Entry{
+		{Name: "com.notion/mcp", Version: "2.0.0", Title: "Notion", Status: "active", Remotes: []registry.Remote{
+			{Type: "sse", URL: "https://mcp.notion.com/sse"},
+			{Type: "streamable-http", URL: "https://mcp.notion.com/mcp"},
+			{Type: "streamable-http", URL: "https://mcp.notion.com/v2/mcp"},
+		}},
+		{Name: "com.leaky/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://mcp.leaky.example/?token=s3cr3t-value")},
+		{Name: "com.pathleak/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://mcp.pathleak.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
+		{Name: "com.template/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://tenant.example/{tenant}/mcp")},
+	}
+	es = append(es,
+		registry.Entry{Name: "com.wild/a", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
+		registry.Entry{Name: "com.wild/b", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/acme/mcp")},
+		registry.Entry{Name: "com.lit/x", Version: "1", Status: "active", Remotes: remote("https://lit.example/%7Btenant%7D/mcp")},
+		registry.Entry{Name: "com.q1/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=1")},
+		registry.Entry{Name: "com.q2/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=2")},
+	)
+	for i := range 8 {
+		es = append(es, registry.Entry{Name: fmt.Sprintf("com.shared%d/x", i), Version: "1", Status: "active", Remotes: remote("https://shared.example/mcp?tools=x")})
+	}
+	rs := map[string]*reading.Reading{
+		"https://mcp.notion.com/mcp": {
+			URL: "https://mcp.notion.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+			AuthorizationServers: []string{"https://mcp.notion.com"}, Issuer: "https://mcp.notion.com", S256: true, DCR: true,
+		},
+	}
+	dir := filepath.Join(t.TempDir(), "public")
+	info := feed.Info{SchemaVersion: feed.SchemaVersion, SpecVersion: feed.SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z"}
+	if err := feed.Write(dir, feed.Build(es, ov, rs), info, 5, nil); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs", "functions/site.test.mjs")
+	cmd.Dir = filepath.Join("..", "..")
+	cmd.Env = append(os.Environ(), "MCPORIGIN_FEED="+dir)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node --test functions/: %v\n%s", err, out)
+	}
+	// A test that skips itself (for want of the feed) would pass without testing anything.
+	if !strings.Contains(string(out), "# skipped 0") {
+		t.Errorf("a test was skipped:\n%s", out)
+	}
+}
+
+// _routes.json sends the lookup and the Registry-shaped route to the Functions, and leaves the
+// pages, which are files, to the host: a catch-all that took them would answer every page with
+// the Function's 404.
+func TestRoutes(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "site", "_routes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/v0/servers", "/v0/servers/*", "/v0/lookup"} {
+		if !slices.Contains(r.Include, want) {
+			t.Errorf("_routes.json does not include %s: %v", want, r.Include)
+		}
+	}
+	if !slices.Contains(r.Exclude, "/v0/servers/pages/*") {
+		t.Errorf("_routes.json does not exclude the pages: %v", r.Exclude)
+	}
+}

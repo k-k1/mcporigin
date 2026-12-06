@@ -44,6 +44,12 @@ func RedactURL(raw string) string {
 	if i := strings.IndexByte(s[start:], '/'); i >= 0 {
 		end = start + i
 	}
+	// A browser reads a backslash in an authority as the start of the path: "https://good.example\\@other.example/x"
+	// is good.example's, but dropping the userinfo would publish other.example's. Lost, not
+	// republished as another host.
+	if strings.Contains(s[start:end], "\\") {
+		return Ellipsis
+	}
 	if end < len(s) {
 		segs := strings.Split(s[end:], "/")
 		for i, seg := range segs {
@@ -57,7 +63,7 @@ func RedactURL(raw string) string {
 		s = s[:start] + s[start+i+1:]
 	}
 	if hasQuery {
-		items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' })
+		items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' })
 		for i, it := range items {
 			if k, _, ok := strings.Cut(it, "="); ok && !opaque(k) {
 				items[i] = k + "=" + Ellipsis

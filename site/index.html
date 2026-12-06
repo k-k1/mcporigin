@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>mcporigin: who actually runs this MCP server?</title>
 <meta name="description" content="For every remote MCP server in the Official MCP Registry: do the published name, the host and the OAuth issuer belong to one party?">
 <meta name="color-scheme" content="light dark">
@@ -33,6 +34,20 @@
     </dl>
   </details>
 
+  <form id="check" class="check" aria-labelledby="check-title">
+    <h2 id="check-title">Check a server</h2>
+    <p>Paste a server's name (<code>com.notion/mcp</code>) or the URL from your client's configuration. Query values in a URL are replaced before anything is sent; do not paste other secrets.</p>
+    <div class="filters">
+      <div class="field grow">
+        <label for="check-input">Server name or URL</label>
+        <input id="check-input" type="text" autocomplete="off" spellcheck="false" placeholder="com.notion/mcp or https://mcp.notion.com/mcp" required>
+      </div>
+      <button type="submit">Check</button>
+    </div>
+  </form>
+  <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+
+  <h2>Search the catalog</h2>
   <form id="filters" class="filters" role="search">
     <div class="field grow">
       <label for="q">Search name, title or host</label>
@@ -61,7 +76,7 @@
   </form>
   <div class="scope">
     <p>The list holds the <em>notable</em> remotes: first-party, third-party and warnings of active and deprecated servers.</p>
-    <button id="load-all" type="button" disabled>Search all servers <span class="muted">(about 2 MB)</span></button>
+    <button id="load-all" type="button" disabled>Search all servers <span id="all-size" class="muted"></span></button>
     <p id="all-note" class="muted" aria-live="polite"></p>
   </div>
 

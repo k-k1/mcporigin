@@ -68,6 +68,12 @@ export async function shardOf(name) {
   return new Uint8Array(digest)[0].toString(16).padStart(2, "0");
 }
 
+/** formatBytes writes a size as KiB or MiB. */
+export function formatBytes(bytes) {
+  const MIB = 1024 * 1024;
+  return bytes >= MIB ? `${(bytes / MIB).toFixed(1)} MiB` : `${Math.max(1, Math.round(bytes / 1024))} KiB`;
+}
+
 export function formatTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);

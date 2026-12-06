@@ -158,9 +158,12 @@ catalog and the publication info. The schema is published with the feed, at its 
 |---|---|
 | `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
 | `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
+| `/v0/by-url/<shard>.json` | Every judged remote, by URL (`$defs/byUrlShard`): `{info, urls: {normalised URL: [{name, index}]}}`. See By URL. |
+| `/v0/lookup?name=<name>`, `/v0/lookup?url=<url>` | Not files: a function over the two kinds of shard that answers one question with one server (or the servers that publish a URL). See Lookup. |
+| `/v0/servers/{name}/versions/latest` | Not a file either: the Registry's own route for one server, answered from its by-name shard. See Lookup. |
 | `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
 | `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
-| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts. |
+| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3). No other file carries either: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -180,6 +183,112 @@ and the client discards what it collected and restarts from page `0`.
 UTF-8 bytes: `com.notion/mcp` hashes to `5604fe60…`, so it is in `/v0/by-name/56.json` under the
 key `com.notion/mcp`. 256 shards hold every server exactly once, which a lookup by name needs
 without one file per server (the host allows 20,000 files a site).
+
+**By URL.** A remote's key is its URL, normalised (below), and its shard is the first two lower-case
+hex digits of the SHA-256 of the key's *host* (lower case, ASCII, no port). 256 shards hold every
+judged remote exactly once, as `{name, index}` (the server's name and the remote's index in the
+Registry's `remotes[]`, as on a page), sorted by name then index; the keys of a shard are the
+normalised URLs on the hosts that hash to it. Keying by host keeps a platform's thousand URLs in
+one file with its other hosts' and lets a reader that finds no exact key look at the one host's keys
+only. A remote whose URL has no key (below; a URL published as `…`) is not in the index; the by-url
+shards hold `remotes` entries less those.
+
+*Normalisation.* The URL is read as written, not through a URL parser, whose repairs differ from one
+runtime to the next, and its key is its own normal form: normalising a key gives the key. The key
+is `scheme://host[:port]`, the path and the query, where
+
+- the scheme is `http` or `https` (any case); anything else has no key. The userinfo and the
+  fragment are dropped;
+- the host is built in this order, by hand in both implementations (a URL parser's repairs, such as
+  turning `127.1` into `127.0.0.1`, are never applied): the ideographic and fullwidth full stops
+  (U+3002, U+FF0E, U+FF61) become `.`; NFKC and lower case; one trailing dot is dropped; a host
+  that is not ASCII or has an `xn--` label goes through IDNA to its ASCII form. Every label is 1 to
+  63 letters, digits and hyphens, neither starting nor ending with a hyphen, with `--` at its third
+  and fourth places only in `xn--`; the host is at most 253 characters. An IPv6 literal, a variable,
+  `_` or a `%` have no key. A last label that starts with a digit is accepted only in a dotted quad
+  of canonical octets (`1.2.3.4`: not `0x7f.1`, `127.1`, `01.2.3.4`), checked after NFKC and again
+  after IDNA (so `１２７.１` and `127。0。0。1` are decided by what they say, not by a repair);
+- a backslash in the authority, which a browser reads as the start of the path
+  (`https://good.example\@other.example/` is good.example's), has no key, and `RedactURL`
+  publishes such a URL as `…` instead of dropping the "userinfo" and naming another host; a `%5C`
+  is an ordinary escape;
+- the port is decimal, 0 to 65535 with leading zeros dropped, and left out when it is the scheme's
+  default (`443` for `https`, `80` for `http`) or empty;
+- the path is split at `/` and trailing empty segments are dropped, so `https://h.example/` is
+  `https://h.example` and `/mcp/` is `/mcp`; `.` and `..` segments are not resolved;
+- each path segment and query key is written as follows: a `%XX` escape of an unreserved character
+  (letter, digit, `-`, `.`, `_`, `~`) is decoded, any other escape is kept with its hex in upper
+  case (`%2F` stays), and every byte that is not printable ASCII or is one of `"`, `<`, `>`, `\`,
+  `^`, `` ` ``, `|` (a space, UTF-8 bytes) is written as `%XX`; so a key has no space,
+  no backslash and no control character, and reads back as itself. A `%` not followed by two hex
+  digits has no key. The text `…` alone, as a whole segment or key, is the redaction marker and is
+  kept as it is; `%E2%80%A6` is an ordinary escape;
+- every query value is replaced by `…` and a query item without `=` is `…` whole, items being
+  separated by `&` only (a `;` belongs to the key or the value it is in, as `URLSearchParams` reads it,
+  so that no part of a value is ever published as a key) and written with `&`, in the order given. That is the published form
+  (Redaction), so the key of a user's real URL with its real token is the key of the redacted one.
+
+A key is at most 2,048 characters (`MaxKeyLength`); a URL whose key would be longer has none. The
+same limit applies to what publish indexes, what the website sends and what the function accepts, so
+a URL is refused or served alike by all three; the raw `url` parameter itself may be up to 8,192
+characters.
+
+`internal/feed/testdata/urlkeys.json` holds the cases; the publisher (`NormalizeURL`) and the
+website and function (`site/assets/urlkey.js`) are both tested against it, and for every case that
+the key normalises to itself.
+
+*Matching.* A key matches an indexed one when they are equal, or when every difference is a
+wildcard in the indexed key standing for the key's own: a path segment `…` (the
+feed replaced a segment that may be a credential, Redaction) or a segment that is a template
+variable written with literal braces (`{tenant}`, which the Registry allows in a remote's URL)
+matches any one segment; a query item `…` matches any one item, and `…=…` any item with a value. A
+literal `%7Btenant%7D` is not a variable. The scheme, the host and the port, the number of segments
+and the number of query items must be equal. Matching stays within one host's keys.
+
+A match is `exact` only when the keys are equal and the indexed key lost nothing to redaction: it
+has no query (a query's values are never published, so `?a=1` and `?a=2` have one key), no `…`
+segment and no template variable. Every other match is a `candidate`, equal keys included: the URL
+may be another remote than the user's, and a client shows it as "may be". Order: exact, then
+candidates whose key equals the URL's, then the wildcard ones; each by name, then index.
+
+**Lookup.** `GET /v0/lookup?name=<name>` and `GET /v0/lookup?url=<url>` (a function; `_routes.json`
+sends only `/v0/servers`, `/v0/servers/*` and `/v0/lookup` to it, and leaves `/v0/servers/pages/*`
+to the files). Exactly one of the two parameters, once. The answer is JSON with the files'
+headers: `{info, servers: [entry…]}`, `info` the publication's and each entry as on a page.
+
+- By name: the by-name shard's entry for the name, matched exactly (one read). A name is 1 to 256
+  characters without control characters.
+- By URL: the URL (at most 2,048 characters, with a key as above) is normalised, the by-url shard of
+  its host read, every indexed key that matches it collected, and the by-name shards of the first
+  five servers read (each shard once). Servers with an exact match come first, then the others,
+  each group by name. The answer adds `url` (the key it was matched as), `total` (every server
+  that publishes a matching URL, which can be a thousand for a platform's own) and `matches`
+  (`{name, index, match}` for the matched remotes of the servers shown, `match` being `exact` or
+  `candidate`, so a URL with a query is never better than a candidate). At most five servers are shown, so that an answer costs at most six reads of files
+  of about 300 KiB.
+- The answer is trusted only when the files agree: every by-name shard read has the by-url shard's
+  `info.generatedAt`, every server it names is there, and each matched remote is at its `index`
+  with a URL whose key is the indexed key. Otherwise a deploy replaced the files between the reads
+  and the answer is `502`, not a result.
+- `404` when no server has the name, or no remote matches the URL; `400` for a missing, repeated or
+  malformed query, or a URL with no key; `405` for anything but `GET` and `HEAD` (with `Allow`);
+  `502` when a file that should be there is not, is not the JSON it should be, or the files
+  disagree as above, or the index or an entry lacks what an answer needs (a list of `{name,
+  index}` at the matched key; an entry with its server's name and version and remotes that each
+  have an `index`, a `url` and a `tier`): a broken publication, never a missing server and never
+  the client's fault. Errors are
+  `{"status": …, "error": "…"}` with a fixed message for a 502, `Cache-Control: no-store`.
+- The paths the function reads are `/v0/by-name/<xx>.json` and `/v0/by-url/<xx>.json` with `<xx>`
+  from a digest: nothing in the request is ever part of a path. A client that sends a URL sends it
+  in a request, which a host may log: the website's check box sends the key, whose query values are
+  already `…`, and takes a link's URL from a fragment (`/#check=…`), never from the query, whose
+  page request is the server's.
+
+`GET /v0/servers/{name}/versions/latest` is the Registry's own route, for clients written for it:
+`{name}` URL-encoded (`com.notion%2Fmcp`; a `/` that was not encoded is read too), the answer the
+entry alone (`{server, _meta}`, as the Registry's route answers). Only the one version a
+publication holds is served: `latest`, or that version's own string; any other version, and
+`/versions` itself, answer 404.
 
 **Host limits.** The host (Cloudflare Pages) serves at most 25 MiB a file and 20,000 files a site.
 `publish` fails, leaving the previous publication in place, when any file would exceed either, and
@@ -275,12 +384,17 @@ values and detail, are on its page and in its shard.
 Measured on 2026-12-06 (59,399 servers, 60,835 remotes): the catalog 20.1 MiB in 6 parts of 3.2
 to 3.6 MiB (2.0 MiB gzipped in all), where `api.json` was 20.1 MiB; `notable.json` 4.6 MiB
 (0.4 MiB gzipped) for 11,581 remotes of 11,418 servers, where it was 10.9 MiB (0.9 MiB
-gzipped). The files are not shipped compressed: the host compresses on the fly.
+gzipped); the by-url shards 5.8 MiB in all, the largest 0.33 MiB. The files are not shipped
+compressed: the host compresses on the fly. `/v0/origin.json` states these sizes (`catalog[].bytes`
+and `notable.bytes`), so that no page needs to repeat a figure that would go stale.
 
 ### Versions
 
 `schemaVersion` changes when a field is removed or changes meaning; adding an optional field does
 not change it. A client should ignore fields it does not know.
+
+Adding `/v0/by-url/`, `/v0/lookup`, the Registry-shaped `/v0/servers/{name}/versions/latest` and
+`notable` in `origin.json` changed no existing field, so `schemaVersion` stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details
