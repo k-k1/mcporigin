@@ -3,7 +3,7 @@
 // answer is {info, servers: [entry…]} with entries as on a page (SPEC.md, Feed, Lookup).
 // 400 for a missing, doubled or malformed query, 404 for a server or URL that is not published.
 import { problem, notAllowed, ok } from "../_lib/http.js";
-import { LookupError, lookupName, lookupURL } from "../_lib/lookup.js";
+import { failure, lookupName, lookupURL, reader } from "../_lib/lookup.js";
 
 export async function onRequest({ request, env }) {
   const refused = notAllowed(request);
@@ -15,9 +15,9 @@ export async function onRequest({ request, env }) {
     return problem(400, "give exactly one of name=<server name> and url=<remote URL>");
   }
   try {
-    return ok(request, names.length ? await lookupName(env, url.origin, names[0]) : await lookupURL(env, url.origin, urls[0]));
+    const rd = reader(env, url.origin);
+    return ok(request, names.length ? await lookupName(rd, names[0]) : await lookupURL(rd, urls[0]));
   } catch (e) {
-    if (e instanceof LookupError) return problem(e.status, e.message);
-    throw e;
+    return failure(e, problem);
   }
 }

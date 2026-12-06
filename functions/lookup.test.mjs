@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { normaliseURL, keyMatches } from "../site/assets/urlkey.js";
+import { normaliseURL, keyMatches, shardOf } from "../site/assets/urlkey.js";
 import { onRequest as lookup } from "./v0/lookup.js";
 import { onRequest as registry } from "./v0/servers/[[path]].js";
 import { onRequest as servers } from "./v0/servers.js";
@@ -144,7 +144,7 @@ test("lookup by URL", { skip }, async () => {
     assert.equal(res.status, 200, input);
     assert.equal(body.url, want, input);
     assert.equal(body.total, 1);
-    assert.deepEqual(body.matches, [{ name: "com.notion/mcp", index: 1 }]);
+    assert.deepEqual(body.matches, [{ name: "com.notion/mcp", index: 1, match: "exact" }]);
     assert.equal(body.servers[0].server.name, "com.notion/mcp");
     assert.equal(reads.length, 2, "one by-url and one by-name read");
   }
@@ -165,6 +165,28 @@ test("lookup by URL: a query value and a credential in the path still match", { 
   r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://tenant.example/acme/mcp"));
   assert.equal(r.res.status, 200);
   assert.equal(r.body.servers[0].server.name, "com.template/mcp");
+});
+
+test("lookup by URL: an exact match comes before one the index lost information for", { skip }, async () => {
+  // The feed holds https://wild.example/s/…/mcp (com.wild/a, whose real segment was redacted)
+  // and https://wild.example/s/acme/mcp (com.wild/b).
+  let r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://wild.example/s/acme/mcp"));
+  assert.equal(r.res.status, 200);
+  assert.deepEqual(r.body.matches, [
+    { name: "com.wild/b", index: 0, match: "exact" },
+    { name: "com.wild/a", index: 0, match: "candidate" },
+  ]);
+  assert.deepEqual(r.body.servers.map((x) => x.server.name), ["com.wild/b", "com.wild/a"]);
+  r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://wild.example/s/other/mcp"));
+  assert.deepEqual(r.body.matches, [{ name: "com.wild/a", index: 0, match: "candidate" }]);
+  // A literal "%7Btenant%7D" is not a template variable.
+  r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://lit.example/acme/mcp"));
+  assert.equal(r.res.status, 404);
+  r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://lit.example/%7Btenant%7D/mcp"));
+  assert.deepEqual(r.body.matches, [{ name: "com.lit/x", index: 0, match: "exact" }]);
+  // Two servers whose URLs differ in a query value only share one key: both exact.
+  r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://q.example/mcp?a=3"));
+  assert.deepEqual(r.body.matches.map((m) => [m.name, m.match]), [["com.q1/x", "exact"], ["com.q2/x", "exact"]]);
 });
 
 test("lookup by URL: a URL many servers publish is cut, and says so", { skip }, async () => {
@@ -231,4 +253,82 @@ test("/v0/servers still pages", { skip }, async () => {
     assert.ok(r.body.servers.length > 0, path);
   }
   assert.equal((await call(registry, "/v0/servers?cursor=x")).res.status, 400);
+});
+
+// An in-memory host for the shards that the stale-index and broken-file tests build.
+function memEnv(files) {
+  return {
+    ASSETS: {
+      async fetch(request) {
+        const f = files[new URL(request.url).pathname];
+        if (f === undefined) return new Response("<!doctype html>", { status: 404, headers: { "Content-Type": "text/html" } });
+        return new Response(typeof f === "string" ? f : JSON.stringify(f), { headers: { "Content-Type": "application/json" } });
+      },
+    },
+  };
+}
+
+const entry = (name, url, index = 0) => ({
+  server: { name, version: "1", remotes: [{ type: "streamable-http", url }] },
+  _meta: { "dev.mcporigin/origin": { remotes: [{ index, url, tier: "unconfirmed" }] } },
+});
+
+async function stale(index, names) {
+  const files = {};
+  const host = "https://old.example";
+  files[`/v0/by-url/${await shardOf("old.example")}.json`] = { info: { generatedAt: index }, urls: { [host + "/mcp"]: [{ name: "a", index: 0 }, { name: "b", index: 0 }] } };
+  for (const [name, e] of Object.entries(names)) {
+    const p = `/v0/by-name/${await shardOf(name)}.json`;
+    files[p] ??= { info: { generatedAt: e.at }, servers: {} };
+    if (e.entry) files[p].servers[name] = e.entry;
+  }
+  const res = await lookup({ request: new Request(ORIGIN + "/v0/lookup?url=" + encodeURIComponent(host + "/mcp")), env: memEnv(files) });
+  return { res, body: await res.json() };
+}
+
+test("an index of another publication than its shards is a 502, not a result", async () => {
+  const ok = { a: { at: "g1", entry: entry("a", "https://old.example/mcp") }, b: { at: "g1", entry: entry("b", "https://old.example/mcp") } };
+  assert.equal((await stale("g1", ok)).res.status, 200);
+  // a newer by-name shard, with a moved and a deleted server
+  const newer = { a: { at: "g2", entry: entry("a", "https://other.example/mcp") }, b: { at: "g2" } };
+  let r = await stale("g1", newer);
+  assert.equal(r.res.status, 502);
+  assert.equal(r.res.headers.get("Cache-Control"), "no-store");
+  // the same publication, but a remote that is not at its index, or whose URL is another
+  r = await stale("g1", { ...ok, a: { at: "g1", entry: entry("a", "https://other.example/mcp") } });
+  assert.equal(r.res.status, 502);
+  r = await stale("g1", { ...ok, b: { at: "g1", entry: entry("b", "https://old.example/mcp", 3) } });
+  assert.equal(r.res.status, 502);
+  // a server the index names that is not there
+  r = await stale("g1", { ...ok, b: { at: "g1" } });
+  assert.equal(r.res.status, 502);
+});
+
+test("broken files are a JSON 502 with a fixed message", async () => {
+  const shard = `/v0/by-name/${await shardOf("com.notion/mcp")}.json`;
+  const q = "/v0/lookup?name=com.notion%2Fmcp";
+  for (const body of ["{", "{}", "[]", "null", { info: { generatedAt: "g" }, servers: [] }, { info: { generatedAt: "g" }, servers: { "com.notion/mcp": {} } }]) {
+    const res = await lookup({ request: new Request(ORIGIN + q), env: memEnv({ [shard]: body }) });
+    const j = await res.json();
+    assert.equal(res.status, 502, JSON.stringify(body));
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.match(res.headers.get("Content-Type"), /json/);
+    assert.equal(j.status, 502);
+    assert.ok(!/Syntax|Type|undefined/.test(j.error), j.error);
+  }
+  const thrown = { ASSETS: { fetch: async () => { throw new Error("boom at /secret/path"); } } };
+  const res = await lookup({ request: new Request(ORIGIN + q), env: thrown });
+  assert.equal(res.status, 502);
+  assert.ok(!(await res.text()).includes("boom"));
+});
+
+test("405 is JSON, not cached, and says what is allowed", { skip }, async () => {
+  for (const fn of [lookup, registry]) {
+    const { res, body } = await call(fn, "/v0/lookup?name=x", { method: "POST" });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get("Allow"), "GET, HEAD");
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.match(res.headers.get("Content-Type"), /json/);
+    assert.equal(body.status, 405);
+  }
 });

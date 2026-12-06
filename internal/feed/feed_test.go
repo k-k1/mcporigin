@@ -459,9 +459,15 @@ func TestSchema(t *testing.T) {
 			t.Errorf("%s accepts a notable size in its info", c.rel)
 		}
 	}
-	noNotable := strings.Replace(readFileString(t, filepath.Join(dir, InfoFile)), `"notable"`, `"notables"`, 1)
-	if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(noNotable)); schema("publication").Validate(inst) == nil {
-		t.Error("publication accepts origin.json without notable")
+	// An origin.json of the same schemaVersion from before notable existed is still valid.
+	var old map[string]any
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &old); err != nil {
+		t.Fatal(err)
+	}
+	delete(old, "notable")
+	ob, _ := json.Marshal(old)
+	if inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(ob)); schema("publication").Validate(inst) != nil {
+		t.Error("publication refuses an origin.json without notable")
 	}
 
 	// The root is the origin object of one server.

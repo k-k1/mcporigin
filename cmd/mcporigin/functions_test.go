@@ -44,6 +44,13 @@ func TestFunctions(t *testing.T) {
 		{Name: "com.pathleak/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://mcp.pathleak.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
 		{Name: "com.template/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://tenant.example/{tenant}/mcp")},
 	}
+	es = append(es,
+		registry.Entry{Name: "com.wild/a", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
+		registry.Entry{Name: "com.wild/b", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/acme/mcp")},
+		registry.Entry{Name: "com.lit/x", Version: "1", Status: "active", Remotes: remote("https://lit.example/%7Btenant%7D/mcp")},
+		registry.Entry{Name: "com.q1/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=1")},
+		registry.Entry{Name: "com.q2/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=2")},
+	)
 	for i := range 8 {
 		es = append(es, registry.Entry{Name: fmt.Sprintf("com.shared%d/x", i), Version: "1", Status: "active", Remotes: remote("https://shared.example/mcp?tools=x")})
 	}
@@ -58,7 +65,7 @@ func TestFunctions(t *testing.T) {
 	if err := feed.Write(dir, feed.Build(es, ov, rs), info, 5, nil); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs")
+	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs", "functions/site.test.mjs")
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Env = append(os.Environ(), "MCPORIGIN_FEED="+dir)
 	out, err := cmd.CombinedOutput()

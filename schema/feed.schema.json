@@ -552,7 +552,7 @@
           }
         },
         "notable": {
-          "description": "v0/origin.json only (required there, see publication; absent from every other file): notable.json's size and how many servers and remotes it lists, so that a page can say what a client is about to load.",
+          "description": "v0/origin.json only (absent from every other file; publish always writes it, but it is optional because it was added within schemaVersion 3): notable.json's size and how many servers and remotes it lists, so that a page can say what a client is about to load.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -582,15 +582,14 @@
       }
     },
     "publication": {
-      "description": "v0/origin.json: the publication info, which alone lists the catalog's parts and sizes notable.json.",
+      "description": "v0/origin.json: the publication info, which alone lists the catalog's parts and sizes notable.json. publish always writes notable; it is not required here because it was added within schemaVersion 3, and an origin.json of the same version without it is still valid.",
       "allOf": [
         {
           "$ref": "#/$defs/info"
         }
       ],
       "required": [
-        "catalog",
-        "notable"
+        "catalog"
       ]
     },
     "sharedInfo": {

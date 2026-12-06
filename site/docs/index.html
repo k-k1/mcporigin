@@ -53,30 +53,41 @@
   <p><strong>Call</strong> <code>GET /v0/lookup?url=&lt;remote URL&gt;</code>, with the URL a client's configuration holds, URL-encoded.</p>
 <pre><code>curl -sG https://mcporigin.dev/v0/lookup --data-urlencode 'url=https://mcp.notion.com/mcp' \
   | jq '{url, total, matches, servers: [.servers[].server.name]}'</code></pre>
-  <p><strong>Read</strong> <code>servers</code>, which holds the server or servers that publish this URL, and <code>matches</code>, which says which of their remotes (<code>name</code> and <code>index</code> in <code>remotes[]</code>) the URL is: read that remote, as <a href="#first-party">above</a>. <code>url</code> is the form your URL was matched in. <code>total</code> counts every server that publishes it; an answer holds at most 5, by name, and a URL a platform publishes for a thousand servers says <code>total: 1000</code> and gives five. Where the answer holds <em>no</em> server, nobody has published that URL to the Registry: that is not a verdict on it.</p>
+  <p><strong>Read</strong> <code>servers</code>, which holds the server or servers that publish this URL, and <code>matches</code>, which says which of their remotes (<code>name</code> and <code>index</code> in <code>remotes[]</code>) the URL is, and how sure that is (<code>match</code>, <a href="#candidates">below</a>): read that remote, as <a href="#first-party">above</a>. <code>url</code> is the form your URL was matched in. <code>total</code> counts every server that publishes it; an answer holds at most 5 (exact matches first, then by name), and a URL a platform publishes for a thousand servers says <code>total: 1000</code> and gives five. Where the answer holds <em>no</em> server, nobody has published that URL to the Registry: that is not a verdict on it.</p>
   <ul>
-    <li><strong>200</strong> <code>{info, url, total, servers, matches}</code>; <strong>404</strong> no server publishes it; <strong>400</strong> not an <code>http</code> or <code>https</code> URL with a host, or too long.</li>
+    <li><strong>200</strong> <code>{info, url, total, servers, matches}</code>; <strong>404</strong> no server publishes it; <strong>400</strong> not an <code>http</code> or <code>https</code> URL with a plain host name, or too long; <strong>502</strong> the files of the publication did not agree (a deploy between two reads): try again.</li>
   </ul>
   <h3>How a URL is matched</h3>
   <p>The feed publishes every URL <a href="#redaction">redacted</a>, so the lookup matches on the redacted form, and your real URL, with its real token, finds it:</p>
   <ul>
-    <li>The scheme and host are compared in lower case, the host in its ASCII (IDNA) form, without a trailing dot. A port is compared unless it is the scheme's default (<code>:443</code> for <code>https</code>, <code>:80</code> for <code>http</code>). Userinfo and a fragment are ignored.</li>
+    <li>The scheme and host are compared in lower case, the host in its ASCII (IDNA) form, without a trailing dot. Hosts are plain DNS names or dotted-quad IPv4 addresses: an IPv6 literal, a name with <code>_</code>, an unusual spelling of an IP address or a malformed <code>%</code> escape has no key (400). A port is compared unless it is the scheme's default (<code>:443</code> for <code>https</code>, <code>:80</code> for <code>http</code>). Userinfo and a fragment are ignored.</li>
+    <li>Paths are read as written: <code>%41</code> and <code>A</code> are one, <code>%2F</code> stays an escaped slash, and <code>/a/../b</code> is not resolved.</li>
     <li>A trailing <code>/</code> does not matter: <code>https://h.example/</code> and <code>https://h.example</code> are one URL, and so are <code>/mcp</code> and <code>/mcp/</code>.</li>
     <li>Every query value is ignored, as the feed holds <code>?token=…</code>. Keys and their order count, and a query is there or not: <code>/mcp</code> and <code>/mcp?x=1</code> are different URLs.</li>
-    <li>A path segment the feed replaced by <code>…</code> (it may have been a credential, see <a href="#redaction">Redaction</a>) matches whatever segment your URL has there, and so does a Registry URL's template variable such as <code>{tenant}</code>. Nothing else is fuzzy: another path, another host, another scheme is another URL.</li>
+    <li>A path segment the feed replaced by <code>…</code> (it may have been a credential, see <a href="#redaction">Redaction</a>) matches whatever segment your URL has there, and so does a Registry URL's template variable such as <code>{tenant}</code>. Nothing else is fuzzy: another path, another host, another scheme is another URL. A literal <code>%7Btenant%7D</code> is just text.</li>
     <li>A remote with a variable in its host (<code>https://{region}.h.example/mcp</code>) is not in the index; neither is one the feed published as <code>…</code>.</li>
   </ul>
-  <p><strong>Do not send a real token to check a URL.</strong> The lookup is a GET: the URL you give is in the request, and so in any log on the way. Put <code>…</code> where a secret is (<code>?token=…</code>, <code>/s/…/mcp</code>); it matches the same. The check box on the <a href="/">home page</a> replaces query values before it sends anything.</p>
+  <h3 id="candidates">Exact and candidate matches</h3>
+  <p>Where the published URL is the same as yours, <code>match</code> is <code>exact</code>. Where the feed lost information (a <code>…</code> or a <code>{variable}</code> stands where your URL has a value), another remote could look the same, so <code>match</code> is <code>candidate</code>: show it as "may be". Exact matches come first, and fill the five places first. A server can be an exact match in one remote and a candidate in another; read each <code>matches</code> entry.</p>
+  <p><strong>Do not send a real token to check a URL.</strong> The lookup is a GET: the URL you give is in the request, and so in any log on the way. Put <code>…</code> where a secret is (<code>?token=…</code>, <code>/s/…/mcp</code>); it matches the same. The check box on the <a href="/">home page</a> replaces query values before it sends anything (a token in the <em>path</em> it still sends, as typed). To link to a check, put it after a <code>#</code>, which a server never receives: <code>/#check=https://mcp.notion.com/mcp</code>. <code>/?check=com.notion/mcp</code> works for a server name only, because the query of a page request is already in the server's hands.</p>
 
   <h2 id="everything">Get everything</h2>
   <p><strong>Call</strong> <code>GET /v0/origin.json</code>, then every part it lists in <code>catalog</code>. The parts hold every server, flat: <span data-live="catalog-total">…</span> in all, before the host compresses them (send <code>Accept-Encoding</code>).</p>
 <pre><code>async function everything(base = "https://mcporigin.dev") {
   for (let attempt = 0; attempt &lt; 3; attempt++) {
-    const origin = await (await fetch(`${base}/v0/origin.json`, { cache: "no-store" })).json();
-    const parts = await Promise.all(origin.catalog.map(async (p) =&gt; (await fetch(base + p.path)).json()));
-    const consistent = parts.every((d) =&gt; d.info.generatedAt === origin.generatedAt);
-    const servers = parts.flatMap((d) =&gt; d.servers);
-    if (consistent &amp;&amp; servers.length === origin.servers) return { origin, servers };
+    try {
+      const get = async (path) =&gt; {
+        const res = await fetch(base + path, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+        return res.json();
+      };
+      const origin = await get("/v0/origin.json");
+      const parts = await Promise.all(origin.catalog.map((p) =&gt; get(p.path)));
+      const servers = parts.flatMap((d) =&gt; d.servers);
+      if (parts.every((d) =&gt; d.info.generatedAt === origin.generatedAt) &amp;&amp; servers.length === origin.servers) {
+        return { origin, servers };
+      }
+    } catch {} // a failed request or bad JSON: the same as a mismatch
     // a new publication replaced the files while we read: start again
   }
   throw new Error("the feed kept changing; try again later");
@@ -151,7 +162,7 @@ curl -s "https://mcporigin.dev/v0/by-name/$shard.json" \
   return new Uint8Array(digest)[0].toString(16).padStart(2, "0");
 }
 const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await shardOf("mcp.notion.com")}.json`)).json();
-urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 1 }]</code></pre>
+urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>The matching rules that go past equality (a <code>…</code> segment standing for any segment) are in <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>, which the website and the lookup run, and in <code>SPEC.md</code>.</p>
 
   <h2 id="files">Every file</h2>

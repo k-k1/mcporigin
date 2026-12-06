@@ -2,9 +2,11 @@ package feed
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +42,12 @@ func TestNormalizeURL(t *testing.T) {
 		}
 		if ok && (host != c.Host || key != c.Key) {
 			t.Errorf("NormalizeURL(%q) = %q, %q; want %q, %q", c.Input, host, key, c.Host, c.Key)
+		}
+		// A key is its own normal form: the website sends one, the Function normalises it again.
+		if ok {
+			if h2, k2, ok2 := NormalizeURL(key); !ok2 || h2 != host || k2 != key {
+				t.Errorf("NormalizeURL(%q) = %q, %q, %v: not a fixed point", key, h2, k2, ok2)
+			}
 		}
 	}
 }
@@ -134,5 +142,45 @@ func TestURLIndexOrder(t *testing.T) {
 	}
 	if want := []URLRef{{"com.a/x", 1}, {"com.a/x", 3}, {"com.b/x", 0}}; !slices.Equal(sf.URLs[key], want) {
 		t.Errorf("%v, want %v", sf.URLs[key], want)
+	}
+}
+
+// Keys of URLs with characters a schema pattern or a re-normalisation could trip on (a space, a
+// backslash, a semicolon, a control character, non-ASCII) are published, are valid by the
+// schema, and read back as the same key.
+func TestURLIndexUnusualKeys(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	urls := []string{
+		"https://h.example/a b/c", "https://h.example/a\\b", "https://h.example/a%20", "https://h.example/a%09b",
+		"https://h.example/m?a%3Bb=v", "https://h.example/ü?ü=1", "https://h.example/s/…/mcp",
+	}
+	var servers []Server
+	for i, u := range urls {
+		servers = append(servers, Server{
+			Server: ServerJSON{Name: fmt.Sprintf("com.u%d/x", i), Version: "1", Remotes: []RemoteJSON{{Type: "streamable-http", URL: u}}},
+			Meta:   ServerMeta{Origin: Origin{Remotes: []RemoteOrigin{{Index: 0, URL: u}}}},
+		})
+	}
+	if err := Write(dir, servers, Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z", Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32)}}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	schema := compileSchema(t)
+	files, _ := filepath.Glob(filepath.Join(dir, ByURLDir, "*.json"))
+	n := 0
+	for _, f := range files {
+		validateFile(t, schema("byUrlShard"), f)
+		var sf URLShardFile
+		if err := json.Unmarshal([]byte(readFileString(t, f)), &sf); err != nil {
+			t.Fatal(err)
+		}
+		for key := range sf.URLs {
+			n++
+			if _, k, ok := NormalizeURL(key); !ok || k != key {
+				t.Errorf("key %q reads back as %q (%v)", key, k, ok)
+			}
+		}
+	}
+	if n != len(urls) {
+		t.Errorf("%d keys, want %d", n, len(urls))
 	}
 }

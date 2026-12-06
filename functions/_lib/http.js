@@ -16,10 +16,12 @@ export function problem(status, message) {
   });
 }
 
-/** notAllowed is the answer to anything but GET and HEAD, or null for those. */
+/** notAllowed is the JSON answer to anything but GET and HEAD, or null for those. */
 export function notAllowed(request) {
   if (request.method === "GET" || request.method === "HEAD") return null;
-  return new Response(null, { status: 405, headers: { ...HEADERS, Allow: "GET, HEAD" } });
+  const res = problem(405, "only GET and HEAD are served");
+  res.headers.set("Allow", "GET, HEAD");
+  return res;
 }
 
 /** ok answers 200 with body as JSON (no body for HEAD). */
