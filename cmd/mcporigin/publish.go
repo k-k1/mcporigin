@@ -72,7 +72,11 @@ func runPublish(args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
 	// Write refuses a file over the host's cap; warn well before any file gets there.
-	return warnLarge(*out, os.Stderr)
+	// The publication is already in place: a failed walk is a missed warning, not a failed publish.
+	if err := warnLarge(*out, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "publish: warning: could not check file sizes: %v\n", err)
+	}
+	return nil
 }
 
 // warnLarge reports every file under dir larger than warnBytes.

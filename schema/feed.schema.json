@@ -524,7 +524,7 @@
           "minimum": 0
         },
         "catalog": {
-          "description": "v0/origin.json only: the catalog's parts, in order. A part is one publication with this info when its info.generatedAt is the same.",
+          "description": "v0/origin.json only (required there, see publication; absent from every other file): the catalog's parts, in order. A part is from this publication when its info.generatedAt is the same.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -552,6 +552,17 @@
           }
         }
       }
+    },
+    "publication": {
+      "description": "v0/origin.json: the publication info, which alone lists the catalog's parts.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/info"
+        }
+      ],
+      "required": [
+        "catalog"
+      ]
     },
     "server": {
       "description": "A server entry as the Registry's generic API lists it. server is the subset of server.json mcporigin keeps (name, version, title, description, websiteUrl, remotes with type and redacted url); read the full server.json from the Registry.",
@@ -704,7 +715,18 @@
       ],
       "properties": {
         "info": {
-          "$ref": "#/$defs/info"
+          "allOf": [
+            {
+              "$ref": "#/$defs/info"
+            },
+            {
+              "not": {
+                "required": [
+                  "catalog"
+                ]
+              }
+            }
+          ]
         },
         "servers": {
           "type": "array",
@@ -1035,6 +1057,13 @@
           "allOf": [
             {
               "$ref": "#/$defs/info"
+            },
+            {
+              "not": {
+                "required": [
+                  "catalog"
+                ]
+              }
             }
           ],
           "required": [

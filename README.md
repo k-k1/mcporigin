@@ -52,7 +52,7 @@ first-party, or why it is not.
 - `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
   the fields a list shows (facts reduced to their results, the reasons, the reading);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
-  parts of 10,000 servers so that no file nears the host's 25 MiB cap;
+  parts of 10,000 servers so that no file nears the host's 25 MiB cap (this replaces `api.json`: read `catalog` in `origin.json`, then each part);
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
   parts, and the schema.
 

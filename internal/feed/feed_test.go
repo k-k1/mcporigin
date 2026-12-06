@@ -393,7 +393,32 @@ func TestSchema(t *testing.T) {
 	for _, p := range parts {
 		validateFile(t, schema("dump"), p)
 	}
-	validateFile(t, schema("info"), filepath.Join(dir, InfoFile))
+	validateFile(t, schema("publication"), filepath.Join(dir, InfoFile))
+	// origin.json must list the parts, and no other file may.
+	for doc, want := range map[string]bool{
+		`{"schemaVersion":3,"specVersion":"x","generatedAt":"2026-12-06T00:00:00Z","overlay":{"sha256":"` + strings.Repeat("ab", 32) + `"},"servers":0,"remotes":0}`: false,
+	} {
+		inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(doc))
+		if (schema("publication").Validate(inst) == nil) != want {
+			t.Errorf("publication accepts an info without catalog: %s", doc)
+		}
+	}
+	withCatalog := strings.Replace(readFileString(t, filepath.Join(dir, InfoFile)), `"catalog"`, `"catalogs"`, 1)
+	if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(withCatalog)); schema("publication").Validate(inst) == nil {
+		t.Error("publication accepts origin.json without catalog")
+	}
+	// A part or notable.json with a catalog list in its info is refused.
+	for _, rel := range []string{"v0/catalog/0.json", NotableFile} {
+		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(rel)))
+		b = strings.Replace(b, `"info":{`, `"info":{"catalog":[{"path":"/v0/catalog/0.json","servers":0,"bytes":1}],`, 1)
+		def := "dump"
+		if rel == NotableFile {
+			def = "notable"
+		}
+		if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(b)); schema(def).Validate(inst) == nil {
+			t.Errorf("%s accepts a catalog list in its info", rel)
+		}
+	}
 	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
 	shards, _ := filepath.Glob(filepath.Join(dir, ByNameDir, "*.json"))
 	if len(shards) != 256 {

@@ -137,24 +137,31 @@ function indexNotable(nd) {
   state.notableAt = nd.info.generatedAt;
 }
 
-// loadCatalog fetches v0/origin.json and every part it lists, and returns {info, servers} only
-// when all of them are one publication (the same generatedAt) and together hold exactly the
-// servers the info counts. A deploy between the fetches, or separately cached copies, can mix
-// two publications; the second attempt bypasses the browser's cache.
+// fetchCatalog fetches v0/origin.json and every part it lists once, and returns {info, servers}
+// only when all of them are one publication (the same generatedAt) and together hold exactly the
+// servers the info counts.
+async function fetchCatalog(init) {
+  const info = await fetchJSON("/v0/origin.json", init);
+  if (!Array.isArray(info.catalog) || !info.catalog.length) throw new Error("origin.json lists no catalog parts");
+  const parts = await Promise.all(info.catalog.map((p) => {
+    if (!/^\/v0\/catalog\/\d+\.json$/.test(p.path)) throw new Error(`unexpected catalog part ${p.path}`);
+    return fetchJSON(p.path, init);
+  }));
+  if (!parts.every((p) => p.info.generatedAt === info.generatedAt)) throw new Error("the catalog's parts are from different publications");
+  const servers = parts.flatMap((p) => p.servers);
+  if (servers.length !== info.servers) throw new Error(`the catalog holds ${servers.length} servers, not ${info.servers}`);
+  return { info, servers };
+}
+
+// loadCatalog tries once with the browser's cache and, whatever went wrong (a deploy between the
+// fetches, a cached origin.json that lists a part the new publication no longer has, an older
+// shape), once more from origin.json past the cache. Only the second failure is reported.
 async function loadCatalog() {
-  for (const init of [{}, { cache: "reload" }]) {
-    const info = await fetchJSON("/v0/origin.json", init);
-    if (!Array.isArray(info.catalog) || !info.catalog.length) throw new Error("origin.json lists no catalog parts");
-    const parts = await Promise.all(info.catalog.map((p) => {
-      if (!/^\/v0\/catalog\/\d+\.json$/.test(p.path)) throw new Error(`unexpected catalog part ${p.path}`);
-      return fetchJSON(p.path, init);
-    }));
-    if (!parts.every((p) => p.info.generatedAt === info.generatedAt)) continue;
-    const servers = parts.flatMap((p) => p.servers);
-    if (servers.length !== info.servers) throw new Error(`the catalog holds ${servers.length} servers, not ${info.servers}`);
-    return { info, servers };
+  try {
+    return await fetchCatalog({});
+  } catch {
+    return fetchCatalog({ cache: "reload" });
   }
-  throw new Error("the catalog was republished while loading; try again");
 }
 
 async function loadAll() {
