@@ -180,3 +180,28 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+
+/* The facts page (/facts/): one section per fact, each with a table of its four results. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.facts-page section { margin-top: 2.5rem; scroll-margin-top: 1rem; }
+.facts-page section:target h2 { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+.facts-page section h2 { margin-top: 0; }
+.fact-letter {
+  display: inline-block; min-width: 2rem; text-align: center; font-family: var(--mono);
+  background: var(--code-bg); border-radius: 6px; padding: 0 0.35rem;
+}
+.fact-lines { display: grid; gap: 0.35rem; margin: 0.5rem 0 1rem; }
+.fact-lines div { display: grid; grid-template-columns: 6rem 1fr; gap: 0.75rem; }
+.fact-lines dt { color: var(--muted); }
+.fact-lines dd { margin: 0; }
+.outcomes th[scope="row"] { white-space: nowrap; }
+.not-prove, .spec-link { margin: 0.75rem 0 0; }
+.spec-link { font-size: 0.9rem; }
+.prose caption { text-align: left; }
+@media (max-width: 40rem) {
+  .fact-lines div { grid-template-columns: 1fr; gap: 0; }
+  .prose th[scope="row"] { display: block; padding-bottom: 0; border: 0; }
+}

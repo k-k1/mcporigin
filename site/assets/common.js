@@ -88,7 +88,7 @@ export function tierBadge(remote) {
   return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, "relative to ", h("strong", { text: what })));
 }
 
-/** authLabel describes auth as far as the reading showed it. A catalog remote (api.json) leaves
+/** authLabel describes auth as far as the reading showed it. A catalog remote (a catalog part) leaves
  * auth out when its kind is unknown. */
 export function authLabel(auth) {
   const kind = auth?.kind || "unknown";
@@ -123,8 +123,8 @@ function resultCell(result) {
     h("span", { "aria-hidden": "true", text: RESULT_MARK[result] || "" }), " ", result);
 }
 
-/** factsTable lists the seven facts. Full facts (pages, shards, notable.json) carry values and a
- * detail; catalog facts (api.json) carry only each result, keyed by letter. */
+/** factsTable lists the seven facts. Full facts (pages, shards) carry values and a
+ * detail; catalog facts (catalog parts and notable.json) carry only each result, keyed by letter. */
 export function factsTable(facts) {
   const rows = FACTS.map(([letter, key, name, meaning]) => {
     const full = facts[key];
@@ -137,7 +137,7 @@ export function factsTable(facts) {
       }
     }
     return h("tr", {},
-      h("th", { scope: "row" }, h("abbr", { title: meaning, text: letter }), " ", name),
+      h("th", { scope: "row" }, h("a", { href: `/facts/#${letter}`, title: `What ${letter} means: ${meaning}`, "aria-label": `${letter} ${name}: what it means` }, h("abbr", { text: letter })), " ", name),
       h("td", {}, resultCell(result ?? "unknown")),
       h("td", {}, values, full?.detail ? h("div", { class: "detail", text: full.detail }) : null));
   });
