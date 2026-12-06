@@ -137,7 +137,7 @@ export function factsTable(facts) {
       }
     }
     return h("tr", {},
-      h("th", { scope: "row" }, h("abbr", { title: meaning, text: letter }), " ", name),
+      h("th", { scope: "row" }, h("a", { href: `/facts/#${letter}`, title: `What ${letter} means: ${meaning}`, "aria-label": `${letter} ${name}: what it means` }, h("abbr", { text: letter })), " ", name),
       h("td", {}, resultCell(result ?? "unknown")),
       h("td", {}, values, full?.detail ? h("div", { class: "detail", text: full.detail }) : null));
   });
