@@ -48,28 +48,6 @@ test("clientName: sanitising, collapse, trim, length, fallback", () => {
 });
 
 
-test("clientName: sanitising, collapse, trim, length, fallback", () => {
-  assert.equal(clientName("com.example/My-MCP"), "my-mcp");
-  assert.equal(clientName("io.github.user/some__server..v2"), "some-server-v2");
-  assert.equal(clientName("com.example/--x--"), "x");
-  assert.equal(clientName("no-slash.example"), "no-slash-example");
-  assert.equal(clientName("com.example/"), "com-example"); // empty name part: the whole name
-  assert.equal(clientName("com.example/日本語"), "com-example"); // nothing ASCII left in the part
-  assert.equal(clientName("日本語"), "mcp-server");
-  assert.equal(clientName(""), "mcp-server");
-  assert.equal(clientName(undefined), "mcp-server");
-  assert.equal(clientName("$(rm -rf /)'`\"\\"), "rm-rf");
-  assert.equal(clientName("-rf"), "rf"); // never an option
-  assert.equal(clientName("a/__proto__"), "proto");
-  const long = clientName("x/" + "ab-".repeat(30));
-  assert.ok(long.length <= 40 && !long.endsWith("-"), long);
-  for (const n of ["A/B C", "é/ü", "x/" + "9".repeat(80), "/", "..", "a/b/c"]) {
-    assert.match(clientName(n), /^[a-z0-9]+(-[a-z0-9]+)*$/, n);
-    assert.ok(clientName(n).length <= 40);
-  }
-});
-
-
 function shellArgs(cmd, dir) {
   // `claude` is replaced by a function that prints its arguments NUL-separated.
   const res = spawnSync("sh", ["-c", `claude() { printf '%s\\0' "$@"; }\n${cmd}`], { cwd: dir, encoding: "utf8" });
@@ -127,7 +105,7 @@ test("snippets: a URL with shell-special but valid characters survives every for
     assert.deepEqual(shellArgs(byId(b, "claude-code").text, dir), ["mcp", "add", "--transport", "http", "my-mcp", url]);
     assert.deepEqual(JSON.parse(byId(b, "vscode").text), { servers: { "my-mcp": { type: "http", url } } });
     assert.deepEqual(JSON.parse(byId(b, "cursor").text), { mcpServers: { "my-mcp": { url } } });
-    assert.deepEqual(JSON.parse(byId(b, "gemini").text), { mcpServers: { "my-mcp": { httpUrl: url } } });
+    assert.deepEqual(JSON.parse(byId(b, "gemini").text), { mcpServers: { "my-mcp": { httpUrl: url.replaceAll("$", "%24") } } });
     assert.deepEqual(readTomlSnippet(byId(b, "codex").text), { name: "my-mcp", url });
     assert.equal(byId(b, "claude-desktop").text, url);
     assert.deepEqual(readdirSync(dir), []);
@@ -161,8 +139,23 @@ test("urlState: client variable expressions cannot survive as ${...}", () => {
   }
 });
 
+test("urlState: the scheme is case-insensitive and lower-cased", () => {
+  assert.equal(urlState("HTTPS://sample.example/mcp").url, "https://sample.example/mcp");
+  assert.equal(urlState("Http://sample.example/mcp").https, false);
+  assert.equal(urlState("HtTpS://sample.example/mcp").https, true);
+  assert.equal(urlState("https://sample.example:0443/mcp").port, "443");
+});
+
+test("Gemini CLI: no $ survives in httpUrl, so its env expansion cannot fire", () => {
+  for (const u of ["https://h.example/$HOME/mcp", "https://h.example/mcp?k=$SECRET&x=$A$B", "https://h.example/a$/b", "https://h.example/${HOME}"]) {
+    const g = JSON.parse(byId(buildSnippets("a/b", remote(u)), "gemini").text).mcpServers.b.httpUrl;
+    assert.ok(!g.includes("$"), g);
+    assert.equal(g, u.replaceAll("$", "%24").replaceAll("{", "%7B").replaceAll("}", "%7D"));
+  }
+});
+
 test("urlState: refuses what the URL parser would only repair", () => {
-  for (const u of ["https:///h.example/mcp", "https:/h.example/mcp", "https://h.example/a b", " https://h.example/", "https://h.example/ ", "https://h.example/a\tb", "https://user@h.example/", "https://user:pw@h.example/", "https://h.example/#frag", "https://h.example/%zz", "https://h.example/%", "https://h.example/a%2", "https://h.example:99999999/", "https://h.example:port/", "https://h.example\\@evil.example/", "https://h.example/\ud800", "HTTPS://h.example/x", "//h.example/mcp", "https://", "https://:8443/", "https://h .example/"]) {
+  for (const u of ["https:///h.example/mcp", "https:/h.example/mcp", "https://h.example/a b", " https://h.example/", "https://h.example/ ", "https://h.example/a\tb", "https://user@h.example/", "https://user:pw@h.example/", "https://h.example/#frag", "https://h.example/%zz", "https://h.example/%", "https://h.example/a%2", "https://h.example:99999999/", "https://h.example:port/", "https://h.example\\@evil.example/", "https://h.example/\ud800", "//h.example/mcp", "https://", "https://:8443/", "https://h .example/"]) {
     assert.equal(urlState(u).usable, false, JSON.stringify(u));
   }
 });
@@ -189,6 +182,8 @@ test("Claude Desktop / claude.ai: only https on port 443; the other clients are 
   assert.equal(byId(b("https://h.example/mcp"), "claude-desktop").blocked, null);
   assert.equal(byId(b("https://h.example:443/mcp"), "claude-desktop").blocked, null);
   assert.equal(byId(b("https://h.example/mcp"), "claude-desktop").text, "https://h.example/mcp");
+  assert.equal(byId(b("https://sample.example:0443/mcp"), "claude-desktop").blocked, null);
+  assert.equal(byId(b("HTTPS://sample.example/mcp"), "claude-desktop").text, "https://sample.example/mcp");
   for (const u of ["https://h.example:8443/mcp", "http://h.example/mcp", "http://h.example:443/mcp"]) {
     const x = b(u);
     const d = byId(x, "claude-desktop");

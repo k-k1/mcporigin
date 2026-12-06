@@ -163,9 +163,10 @@ function markerPart(s, extra) {
 export function urlState(published) {
   const none = { usable: false, redacted: false, url: "", https: false, port: "" };
   if (typeof published !== "string" || /[\s\x00-\x1f\x7f-\x9f]/.test(published)) return none;
-  const m = /^(https?):\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?$/.exec(published);
+  const m = /^(https?):\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?$/i.exec(published);
   if (!m) return none;
-  const [, scheme, authority, path, query] = m;
+  const [, rawScheme, authority, path, query] = m;
+  const scheme = rawScheme.toLowerCase(); // RFC 3986 3.1: schemes are case-insensitive
   // The authority is a host and an optional port: no userinfo, no "…", no encoding games.
   const a = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.\-]+)(?::([0-9]{1,5}))?$/.exec(authority);
   if (!a) return none;
@@ -207,7 +208,7 @@ export function urlState(published) {
     }
     out += "?" + items.join("&");
   }
-  return { usable: true, redacted, url: out, https: scheme === "https", port: a[2] || "" };
+  return { usable: true, redacted, url: out, https: scheme === "https", port: a[2] === undefined ? "" : String(Number(a[2])) };
 }
 
 /** CLIENTS lists the clients in the order the tabs show. `build(name, url)` returns the text to
@@ -262,7 +263,9 @@ export const CLIENTS = [
     label: "Gemini CLI",
     where: "Merge into .gemini/settings.json in your project, or ~/.gemini/settings.json. httpUrl is its Streamable HTTP field.",
     lang: "json",
-    build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url } } }),
+    // Gemini CLI expands $NAME and ${NAME} in every settings string from the user's environment
+    // (packages/cli/src/utils/envVarResolver.ts), so a literal "$" is sent as %24, the same URL.
+    build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url.replaceAll("$", "%24") } } }),
   },
 ];
 
