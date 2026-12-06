@@ -1,5 +1,6 @@
-// The catalog: notable.json first (what to show), api.json only when the reader asks for every
-// server, because it is ten times the size and most visits never need it.
+// The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
+// in v0/origin.json) only when the reader asks for every server, because they are several times
+// the size and most visits never need them.
 import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, TIERS, AUTH_KINDS } from "./common.js";
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
@@ -17,7 +18,7 @@ const pubInfo = document.getElementById("pub-info");
 
 const state = {
   servers: [], // {name, title, status, remotes, haystack}
-  notable: new Map(), // "name#index" -> notable remote, to show full facts once api.json replaces the list
+  notable: new Map(), // "name#index" -> notable remote, to show its reasons and reading once the catalog replaces the list
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   pendingTier: "", // a linked tier that needs every server, until the reader loads them
   all: false,
@@ -48,7 +49,7 @@ function readParams() {
   const p = new URLSearchParams(location.search);
   qInput.value = p.get("q") || "";
   const tier = p.get("tier");
-  // Unconfirmed remotes are only in api.json, which loads on request; the linked filter is kept
+  // Unconfirmed remotes are only in the catalog, which loads on request; the linked filter is kept
   // and applied once the reader loads every server.
   if (tier === "unconfirmed") state.pendingTier = tier;
   else if (TIERS.includes(tier)) tierSel.value = tier;
@@ -107,9 +108,11 @@ function serverCard({ s, remotes }) {
       s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
     title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
     h("ul", { class: "remotes" }, remotes.map((r) => {
-      // api.json reduces facts to their results; notable.json has them in full for the same remote.
+      // The catalog's remote and notable.json's have the same facts (their results); a notable
+      // remote adds why its tier is what it is and what its reading got. Values and details are
+      // on the server's page for both.
       const full = state.notable.get(`${s.name}#${r.index}`);
-      const note = full ? null : h("p", { class: "muted" }, "Values and reasons are on the ", h("a", { href: serverHref(s.name), text: "server's page" }), ".");
+      const note = h("p", { class: "muted" }, "Values and details are on the ", h("a", { href: serverHref(s.name), text: "server's page" }), ".");
       return remoteBlock(full || r, { note });
     })));
 }
@@ -134,15 +137,35 @@ function indexNotable(nd) {
   state.notableAt = nd.info.generatedAt;
 }
 
+// loadCatalog fetches v0/origin.json and every part it lists, and returns {info, servers} only
+// when all of them are one publication (the same generatedAt) and together hold exactly the
+// servers the info counts. A deploy between the fetches, or separately cached copies, can mix
+// two publications; the second attempt bypasses the browser's cache.
+async function loadCatalog() {
+  for (const init of [{}, { cache: "reload" }]) {
+    const info = await fetchJSON("/v0/origin.json", init);
+    if (!Array.isArray(info.catalog) || !info.catalog.length) throw new Error("origin.json lists no catalog parts");
+    const parts = await Promise.all(info.catalog.map((p) => {
+      if (!/^\/v0\/catalog\/\d+\.json$/.test(p.path)) throw new Error(`unexpected catalog part ${p.path}`);
+      return fetchJSON(p.path, init);
+    }));
+    if (!parts.every((p) => p.info.generatedAt === info.generatedAt)) continue;
+    const servers = parts.flatMap((p) => p.servers);
+    if (servers.length !== info.servers) throw new Error(`the catalog holds ${servers.length} servers, not ${info.servers}`);
+    return { info, servers };
+  }
+  throw new Error("the catalog was republished while loading; try again");
+}
+
 async function loadAll() {
   allBtn.disabled = true;
   allNote.textContent = "Loading every server (about 2 MB)…";
   try {
-    const dump = await fetchJSON("/api.json");
+    const dump = await loadCatalog();
     const at = dump.info.generatedAt;
-    // The two files can come from different publications (a deploy between the fetches, or
-    // separately cached copies). A stale notable entry must never stand in for a newer remote,
-    // so full facts are combined only from the same publication; else the catalog's own stand.
+    // notable.json can come from another publication than the catalog (a deploy between the
+    // fetches, or separately cached copies). A stale notable entry must never stand in for a
+    // newer remote, so its reasons and reading are used only from the same publication.
     if (at !== state.notableAt) await reloadNotable(at);
     state.servers = dump.servers.map(indexServer).sort(byRank);
     state.all = true;
@@ -180,7 +203,7 @@ async function main() {
   more.addEventListener("click", render);
   allBtn.addEventListener("click", loadAll);
 
-  // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were api.json to
+  // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were the catalog to
   // arrive first, the late notable response would replace the full list and its matched entries.
   status.textContent = "Loading notable servers…";
   try {
@@ -196,7 +219,7 @@ async function main() {
   } catch (e) {
     status.textContent = `Could not load the catalog: ${e.message}`;
   } finally {
-    // A failed notable.json still leaves every server reachable through api.json.
+    // A failed notable.json still leaves every server reachable through the catalog.
     allBtn.disabled = false;
   }
 }

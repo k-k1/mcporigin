@@ -176,16 +176,7 @@ func TestNoSecretPublished(t *testing.T) {
 	if files < 4 {
 		t.Fatalf("only %d files published", files)
 	}
-	var leaky *Server
-	for c := "0"; c != "" && leaky == nil; {
-		p := readPage(t, dir, c)
-		for i := range p.Servers {
-			if p.Servers[i].Server.Name == "com.leaky/mcp" {
-				leaky = &p.Servers[i]
-			}
-		}
-		c = p.Metadata.NextCursor
-	}
+	leaky := pageServer(t, dir, "com.leaky/mcp")
 	if leaky == nil {
 		t.Fatal("com.leaky/mcp is not published")
 	}
@@ -196,7 +187,10 @@ func TestNoSecretPublished(t *testing.T) {
 		t.Errorf("reading error %+v", e)
 	}
 	// The issuer with a redacted path still decides R by its host, and is published redacted in
-	// auth and in the fact.
+	// auth and in the fact (a page has the fact's values; notable.json has its result and auth).
+	if r := pageServer(t, dir, "com.pathleak/mcp").Meta.Origin.Remotes[0]; r.Facts.R.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Result != "pass" {
+		t.Errorf("pathleak R %+v", r.Facts.R)
+	}
 	nd := readNotable(t, dir)
 	found := false
 	for _, s := range nd.Servers {
@@ -208,13 +202,29 @@ func TestNoSecretPublished(t *testing.T) {
 		if r.URL != "https://mcp.pathleak.com/s/…/mcp" || r.Tier != "first-party" {
 			t.Errorf("pathleak remote %q tier %q", r.URL, r.Tier)
 		}
-		if r.Auth.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Result != "pass" {
-			t.Errorf("pathleak issuer %q, R %+v", r.Auth.Issuer, r.Facts.R)
+		if r.Auth == nil || r.Auth.Issuer != "https://auth.pathleak.com/…" || r.Facts.R != "pass" {
+			t.Errorf("pathleak auth %+v, R %q", r.Auth, r.Facts.R)
 		}
 	}
 	if !found {
 		t.Error("com.pathleak/mcp is not in notable.json")
 	}
+}
+
+// pageServer finds a server by name by following the pages.
+func pageServer(t *testing.T, dir, name string) *Server {
+	t.Helper()
+	for c := "0"; c != ""; {
+		p := readPage(t, dir, c)
+		for i := range p.Servers {
+			if p.Servers[i].Server.Name == name {
+				return &p.Servers[i]
+			}
+		}
+		c = p.Metadata.NextCursor
+	}
+	t.Fatalf("%s is not on any page", name)
+	return nil
 }
 
 func TestPaging(t *testing.T) {
@@ -357,7 +367,16 @@ func validateFile(t *testing.T, s *jsonschema.Schema, path string) {
 	}
 }
 
+// withPartSize makes catalog parts hold n servers for the rest of the test.
+func withPartSize(t *testing.T, n int) {
+	t.Helper()
+	old := CatalogPartServers
+	CatalogPartServers = n
+	t.Cleanup(func() { CatalogPartServers = old })
+}
+
 func TestSchema(t *testing.T) {
+	withPartSize(t, 5)
 	dir := publish(t, 12, 5)
 	schema := compileSchema(t)
 	pages, _ := filepath.Glob(filepath.Join(dir, PagesDir, "*.json"))
@@ -367,7 +386,13 @@ func TestSchema(t *testing.T) {
 	for _, p := range pages {
 		validateFile(t, schema("page"), p)
 	}
-	validateFile(t, schema("dump"), filepath.Join(dir, APIFile))
+	parts, _ := filepath.Glob(filepath.Join(dir, CatalogDir, "*.json"))
+	if len(parts) < 2 {
+		t.Fatalf("%d catalog parts", len(parts))
+	}
+	for _, p := range parts {
+		validateFile(t, schema("dump"), p)
+	}
 	validateFile(t, schema("info"), filepath.Join(dir, InfoFile))
 	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
 	shards, _ := filepath.Glob(filepath.Join(dir, ByNameDir, "*.json"))
@@ -659,7 +684,7 @@ func TestLimitsKeepPrevious(t *testing.T) {
 	if err := Write(dir, servers[:2], info, 10, nil); err != nil {
 		t.Fatal(err)
 	}
-	before := readFileString(t, filepath.Join(dir, APIFile))
+	before := readFileString(t, filepath.Join(dir, InfoFile))
 	for _, c := range []struct {
 		name  string
 		bytes int
@@ -676,7 +701,7 @@ func TestLimitsKeepPrevious(t *testing.T) {
 		if !errors.Is(err, ErrLimit) {
 			t.Errorf("%s: err %v, want ErrLimit", c.name, err)
 		}
-		if got := readFileString(t, filepath.Join(dir, APIFile)); got != before {
+		if got := readFileString(t, filepath.Join(dir, InfoFile)); got != before {
 			t.Errorf("%s: the previous publication changed", c.name)
 		}
 	}
@@ -797,4 +822,200 @@ func readNotable(t *testing.T, dir string) NotableDump {
 		t.Fatal(err)
 	}
 	return nd
+}
+
+// readCatalog reads origin.json and every part it lists, as a client does.
+func readCatalog(t *testing.T, dir string) (Info, []Dump) {
+	t.Helper()
+	var info Info
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &info); err != nil {
+		t.Fatal(err)
+	}
+	var parts []Dump
+	for _, p := range info.Catalog {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p.Path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b) != p.Bytes {
+			t.Errorf("%s is %d bytes, origin.json says %d", p.Path, len(b), p.Bytes)
+		}
+		var d Dump
+		if err := json.Unmarshal(b, &d); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Servers) != p.Servers {
+			t.Errorf("%s holds %d servers, origin.json says %d", p.Path, len(d.Servers), p.Servers)
+		}
+		parts = append(parts, d)
+	}
+	return info, parts
+}
+
+// The parts of the catalog together hold every server exactly once, in the order of the pages,
+// whatever the part size is relative to the number of servers; each says which publication it
+// is from, and origin.json lists them. There is no api.json.
+func TestCatalogParts(t *testing.T) {
+	es, _ := fixture(12)
+	total := len(Build(es, loadOverlay(t), nil))
+	for _, size := range []int{1, 4, total - 1, total, total + 1, 10000} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			withPartSize(t, size)
+			dir := publish(t, 12, 5)
+			var want []string
+			for c := "0"; c != ""; {
+				p := readPage(t, dir, c)
+				for _, s := range p.Servers {
+					want = append(want, s.Server.Name)
+				}
+				c = p.Metadata.NextCursor
+			}
+			if len(want) != total {
+				t.Fatalf("%d servers on the pages, want %d", len(want), total)
+			}
+			info, parts := readCatalog(t, dir)
+			if wantParts := (total + size - 1) / size; len(parts) != wantParts {
+				t.Errorf("%d parts, want %d", len(parts), wantParts)
+			}
+			var got []string
+			sum := 0
+			for n, d := range parts {
+				if d.Info.GeneratedAt != info.GeneratedAt || d.Info.Catalog != nil {
+					t.Errorf("part %d info: generatedAt %q, catalog %v", n, d.Info.GeneratedAt, d.Info.Catalog)
+				}
+				if len(d.Servers) == 0 || len(d.Servers) > size {
+					t.Errorf("part %d holds %d servers, size %d", n, len(d.Servers), size)
+				}
+				if info.Catalog[n].Path != fmt.Sprintf("/v0/catalog/%d.json", n) {
+					t.Errorf("part %d path %q", n, info.Catalog[n].Path)
+				}
+				for _, s := range d.Servers {
+					got = append(got, s.Name)
+				}
+				sum += info.Catalog[n].Servers
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the parts hold %v, the pages %v", got, want)
+			}
+			if sum != info.Servers {
+				t.Errorf("parts add up to %d servers, info says %d", sum, info.Servers)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "api.json")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("api.json is published: %v", err)
+			}
+			// Only origin.json lists the parts.
+			for _, rel := range []string{filepath.Join(PagesDir, "0.json"), filepath.Join(ByNameDir, "00.json"), NotableFile} {
+				if strings.Contains(readFileString(t, filepath.Join(dir, rel)), `"catalog"`) {
+					t.Errorf("%s lists the catalog", rel)
+				}
+			}
+		})
+	}
+}
+
+// An empty feed has one empty part, so a client always finds a first one.
+func TestEmptyCatalog(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion, GeneratedAt: "g"}, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, parts := readCatalog(t, dir)
+	if len(parts) != 1 || len(parts[0].Servers) != 0 || info.Catalog[0].Servers != 0 {
+		t.Errorf("empty feed: %+v", info.Catalog)
+	}
+}
+
+// notable.json holds what the list shows and nothing a page or shard already has in full.
+func TestNotableIsSlim(t *testing.T) {
+	dir := publish(t, 12, 5)
+	var raw struct {
+		Servers []map[string]json.RawMessage `json:"servers"`
+	}
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, NotableFile))), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw.Servers) == 0 {
+		t.Fatal("no notable servers")
+	}
+	allowedServer := []string{"name", "title", "status", "remotes"}
+	allowedRemote := []string{"index", "url", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons"}
+	sawReasons, sawReading := false, false
+	for _, s := range raw.Servers {
+		for k := range s {
+			if !slices.Contains(allowedServer, k) {
+				t.Errorf("server field %q in notable.json", k)
+			}
+		}
+		var remotes []map[string]json.RawMessage
+		if err := json.Unmarshal(s["remotes"], &remotes); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range remotes {
+			for k := range r {
+				if !slices.Contains(allowedRemote, k) {
+					t.Errorf("remote field %q in notable.json", k)
+				}
+			}
+			var facts map[string]string
+			if err := json.Unmarshal(r["facts"], &facts); err != nil || len(facts) != 7 {
+				t.Errorf("facts %s are not seven results by letter: %v", r["facts"], err)
+			}
+			_, hasReasons := r["reasons"]
+			_, hasReading := r["reading"]
+			sawReasons, sawReading = sawReasons || hasReasons, sawReading || hasReading
+		}
+	}
+	if !sawReasons || !sawReading {
+		t.Errorf("no notable remote with reasons (%v) or a reading (%v) in the fixture", sawReasons, sawReading)
+	}
+	// What was left out is still in the shard.
+	e := pageServer(t, dir, "com.notion/mcp")
+	if e.Server.Version == "" || e.Meta.Origin.Remotes[0].Facts.H.Detail == "" {
+		t.Errorf("the page lost what notable.json left out: %+v", e.Server)
+	}
+}
+
+// Any file over the cap fails the publication, not only one of a particular name, and the
+// previous publication stays. With a page a server and one part for all, a catalog part is the
+// largest file, so a cap just under it can only be hit by the part.
+func TestAnyFileOverCapFails(t *testing.T) {
+	withPartSize(t, 100)
+	dir := filepath.Join(t.TempDir(), "public")
+	es, rs := fixture(12)
+	servers := Build(es, loadOverlay(t), rs)
+	info := Info{SchemaVersion: SchemaVersion, GeneratedAt: "first"}
+	if err := Write(dir, servers[:2], info, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := readFileString(t, filepath.Join(dir, InfoFile))
+
+	info.GeneratedAt = "second"
+	probe := filepath.Join(t.TempDir(), "probe")
+	if err := Write(probe, servers, info, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	part := len(readFileString(t, filepath.Join(probe, CatalogDir, "0.json")))
+	err := filepath.WalkDir(probe, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(filepath.ToSlash(p), CatalogDir+"/0.json") {
+			return err
+		}
+		if fi, err := d.Info(); err != nil || int(fi.Size()) >= part {
+			t.Errorf("fixture: %s is not smaller than the part (%d bytes): %v", p, part, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldB := MaxFileBytes
+	MaxFileBytes = part - 1
+	err = Write(dir, servers, info, 1, nil)
+	MaxFileBytes = oldB
+	if !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "v0/catalog/0.json") {
+		t.Errorf("err %v, want ErrLimit for the catalog part", err)
+	}
+	if got := readFileString(t, filepath.Join(dir, InfoFile)); got != before {
+		t.Error("the previous publication changed")
+	}
 }

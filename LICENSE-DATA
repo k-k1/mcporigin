@@ -3,7 +3,7 @@ code follows. It covers:
 
 - everything under overlay/ (the organisations, their domains, brand terms and evidence), and
 - the published feed: everything `mcporigin publish` writes (public/ in this repository, served
-  at https://mcporigin.dev under /v0/, /api.json and /schema/).
+  at https://mcporigin.dev under /v0/ and /schema/).
 
 The feed enriches data from the Official MCP Registry (https://registry.modelcontextprotocol.io),
 which its terms dedicate to the public domain under CC0 1.0 as well. Attribution is welcome but

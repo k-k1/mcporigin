@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mcporigin.dev/schema/feed.schema.json",
   "title": "mcporigin origin annotation",
-  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, api.json, notable.json, a by-name shard and the publication info. See SPEC.md, Feed.",
+  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, a part of the catalog (/v0/catalog/<n>.json), notable.json, a by-name shard and the publication info. See SPEC.md, Feed.",
   "$ref": "#/$defs/origin",
   "$defs": {
     "origin": {
@@ -16,7 +16,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": 2
+          "const": 3
         },
         "name": {
           "description": "The Registry's server.name.",
@@ -453,7 +453,7 @@
       "format": "date-time"
     },
     "info": {
-      "description": "One publication of the feed: v0/origin.json, api.json's info, and _meta[\"dev.mcporigin/origin\"] of every page.",
+      "description": "One publication of the feed: v0/origin.json, the info of every catalog part, and _meta[\"dev.mcporigin/origin\"] of every page.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -466,7 +466,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": 2
+          "const": 3
         },
         "specVersion": {
           "description": "The version SPEC.md states.",
@@ -522,6 +522,34 @@
           "description": "notable.json only: the first-party, third-party and warning remotes of deleted servers it leaves out.",
           "type": "integer",
           "minimum": 0
+        },
+        "catalog": {
+          "description": "v0/origin.json only: the catalog's parts, in order. A part is one publication with this info when its info.generatedAt is the same.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "servers",
+              "bytes"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/v0/catalog/(0|[1-9][0-9]*)\\.json$"
+              },
+              "servers": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
         }
       }
     },
@@ -667,7 +695,7 @@
       }
     },
     "dump": {
-      "description": "api.json: every server in one file, as a catalog lists it (see SPEC.md, Feed).",
+      "description": "One part of the catalog, /v0/catalog/<n>.json: a run of servers as a catalog lists them (see SPEC.md, The catalog). Together the parts of one publication hold every server exactly once, in the order of the pages.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -687,7 +715,7 @@
       }
     },
     "catalogServer": {
-      "description": "One server in api.json. Without description, updatedAt, and non-streamable remotes; read them from a page or the Registry.",
+      "description": "One server in a catalog part. Without description, updatedAt, and non-streamable remotes; read them from a page or the Registry.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -728,7 +756,7 @@
       }
     },
     "catalogRemote": {
-      "description": "One remote in api.json: as in a page, with the facts reduced to their results, and auth left out when its kind is unknown.",
+      "description": "One remote in a catalog part: as in a page, with the facts reduced to their results, and auth left out when its kind is unknown.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -856,8 +884,146 @@
         }
       }
     },
+    "notableRemote": {
+      "description": "One remote in notable.json: as a catalog remote, whose tier is first-party, third-party or warning, with the reasons and the reading outcome a list shows beside it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "url",
+        "tier",
+        "facts"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "url": {
+          "$ref": "#/$defs/redactedUrl"
+        },
+        "tier": {
+          "enum": [
+            "warning",
+            "third-party",
+            "first-party"
+          ]
+        },
+        "relativeTo": {
+          "$ref": "#/$defs/relativeTo"
+        },
+        "auth": {
+          "description": "Absent when the kind is unknown.",
+          "$ref": "#/$defs/auth"
+        },
+        "facts": {
+          "description": "Each fact's result, by SPEC.md's letter.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "N",
+            "H",
+            "R",
+            "O",
+            "C",
+            "L",
+            "S"
+          ],
+          "properties": {
+            "N": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "H": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "R": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "O": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "C": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "L": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            },
+            "S": {
+              "enum": [
+                "pass",
+                "fail",
+                "unknown",
+                "n/a"
+              ]
+            }
+          }
+        },
+        "readAt": {
+          "$ref": "#/$defs/time"
+        },
+        "reasons": {
+          "description": "Why the tier is not first-party, for people. Not a stable interface.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reading": {
+          "$ref": "#/$defs/outcome"
+        }
+      },
+      "if": {
+        "properties": {
+          "tier": {
+            "const": "first-party"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "relativeTo"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "relativeTo"
+          ]
+        }
+      }
+    },
     "notable": {
-      "description": "v0/notable.json: every active or deprecated server with a remote whose tier is first-party, third-party or warning; only those remotes, each as on a page. Deleted servers are left out (info.deletedOmitted counts their remotes); pages, shards and api.json keep them.",
+      "description": "v0/notable.json: every active or deprecated server with a remote whose tier is first-party, third-party or warning; only those remotes, with what a list shows of them. Version, website and each fact's values and detail are left to the page and the shard. Deleted servers are left out (info.deletedOmitted counts their remotes); pages, shards and the catalog keep them.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -882,7 +1048,6 @@
             "additionalProperties": false,
             "required": [
               "name",
-              "version",
               "status",
               "remotes"
             ],
@@ -891,15 +1056,8 @@
                 "type": "string",
                 "minLength": 1
               },
-              "version": {
-                "type": "string",
-                "minLength": 1
-              },
               "title": {
                 "type": "string"
-              },
-              "websiteUrl": {
-                "$ref": "#/$defs/redactedUrl"
               },
               "status": {
                 "enum": [
@@ -911,22 +1069,7 @@
                 "type": "array",
                 "minItems": 1,
                 "items": {
-                  "allOf": [
-                    {
-                      "$ref": "#/$defs/remote"
-                    },
-                    {
-                      "properties": {
-                        "tier": {
-                          "enum": [
-                            "first-party",
-                            "third-party",
-                            "warning"
-                          ]
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/$defs/notableRemote"
                 }
               }
             }

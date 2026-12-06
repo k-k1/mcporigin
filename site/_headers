@@ -24,9 +24,6 @@
 /v0/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
-/api.json
-  Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=300
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600

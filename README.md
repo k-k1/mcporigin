@@ -49,9 +49,12 @@ first-party, or why it is not.
 - `v0/servers/pages/<cursor>.json`: the Registry's generic API, 100 servers a page, each entry
   annotated under `_meta["dev.mcporigin/origin"]` with every remote's tier, facts and reading;
 - `v0/by-name/<shard>.json`: the same entries in 256 files keyed by name, for lookups;
-- `v0/notable.json`: every first-party, third-party and warning remote with its facts;
-- `api.json`: every server in one flat file for search, the facts reduced to their results;
-- `v0/origin.json` and `schema/feed.schema.json`: the publication info and the schema.
+- `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
+  the fields a list shows (facts reduced to their results, the reasons, the reading);
+- `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
+  parts of 10,000 servers so that no file nears the host's 25 MiB cap;
+- `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
+  parts, and the schema.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -82,7 +85,7 @@ anything first-party.
 
 - **Code**: [Apache-2.0](LICENSE), copyright 2026 mcporigin contributors.
 - **Data**: [CC0-1.0](LICENSE-DATA): `overlay/` and the published feed (everything `publish`
-  writes, served under `/v0/`, `/api.json` and `/schema/`). The feed states it in its publication
+  writes, served under `/v0/` and `/schema/`). The feed states it in its publication
   info (`license`, with `source`).
 - The Registry Data the feed enriches is itself dedicated to the public domain under CC0 1.0 by the
   Official MCP Registry's terms.
