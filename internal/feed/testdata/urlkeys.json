@@ -14,7 +14,7 @@
     {"input": "https://u:p@h.example/mcp?token=abc&x=1#frag", "host": "h.example", "key": "https://h.example/mcp?token=…&x=…"},
     {"input": "https://h.example/mcp?token=…&x=…", "host": "h.example", "key": "https://h.example/mcp?token=…&x=…"},
     {"input": "https://h.example/mcp?flag", "host": "h.example", "key": "https://h.example/mcp?…"},
-    {"input": "https://h.example/mcp?a=1;b=2", "host": "h.example", "key": "https://h.example/mcp?a=…&b=…"},
+    {"input": "https://h.example/mcp?a=1;b=2", "host": "h.example", "key": "https://h.example/mcp?a=…"},
     {"input": "https://h.example/mcp?…=…", "host": "h.example", "key": "https://h.example/mcp?…=…"},
     {"input": "https://h.example/mcp?a%26b=1", "host": "h.example", "key": "https://h.example/mcp?a%26b=…"},
     {"input": "https://h.example/s/…/mcp", "host": "h.example", "key": "https://h.example/s/…/mcp"},
@@ -78,6 +78,13 @@
     {"input": "https://good.example\\@other.example/mcp", "ok": false},
     {"input": "https://good.example\\/mcp", "ok": false},
     {"input": "https://user:pw@good.example/a%5C@b", "host": "good.example", "key": "https://good.example/a%5C@b"},
-    {"input": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/mcp", "ok": false}
+    {"input": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/mcp", "ok": false},
+    {"input": "https://good.example／bücher.example/mcp", "ok": false},
+    {"input": "https://good.example＠bücher.example/mcp", "ok": false},
+    {"input": "https://good.example：8443/mcp", "ok": false},
+    {"input": "https://１２７.­１/mcp", "ok": false},
+    {"input": "https://h.example/mcp?token=head;DEMO_SECRET_PART=end", "host": "h.example", "key": "https://h.example/mcp?token=…"},
+    {"input": "https://h.example/mcp?a;b=1", "host": "h.example", "key": "https://h.example/mcp?a;b=…"},
+    {"input": "https://h.example/mcp?a=1&b;c", "host": "h.example", "key": "https://h.example/mcp?a=…&…"}
   ]
 }

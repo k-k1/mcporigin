@@ -25,10 +25,11 @@ async function run(text, answer = () => new Response(JSON.stringify({ status: 40
 }
 
 test("no request carries a secret a person typed", async () => {
-  const secrets = ["DEMO_VALUE", "s3cr3t", "6ad23d0865b8be2f3839b7cd"];
+  const secrets = ["DEMO_SECRET_PART", "DEMO_VALUE", "s3cr3t", "6ad23d0865b8be2f3839b7cd"];
   for (const text of [
     "mcp.example.test/mcp?token=DEMO_VALUE",
     "mcp.example.test/mcp#DEMO_VALUE",
+    "https://remote.test/mcp?token=head;DEMO_SECRET_PART=end",
     "https://mcp.example.test/mcp?token=DEMO_VALUE&k=s3cr3t",
     "https://user:s3cr3t@mcp.example.test/mcp",
     "mcp.example.test?token=DEMO_VALUE",

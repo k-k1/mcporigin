@@ -56,10 +56,16 @@ function ipSpellingOK(h) {
 function normaliseHost(raw) {
   if (!raw || /[{}%[\]\\\s]/.test(raw)) return null;
   let h = raw.replace(/[\u3002\uff0e\uff61]/g, ".").normalize("NFKC").toLowerCase().replace(/\.$/, "");
-  if (!ipSpellingOK(h)) return null;
+  // NFKC turns fullwidth "／", "＠", "：" into syntax: refused, as are control characters.
+  if (/[\u0000-\u001f\u007f/\\?#@:[\]{}% ]/.test(h) || !ipSpellingOK(h)) return null;
   if (/[^\x00-\x7f]/.test(h) || /(^|\.)xn--/.test(h)) {
+    // Only the host is converted: a fixed suffix keeps URL's IPv4 repair (127.1 to 127.0.0.1) out
+    // of reach, and is checked and removed again before the IP spelling rule runs on the result.
+    const SUFFIX = ".mcporigin-suffix.invalid";
     try {
-      h = new URL("http://" + h + "/").hostname.replace(/\.$/, "");
+      const a = new URL("http://" + h + SUFFIX + "/").hostname;
+      if (!a.endsWith(SUFFIX)) return null;
+      h = a.slice(0, -SUFFIX.length);
     } catch {
       return null;
     }
@@ -123,7 +129,7 @@ export function normaliseURL(input) {
     }
   }
   const items = [];
-  for (const it of query.split(/[&;]/).filter(Boolean)) {
+  for (const it of query.split("&").filter(Boolean)) {
     const i = it.indexOf("=");
     if (i < 0) {
       items.push(ELLIPSIS);

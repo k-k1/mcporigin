@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/k-k1/mcporigin/internal/registry"
 )
 
 type urlCase struct {
@@ -196,5 +198,32 @@ func TestURLIndexUnusualKeys(t *testing.T) {
 	}
 	if n != len(urls) {
 		t.Errorf("%d keys, want %d", n, len(urls))
+	}
+}
+
+// A ";" belongs to the value it is in (as URLSearchParams reads a query), so no part of a value
+// is published as a key: not in the redacted URL, not in the by-url index, not anywhere else.
+func TestSemicolonValueNotPublished(t *testing.T) {
+	const raw = "https://remote.test/mcp?token=head;DEMO_SECRET_PART=end"
+	if got := RedactURL(raw); strings.Contains(got, "DEMO_SECRET_PART") {
+		t.Errorf("RedactURL = %q", got)
+	}
+	dir := filepath.Join(t.TempDir(), "public")
+	es := []registry.Entry{{Name: "com.semi/x", Version: "1", Status: "active", Remotes: []registry.Remote{{Type: "streamable-http", URL: raw}}}}
+	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z", Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32)}}
+	if err := Write(dir, Build(es, loadOverlay(t), nil), info, 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.Contains(readFileString(t, p), "DEMO_SECRET_PART") {
+			t.Errorf("%s holds a fragment of the value", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	host, key, _ := NormalizeURL(raw)
+	if !strings.Contains(readFileString(t, filepath.Join(dir, ByURLDir, URLShard(host)+".json")), `"`+key+`"`) || key != "https://remote.test/mcp?token=…" {
+		t.Errorf("key = %q", key)
 	}
 }

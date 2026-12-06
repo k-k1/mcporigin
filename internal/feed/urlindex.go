@@ -102,7 +102,7 @@ func NormalizeURL(raw string) (host, key string, ok bool) {
 		}
 	}
 	var items []string
-	for _, it := range strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' }) {
+	for _, it := range strings.FieldsFunc(query, func(r rune) bool { return r == '&' }) {
 		k, _, has := strings.Cut(it, "=")
 		if !has {
 			items = append(items, Ellipsis)
@@ -144,6 +144,13 @@ func normalizeHost(h string) (string, bool) {
 		return "", false
 	}
 	h = strings.TrimSuffix(strings.ToLower(norm.NFKC.String(dotMapper.Replace(h))), ".")
+	// NFKC turns fullwidth "／", "＠", "：" into syntax: a host that has any, or a control
+	// character, is refused, so that the host is only ever a host string.
+	for _, r := range h {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune("/\\?#@:[]{}% ", r) {
+			return "", false
+		}
+	}
 	if !ipSpellingOK(h) {
 		return "", false
 	}

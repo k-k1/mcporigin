@@ -224,7 +224,8 @@ is `scheme://host[:port]`, the path and the query, where
   digits has no key. The text `…` alone, as a whole segment or key, is the redaction marker and is
   kept as it is; `%E2%80%A6` is an ordinary escape;
 - every query value is replaced by `…` and a query item without `=` is `…` whole, items being
-  separated by `&` or `;` and written with `&`, in the order given. That is the published form
+  separated by `&` only (a `;` belongs to the key or the value it is in, as `URLSearchParams` reads it,
+  so that no part of a value is ever published as a key) and written with `&`, in the order given. That is the published form
   (Redaction), so the key of a user's real URL with its real token is the key of the redacted one.
 
 A key is at most 2,048 characters (`MaxKeyLength`); a URL whose key would be longer has none. The

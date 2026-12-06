@@ -63,7 +63,7 @@ func RedactURL(raw string) string {
 		s = s[:start] + s[start+i+1:]
 	}
 	if hasQuery {
-		items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' })
+		items := strings.FieldsFunc(query, func(r rune) bool { return r == '&' })
 		for i, it := range items {
 			if k, _, ok := strings.Cut(it, "="); ok && !opaque(k) {
 				items[i] = k + "=" + Ellipsis
