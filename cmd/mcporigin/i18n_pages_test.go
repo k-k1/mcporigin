@@ -718,8 +718,17 @@ func TestCrawlerFilesAndRobotsHeaders(t *testing.T) {
 			t.Errorf("%s rules %v lack X-Robots-Tag: noindex", p, rules[p])
 		}
 	}
+	// HSTS is on every file through "/*" alone: 30 days, no includeSubDomains, no preload. A second
+	// rule with it would be joined with a comma by the host and break the value.
+	const hsts = "Strict-Transport-Security: max-age=2592000"
+	if !slices.Contains(rules["/*"], hsts) {
+		t.Errorf("/* rules %v lack %s", rules["/*"], hsts)
+	}
 	for pattern, hs := range rules {
 		for _, h := range hs {
+			if strings.HasPrefix(h, "Strict-Transport-Security:") && pattern != "/*" {
+				t.Errorf("%s sets %s: only /* does", pattern, h)
+			}
 			if strings.HasPrefix(h, "X-Robots-Tag:") && pattern != "/v0/*" && pattern != "/schema/*" {
 				t.Errorf("%s sets %s: only the data is noindex", pattern, h)
 			}

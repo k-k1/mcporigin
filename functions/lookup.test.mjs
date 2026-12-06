@@ -270,8 +270,11 @@ test("/v0/servers still pages", { skip }, async () => {
   assert.equal((await call(registry, "/v0/servers?cursor=x")).res.status, 400);
 });
 
-test("every answer of the Functions is noindex: data, errors, 304 and HEAD", { skip }, async () => {
-  const noindex = (res, what) => assert.equal(res.headers.get("X-Robots-Tag"), "noindex", what);
+test("every answer of the Functions is noindex and sends HSTS: data, errors, 304 and HEAD", { skip }, async () => {
+  const noindex = (res, what) => {
+    assert.equal(res.headers.get("X-Robots-Tag"), "noindex", what);
+    assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=2592000", what);
+  };
   for (const [fn, path, init] of [
     [lookup, "/v0/lookup?name=com.notion%2Fmcp"],
     [lookup, "/v0/lookup?name=com.notion%2Fmcp", { method: "HEAD" }],
