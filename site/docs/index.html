@@ -14,7 +14,7 @@
 <a class="skip" href="#main">Skip to the documentation</a>
 <header class="site">
   <a class="brand" href="/">mcporigin</a>
-  <nav aria-label="Site"><a href="/">Catalog</a> <a href="/docs/" aria-current="page">Using the JSON</a></nav>
+  <nav aria-label="Site"><a href="/">Catalog</a> <a href="/facts/">What the facts mean</a> <a href="/docs/" aria-current="page">Using the JSON</a></nav>
 </header>
 <main id="main" class="prose">
   <h1>How to use the JSON</h1>
@@ -97,12 +97,12 @@ entry, ok := shard.Servers[name]</code></pre>
   <p>With curl, the same files are at fixed paths: <code>curl -s https://mcporigin.dev/v0/servers/pages/0.json | jq .metadata</code>.</p>
 
   <h2 id="catalog">Search every server</h2>
-  <p><code>/api.json</code> is <code>{info, servers}</code>, each server with <code>name</code>, <code>version</code>, <code>title</code>, <code>websiteUrl</code>, <code>status</code> and <code>remotes</code>. Each remote has its <code>tier</code>, <code>relativeTo</code>, <code>auth</code> (absent when unknown), <code>readAt</code>, and its facts as results by letter: <code>{"N":"pass","H":"pass","R":"unknown",…}</code>. Values, reasons and reading outcomes are in the pages and shards.</p>
+  <p><code>/api.json</code> is <code>{info, servers}</code>, each server with <code>name</code>, <code>version</code>, <code>title</code>, <code>websiteUrl</code>, <code>status</code> and <code>remotes</code>. Each remote has its <code>tier</code>, <code>relativeTo</code>, <code>auth</code> (absent when unknown), <code>readAt</code>, and its facts as results by letter (<a href="/facts/">what the letters mean</a>): <code>{"N":"pass","H":"pass","R":"unknown",…}</code>. Values, reasons and reading outcomes are in the pages and shards.</p>
 <pre><code>curl -s --compressed https://mcporigin.dev/api.json \
   | jq -r '.servers[] | select(.remotes[].tier == "warning") | .name' | sort -u</code></pre>
 
   <h2 id="meaning">What a tier means</h2>
-  <p>Tiers describe <strong>bindings, not safety or endorsement</strong>. <code>first-party</code> means the published name, the host and the OAuth issuer belong to one party, relative to a domain or an organisation that <code>relativeTo</code> names; always show which. It does not mean a vendor or the MCP project vouches for the server, or that the server is safe. <code>third-party</code> means the server claims another organisation's brand from someone else's host; <code>warning</code> means a look-alike, a foreign issuer, a deleted entry or a URL without HTTPS; <code>unconfirmed</code> means anything else, including every remote not read yet.</p>
+  <p>Tiers describe <strong>bindings, not safety or endorsement</strong>. <code>first-party</code> means the published name, the host and the OAuth issuer belong to one party, relative to a domain or an organisation that <code>relativeTo</code> names; always show which. It does not mean a vendor or the MCP project vouches for the server, or that the server is safe. <code>third-party</code> means the server claims another organisation's brand from someone else's host; <code>warning</code> means a look-alike, a foreign issuer, a deleted entry or a URL without HTTPS; <code>unconfirmed</code> means anything else, including every remote not read yet. <a href="/facts/">What each fact (N, H, R, O, C, L, S) and each tier means</a>, with real examples, is explained on its own page.</p>
   <p><code>auth.kind</code> (<code>oauth</code>, <code>none</code>, <code>other</code>, <code>unknown</code>) describes how a client authenticates, not who runs the server: an OAuth server can be in any tier.</p>
   <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken up to a day earlier (<code>readAt</code> says when). Before sending a token, fetch the remote's protected-resource metadata and the issuer's metadata yourself and confirm they still match what the feed says.</p>
 

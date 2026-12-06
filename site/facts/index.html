@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the facts mean · mcporigin</title>
+<meta name="description" content="The seven facts N, H, R, O, C, L and S mcporigin computes for every remote MCP server: what each asks, what it reads, what each result means, and what it does not prove.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the facts</a>
+<header class="site">
+  <a class="brand" href="/">mcporigin</a>
+  <nav aria-label="Site"><a href="/">Catalog</a> <a href="/facts/" aria-current="page">What the facts mean</a> <a href="/docs/">Using the JSON</a></nav>
+</header>
+<main id="main" class="prose facts-page">
+  <h1>What the facts mean</h1>
+  <p class="lede">For every remote server, mcporigin computes seven facts from public metadata and combines them into a tier. This page explains each one for people who are not reading the specification. <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md">SPEC.md</a> is the normative text; where this page and the specification differ, the specification is right.</p>
+  <p>Each fact has one of four results: <span class="result result-pass"><span aria-hidden="true">✓</span> pass</span>, <span class="result result-fail"><span aria-hidden="true">✗</span> fail</span>, <span class="result result-na"><span aria-hidden="true">–</span> n/a</span> (it does not apply, which is not a bad sign) and <span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span> (not enough was read to say). A <code>fail</code> is evidence of a mismatch, not proof of bad intent, and a <code>pass</code> is never an endorsement.</p>
+  <p>Examples are real remotes from the publication of 2026-12-06. Tiers and results change as servers and the overlay change, so open the example to see what it says now. Where an outcome has no example, no remote had that result in that publication.</p>
+
+  <nav aria-label="On this page" class="toc">
+    <ol>
+      <li><a href="#facts">The seven facts</a></li>
+      <li><a href="#tiers">How the facts make a tier</a></li>
+      <li><a href="#auth">How a client signs in (<code>auth.kind</code>)</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="facts">The seven facts</h2>
+  <div class="table-wrap">
+    <table class="summary">
+      <caption class="visually-hidden">The seven facts and the question each answers</caption>
+      <thead><tr><th scope="col">Fact</th><th scope="col">Name</th><th scope="col">Question</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a href="#N"><code>N</code></a></th><td>Namespace</td><td>Is the published name tied to a domain?</td></tr>
+        <tr><th scope="row"><a href="#H"><code>H</code></a></th><td>Host</td><td>Do requests go to a host under that domain, over HTTPS?</td></tr>
+        <tr><th scope="row"><a href="#R"><code>R</code></a></th><td>Issuer</td><td>Does the sign-in token come from the server's own party?</td></tr>
+        <tr><th scope="row"><a href="#O"><code>O</code></a></th><td>Organisation</td><td>Do name, host and issuer belong to one known organisation?</td></tr>
+        <tr><th scope="row"><a href="#C"><code>C</code></a></th><td>Brand claim</td><td>Does the server claim another organisation's brand?</td></tr>
+        <tr><th scope="row"><a href="#L"><code>L</code></a></th><td>Look-alike</td><td>Does a domain imitate a known brand?</td></tr>
+        <tr><th scope="row"><a href="#S"><code>S</code></a></th><td>Status</td><td>Is the server active in the Registry?</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>N, H, L, C and S need no request to the server: they come from the Registry entry and the overlay. R and the sign-in kind come from one reading per remote, made without credentials and without calling any tool. O uses the overlay and, for the issuer, the reading.</p>
+
+  <section id="N" data-fact="N" data-key="namespace">
+    <h2><span class="fact-letter">N</span> Namespace</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Is the published name tied to a domain?</dd></div>
+      <div><dt>Read</dt><dd>Only the server's published name in the Registry: the part before the <code>/</code>. Nothing is fetched.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Namespace means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>The namespace is reverse DNS, so it names a domain: <code>com.notion/mcp</code> gives the namespace domain <code>notion.com</code>. Later facts compare the host against it.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The namespace is not reverse DNS. In practice that is <code>io.github.&lt;account&gt;</code>, which names a GitHub account and no domain.</td><td><a href="/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a> (a GitHub account; the server is still first-party, because O passes)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>Not used. The name alone settles N.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>Not used. The name alone settles N, so there is nothing left to find out.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> That the owner of the domain runs the server: N only says the name points at a domain, and says nothing about where requests go (that is H). A <code>fail</code> is not a bad sign by itself: most <code>io.github.*</code> servers are what they look like.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="H" data-fact="H" data-key="host">
+    <h2><span class="fact-letter">H</span> Host</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Do requests go to a host under the name's own domain, over HTTPS?</dd></div>
+      <div><dt>Read</dt><dd>The remote's URL in the Registry entry, and the namespace domain from N. Nothing is fetched.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Host means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>The URL is <code>https</code>, the host is not an IP address, and the host is the namespace domain or a subdomain of it.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a> (<code>mcp.notion.com</code> is within <code>notion.com</code>)</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The URL is not <code>https</code>, or its host is an IP address, or the host is outside the namespace domain. An <code>http</code> URL or an IP address makes the tier a warning.</td><td><a href="/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a> (a host outside the namespace domain)<br><a href="/server/?name=io.github.FrankThomasTveter%2Fastro-api"><code>io.github.FrankThomasTveter/astro-api</code></a> (an IP address, so a warning)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>The name has no domain to compare with (N failed) and the URL is <code>https</code> to a host name. H cannot say anything; it is not a bad sign.</td><td><a href="/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a> (<code>api.githubcopilot.com</code>)</td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>The host contains a variable, as in <code>https://example-{region}.example.com/</code>. The remote is not read, and every fact that needs the host is <code>unknown</code>.</td><td><a href="/server/?name=com.opentext%2Fsdp-remote-mcp"><code>com.opentext/sdp-remote-mcp</code></a></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> That the host's operator is the name's owner or that the server is safe. A subdomain can be run by someone else than the owner of its domain, and H says nothing about where a token comes from (that is R). A host outside the domain is common for legitimate servers, such as ones on a platform's domain.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="R" data-fact="R" data-key="issuer">
+    <h2><span class="fact-letter">R</span> Issuer</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Does the sign-in token come from the same party as the server?</dd></div>
+      <div><dt>Read</dt><dd>The reading: an unauthenticated MCP <code>tools/list</code> request to the remote, then, when it asks for sign-in, the OAuth protected resource metadata and the first listed authorization server's metadata. R compares the issuer's domain with the remote's.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Issuer means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>The issuer's registrable domain is the remote's; or both belong to one organisation in the overlay; or the issuer is a delegated identity provider the overlay lists (such as Supabase, which gives each customer a subdomain).</td><td><a href="/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a> (<code>api.figma.com</code> shares <code>figma.com</code>)<br><a href="/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a> (<code>github.com</code> and <code>githubcopilot.com</code> are both GitHub)</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The issuer is on another party's domain than the server. A warning: this is the shape of a server that collects tokens for a service it is not, and also of one that uses a login provider the overlay does not list.</td><td><a href="/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a> (host <code>aard.ai</code>, issuer on <code>authkit.app</code>)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>The remote answered without a token and publishes no OAuth metadata, so there is no token to place.</td><td><a href="/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a> (a remote that answers without a token)</td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>Nothing is settled: the remote was not read yet or not reached, it answered anything else without a sign-in challenge, its metadata is not valid, or its host has a variable.</td><td><a href="/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a> (not read yet)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> That the issuer is trustworthy, or that it is still the issuer: a reading is up to a day old, and a client that sends a token must check again. A pass says the issuer and the server share a party; it does not say who that party is.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="O" data-fact="O" data-key="organisation">
+    <h2><span class="fact-letter">O</span> Organisation</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Do the name, the host and the issuer all belong to one organisation that mcporigin knows by name?</dd></div>
+      <div><dt>Read</dt><dd>The overlay, a short list of organisations with their domains and GitHub accounts, set against the namespace, the remote's domain and the issuer's domain.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Organisation means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>All three belong to one organisation in the overlay. While S is active this alone makes a remote first-party, even when N or H fail, and names the organisation the tier is relative to.</td><td><a href="/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a> (Figma)</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>Some of the three belong to an organisation and the others do not: an organisation's name on another host, or another party's server whose tokens come from an organisation.</td><td><a href="/server/?name=com.brofindai%2Fbrofindai"><code>com.brofindai/brofindai</code></a> (its tokens come from Google, its host is not Google's)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>None of the three belongs to any overlay organisation. Most servers have nothing to do with one, and that is not a bad sign.</td><td><a href="/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>The namespace and the host belong to one organisation and the issuer was not read.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> Anything about organisations outside the overlay: the list is short and curated, so an <code>n/a</code> says nothing about a server. A pass says the bindings hold, not that the organisation vouches for the server.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="C" data-fact="C" data-key="brandClaim">
+    <h2><span class="fact-letter">C</span> Brand claim</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Does the server say it is some organisation's product while running on someone else's domain?</dd></div>
+      <div><dt>Read</dt><dd>What the Registry entry says the server is: the server part of the name (after the <code>/</code>), its title and its website, set against the overlay's brand terms and domains. The description and the namespace are not searched.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Brand claim means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>No claim from outside was found: the entry names no overlay organisation's brand, or the remote runs on that organisation's own domain.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The name or title holds an organisation's brand term as a whole word, or the website is on the organisation's domain, while the remote runs on a domain that is not the organisation's. The tier is third-party.</td><td><a href="/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a> (named for Google, run on <code>datatoll.app</code>)<br><a href="/server/?name=app.cookiesforai%2Fmcp"><code>app.cookiesforai/mcp</code></a> (website on <code>github.com</code>, run on <code>cookiesforai.app</code>)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>Not used.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>Not used.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> Deceit. Many third-party servers name a brand because they work with the service (a Google Trends scraper, say), which is why a fail is third-party and not a warning. A pass does not mean the entry claims nothing: only brands in the overlay are checked.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="L" data-fact="L" data-key="lookalike">
+    <h2><span class="fact-letter">L</span> Look-alike</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Does the name's domain or the host's domain imitate an organisation's brand?</dd></div>
+      <div><dt>Read</dt><dd>The namespace domain and the host's registrable domain, set against the overlay's brand terms, with look-alike letters folded (<code>0</code> as <code>o</code>, <code>rn</code> as <code>m</code>) and small edits allowed. Nothing is fetched.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Look-alike means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>No domain imitates a brand term.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The domain is not the organisation's but contains or imitates one of its brand terms. This makes the tier a warning, with or without any claim.</td><td><a href="/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a> (<code>githubcard.com</code>)<br><a href="/server/?name=dev.rithub%2Frithub"><code>dev.rithub/rithub</code></a> (<code>rithub.dev</code>, one edit from GitHub)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>Not used.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>Not used.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> That a domain is an imitation, or that it is not. Some fails are innocent: SPEC.md's calibration counts 11 true and 3 false positives of 14 fails, such as a domain that uses <code>confluence</code> as a trading term. A pass only covers the overlay's brands.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <section id="S" data-fact="S" data-key="status">
+    <h2><span class="fact-letter">S</span> Status</h2>
+    <dl class="fact-lines">
+      <div><dt>Question</dt><dd>Does the Registry still list the server as active?</dd></div>
+      <div><dt>Read</dt><dd>The status the Registry gives the server version: <code>active</code>, <code>deprecated</code> or <code>deleted</code>.</dd></div>
+    </dl>
+    <div class="table-wrap">
+    <table class="outcomes">
+      <caption class="visually-hidden">What each result of Status means, with a real example</caption>
+      <thead><tr><th scope="col">Result</th><th scope="col">Means</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>The status is <code>active</code>.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>The status is <code>deprecated</code> or <code>deleted</code>; the fact says which. A deleted entry is a warning; a deprecated one is never first-party.</td><td><a href="/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a> (deprecated)<br><a href="/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a> (deleted, so a warning)</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>Not used.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>The entry carries no status.</td><td><span class="muted">No example: no remote in the 2026-12-06 publication has this result.</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="not-prove"><strong>Does not prove:</strong> That an active server is safe or maintained. S repeats what the Registry says. A deprecated server may still run, and the publisher decides when to deprecate.</p>
+    <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
+  </section>
+
+  <h2 id="tiers">How the facts make a tier</h2>
+  <p>The tier is the first row of this table whose condition holds, read from the top. A warning therefore wins over everything below it, and a remote that meets no condition is unconfirmed.</p>
+  <div class="table-wrap">
+    <table class="tiers">
+      <caption class="visually-hidden">The four tiers, the condition for each and an example</caption>
+      <thead><tr><th scope="col">Tier</th><th scope="col">When (first match wins)</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-tier="warning"><th scope="row"><span class="badge tier-warning">Warning</span></th><td>L fails; or S is <code>deleted</code>; or R fails; or the URL is not <code>https</code> or its host is an IP address.</td><td><a href="/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a> (R fails)<br><a href="/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a> (L fails)<br><a href="/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a> (deleted)</td></tr>
+        <tr data-tier="third-party"><th scope="row"><span class="badge tier-third-party">Third-party</span></th><td>C fails (and none of the warning conditions holds).</td><td><a href="/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a></td></tr>
+        <tr data-tier="first-party"><th scope="row"><span class="badge tier-first-party">First-party</span></th><td>S is <code>active</code>, and either N and H pass and R passes or is <code>n/a</code>, or O passes.</td><td><a href="/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a> (N, H pass, R <code>n/a</code>; relative to a domain)<br><a href="/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a> (N fails, O passes; relative to an organisation)</td></tr>
+        <tr data-tier="unconfirmed"><th scope="row"><span class="badge tier-unconfirmed">Unconfirmed</span></th><td>Anything else, including every <code>deprecated</code> entry and every remote not read yet.</td><td><a href="/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a> (R unknown)<br><a href="/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a> (deprecated)<br><a href="/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a> (H fails)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A first-party tier is always <em>relative to</em> something: the organisation when O passes, otherwise the namespace domain. Show which. The tier describes bindings, not reputation: first-party does not mean a vendor or the MCP project vouches for the server, or that it is safe. Most publishers run their own server on their own domain, so first-party alone separates "run by whoever published it" from "run by someone else", not well-known services from the rest; O and the overlay's organisations pick those out. <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a>.</p>
+
+  <h2 id="auth">How a client signs in (<code>auth.kind</code>)</h2>
+  <p>Independently of the tier, each remote that was read carries how a client authenticates to it, as far as an unauthenticated reading shows. It describes the server, not who runs it: an <code>oauth</code> server can be in any tier.</p>
+  <div class="table-wrap">
+    <table class="auth-kinds">
+      <caption class="visually-hidden">The four kinds of authentication and an example of each</caption>
+      <thead><tr><th scope="col"><code>auth.kind</code></th><th scope="col">When</th><th scope="col">Example in the catalog</th></tr></thead>
+      <tbody>
+        <tr data-auth-kind="oauth"><th scope="row"><code>oauth</code></th><td>The remote asks for a <code>Bearer</code> token or publishes OAuth protected resource metadata. The issuer, whether it offers S256, and how a client can register come from the issuer's metadata.</td><td><a href="/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-auth-kind="none"><th scope="row"><code>none</code></th><td>The remote answered without a token and publishes no OAuth metadata.</td><td><a href="/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a></td></tr>
+        <tr data-auth-kind="other"><th scope="row"><code>other</code></th><td>The remote answered 401 or 403 without a <code>Bearer</code> challenge: an API key or another scheme.</td><td><a href="/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a></td></tr>
+        <tr data-auth-kind="unknown"><th scope="row"><code>unknown</code></th><td>Not read, not reached, or any other answer.</td><td><a href="/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a> (not read yet)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#authentication">SPEC.md, Authentication</a>.</p>
+
+  <aside class="notice" aria-label="Check again before sending a token">
+    <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken up to a day earlier. <a href="/docs/#meaning">How to use the JSON</a> says how.</p>
+  </aside>
+</main>
+<footer class="site">
+  <p>Data comes from the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>, enriched by mcporigin; published under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a>. mcporigin is an independent project, not affiliated with, endorsed or sponsored by the MCP project or the Registry. <a href="/docs/">How to use the JSON</a>.</p>
+</footer>
+</body>
+</html>
