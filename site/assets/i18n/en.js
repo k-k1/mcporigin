@@ -1,0 +1,234 @@
+// The English catalogue: every word the scripts put on a page, and the labels the static pages
+// repeat (tiers, facts, auth kinds). ja.js has exactly the same keys (tests/js/i18n.test.mjs).
+//
+// Only labels are translated. The values a label stands for (`first-party`, `pass`, `oauth`, ...)
+// are the feed's and never change with the language: they stay in data, URLs, JSON examples and
+// the text a snippet copies. The results (`pass`, `fail`, `n/a`, `unknown`) are shown as the feed
+// writes them in both languages, so they are not here.
+//
+// A key is a string, or a function that returns one where word order or a plural needs it.
+export default {
+  lang: "en",
+  locale: "en",
+  name: "English",
+
+  // Tier labels, one place for the catalog, the server page, the snippets, the check box and the
+  // facts page. `tierMeaning` is the legend on the home page.
+  tiers: {
+    "first-party": "First-party",
+    "third-party": "Third-party",
+    warning: "Warning",
+    unconfirmed: "Unconfirmed",
+  },
+  tierMeaning: {
+    "first-party": "Name, host and issuer belong to one domain or organisation.",
+    "third-party": "Claims another organisation's brand from someone else's host.",
+    warning: "A look-alike, a foreign issuer, a deleted entry, or no HTTPS.",
+    unconfirmed: "Not enough evidence either way, or not read yet.",
+  },
+  // The filters of the catalog ("" is the "any" entry).
+  tierOptions: {
+    "": "Any tier",
+    "first-party": "First-party",
+    "third-party": "Third-party",
+    warning: "Warning",
+    unconfirmed: "Unconfirmed (all servers only)",
+  },
+  authOptions: {
+    "": "Any auth",
+    oauth: "OAuth",
+    none: "None",
+    other: "Other",
+    unknown: "Unknown",
+  },
+
+  // Auth kinds as a badge says them, as far as the reading showed.
+  auth: {
+    tooltip: "How a client authenticates, as an unauthenticated reading saw it",
+    oauth: "OAuth",
+    oauthNoMetadata: "OAuth (no valid metadata)",
+    oauthDetail: (parts) => `OAuth · ${parts.join(" · ")}`,
+    none: "No auth",
+    other: "Other auth (API key or similar)",
+    unknown: "Auth unknown",
+  },
+
+  // The seven facts: letters and keys are SPEC.md's; the order is the spec's.
+  facts: {
+    N: { name: "Namespace", meaning: "The published name's namespace is a domain (or a GitHub account)" },
+    H: { name: "Host", meaning: "The remote's host is under the namespace domain" },
+    R: { name: "Issuer", meaning: "The OAuth issuer belongs to the same party as the host" },
+    O: { name: "Organisation", meaning: "Host and issuer belong to one organisation in the overlay" },
+    C: { name: "Brand claim", meaning: "The server does not claim another organisation's brand" },
+    L: { name: "Look-alike", meaning: "The host does not imitate a known organisation's domain" },
+    S: { name: "Status", meaning: "The Registry lists the server as active" },
+  },
+  factsTable: {
+    fact: "Fact",
+    result: "Result",
+    values: "Values and detail",
+    linkTitle: (letter, meaning) => `What ${letter} means: ${meaning}`,
+    linkLabel: (letter, name) => `${letter} ${name}: what it means`,
+  },
+
+  // Labels of the values a fact carries (the keys are the feed's; an unknown key shows as words).
+  factValues: {
+    domain: "domain",
+    githubAccount: "github account",
+    host: "host",
+    hostDomain: "host domain",
+    identityProvider: "identity provider",
+    issuer: "issuer",
+    issuerDomain: "issuer domain",
+    match: "match",
+    namespaceDomain: "namespace domain",
+    organisation: "organisation",
+    status: "status",
+    term: "term",
+    websiteDomain: "website domain",
+  },
+
+  relativeTo: "relative to",
+  reading: {
+    notRead: "Not read yet",
+    read: "Read",
+    http: (status) => ` · HTTP ${status}`,
+    stoppedAt: (stage, kind, status) => ` · stopped at ${stage}: ${kind}${status ? ` (HTTP ${status})` : ""}`,
+  },
+  why: {
+    summary: "Why",
+    factsHint: "(facts N H R O C L S)",
+    notFirstParty: "Why it is not first-party",
+    // Reasons and details are the feed's own words, which are English.
+    dataNote: "",
+  },
+  endorsement:
+    "First-party means the published name, the host and the OAuth issuer belong to one party. It is not an endorsement: neither mcporigin, the vendor nor the MCP project vouches for the server, and it says nothing about whether the server is safe.",
+  loading: "Loading…",
+
+  catalog: {
+    count: (n, one, many) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`,
+    server: ["server", "servers"],
+    remote: ["remote", "remotes"],
+    scopeAll: "all servers",
+    scopeNotable: "notable servers",
+    status: (servers, remotes, scope, among, shown) =>
+      `${servers} (${remotes}) match, among ${among.toLocaleString("en")} ${scope}. Showing ${shown.toLocaleString("en")}.`,
+    detailsOn: (link) => ["Values and details are on the ", link, "."],
+    serverPage: "server's page",
+    loadingNotable: "Loading notable servers…",
+    loadingAll: "Loading every server…",
+    published: (time, servers, remotes) =>
+      `Published ${time} from ${servers.toLocaleString("en")} servers and ${remotes.toLocaleString("en")} remotes in the Registry.`,
+    pendingTier: "This link filters unconfirmed remotes, which only the full catalog has: search all servers to see them.",
+    searchingAll: (n, time) => `Searching all ${n.toLocaleString("en")} servers, published ${time}.`,
+    couldNotLoadAll: (message) => `Could not load every server: ${message}`,
+    couldNotLoad: (message) => `Could not load the catalog: ${message}`,
+    size: (size) => `(${size} uncompressed)`,
+  },
+
+  server: {
+    title: (name) => `${name} · mcporigin`,
+    notFoundTitle: "Not found · mcporigin",
+    notFoundHeading: "Server not found",
+    backToCatalog: "Back to the catalog",
+    needName: (example) => `Give a server's name, as in ${example}.`,
+    couldNotLoad: (message) => `Could not load the server: ${message}`,
+    unknownName: (name) => `No server named “${name}” is in this publication. mcporigin lists only servers with a streamable-http remote.`,
+    published: (time) => `Published ${time}.`,
+    name: "Name",
+    version: "Version",
+    registryStatus: "Registry status",
+    updated: (time) => ` · updated ${time}`,
+    website: "Website",
+    serverJson: "Full server.json",
+    inRegistry: "In the Official MCP Registry",
+    remotes: (n) => `Remotes (${n})`,
+    otherRemotes: "Other remotes, not judged",
+    onlyStreamable: "mcporigin judges streamable-http remotes only.",
+  },
+
+  docs: {
+    parts: ["part", "parts"],
+    catalogTotal: (parts, partWord, servers, size) => `${parts.toLocaleString("en")} ${partWord} of ${servers.toLocaleString("en")} servers, ${size}`,
+    notableTotal: (size, remotes, servers) => `${size} for ${remotes.toLocaleString("en")} remotes of ${servers.toLocaleString("en")} servers`,
+    live: (time, schemaVersion, specVersion, servers, pages) =>
+      `The current publication was generated ${time}: schemaVersion ${schemaVersion}, spec ${specVersion}, ${servers.toLocaleString("en")} servers on ${pages} pages.`,
+    unavailable: "unavailable (could not read /v0/origin.json)",
+    seeOrigin: "see /v0/origin.json",
+  },
+
+  check: {
+    checking: "Checking…",
+    notFound: (message) =>
+      `${message.replace(/\.?$/, ".").replace(/^./, (c) => c.toUpperCase())} mcporigin judges only the servers of the Official MCP Registry that have a streamable-http remote, so a server missing here is not judged, which is not a verdict.`,
+    failed: (message) => `Could not check: ${message}`,
+    candidate:
+      "Not certain: the feed publishes no query values, and replaces a credential-like path segment by … (or has a {variable}), so this may be another remote than yours.",
+    more: (shown, total) => `${total.toLocaleString("en")} servers publish this URL; the first ${shown} are shown. Search the list below for the rest.`,
+    fromPublication: (time) => `From the publication of ${time}.`,
+  },
+
+  // What the lookup says when it refuses before sending anything.
+  lookup: {
+    notName: "That is not a server name such as com.notion/mcp.",
+    notURL: "That is not an http or https URL with a plain host name.",
+    onlyHttp: "Only http and https URLs are published.",
+    neither: "That is neither a server name such as com.notion/mcp nor an address such as https://mcp.notion.com/mcp.",
+    nothingPublished: "Nothing is published under this name, and no server has this address as its remote URL.",
+  },
+
+  // The "add to your client" panel (snippet-panel.js and snippets.js). The text a snippet copies is
+  // not here: it is the same in every language.
+  snippets: {
+    heading: "Add this server to your client",
+    clientsLabel: "Client",
+    copy: "Copy",
+    copyTemplate: "Copy template",
+    copied: "Copied",
+    copiedAnnounce: (label) => `Copied the ${label} snippet to the clipboard.`,
+    copyFailedAnnounce: "Could not copy automatically. The text is selected: press Ctrl+C or Cmd+C.",
+    showAnyway: "Show anyway",
+    unknownTitle: "mcporigin cannot tell what this remote is",
+    unknownBody:
+      "Its tier is missing or not one this page knows, so nothing says it is safe to add. Check the host shown above and the facts below before you copy a configuration.",
+    warningTitle: "mcporigin warns about this remote",
+    warningBody:
+      "Adding it sends your requests, and the OAuth sign-in it starts, to the host shown above. Read why before you copy a configuration.",
+    warningReasons: "Why it is flagged",
+    tierLine: {
+      "first-party": "Its name, host and OAuth issuer belong to one party. That is not an endorsement.",
+      "third-party": "The host is not under the publisher's domain: it may be a third party's server, not the publisher's.",
+      warning: "Its name, host or issuer point at different parties, or imitate a known one.",
+      unconfirmed: "mcporigin could not confirm who runs it (not read, or a reading failed).",
+    },
+    redactedNote: (placeholder) =>
+      `The publisher's URL has a part the feed does not republish (a path segment, a query key or value, shown as …). In the snippet it is the placeholder ${placeholder}: replace it with what the publisher gives you before you use the configuration. Only you have it.`,
+    blockedPrefix: "Not available for this client:",
+    unusableNote: "This remote's URL is not published in a usable form, so there is no snippet for it.",
+    noCredentials: "Snippets hold only the URL. Add credentials the publisher gives you yourself, never in a shared file.",
+    posixShell: "For a POSIX shell (bash, zsh).",
+    where: {
+      "claude-code": (posix) => `Run in a terminal. ${posix}`,
+      "claude-desktop":
+        "No file to edit. In Claude: Customize > Connectors > + Add > Add custom connector, then paste this URL. Anthropic's servers make the connection, so the server must be reachable from the public internet on port 443.",
+      vscode: "Save as .vscode/mcp.json in your workspace (or add the entry to your user mcp.json).",
+      cursor: "Save as .cursor/mcp.json in your project, or ~/.cursor/mcp.json for every project.",
+      codex: "Add to ~/.codex/config.toml, or .codex/config.toml in a trusted project.",
+      gemini: "Merge into .gemini/settings.json in your project, or ~/.gemini/settings.json. httpUrl is its Streamable HTTP field.",
+    },
+    refuse: {
+      needsHttps: "Claude's custom connectors need an https URL, so there is nothing to paste here.",
+      port: (port) => `Claude's custom connectors reach only the standard HTTPS port 443, and this URL names port ${port}.`,
+      envVar: "Gemini CLI would replace the $NAME in this URL with a value from your environment, so no snippet is given for it.",
+    },
+  },
+
+  // The suggestion to switch language, in the language it suggests (see lang.js).
+  banner: {
+    text: "This page is also available in English.",
+    link: "View in English",
+    dismiss: "Dismiss",
+  },
+  switchLabel: "Language",
+};

@@ -3,6 +3,10 @@
 // the size and most visits never need them.
 import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, TIERS, AUTH_KINDS } from "./common.js";
 import { initCheck } from "./check.js";
+import { strings } from "./i18n/index.js";
+import { initLanguage, refreshSwitch } from "./lang.js";
+
+const T = strings();
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
 
@@ -37,9 +41,7 @@ const remoteRank = (r) => (r.tier === "first-party" && r.relativeTo?.organisatio
 const rank = (s) => Math.min(...s.remotes.map(remoteRank));
 const byRank = (a, b) => a.rank - b.rank || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-function plural(n, one, many) {
-  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-}
+const count = (n, [one, many]) => T.catalog.count(n, one, many);
 
 function indexServer(s) {
   const hosts = s.remotes.map((r) => hostOf(r.url)).join(" ");
@@ -66,6 +68,7 @@ function writeParams() {
   if (authSel.value) p.set("auth", authSel.value);
   const qs = p.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+  refreshSwitch();
 }
 
 function remoteMatches(r, tier, auth) {
@@ -97,8 +100,8 @@ function render() {
   list.append(frag);
   state.shown = end;
   const remotes = state.matches.reduce((n, m) => n + m.remotes.length, 0);
-  const scope = state.all ? "all servers" : "notable servers";
-  status.textContent = `${plural(state.matches.length, "server", "servers")} (${plural(remotes, "remote", "remotes")}) match, among ${state.servers.length.toLocaleString("en")} ${scope}. Showing ${end.toLocaleString("en")}.`;
+  const scope = state.all ? T.catalog.scopeAll : T.catalog.scopeNotable;
+  status.textContent = T.catalog.status(count(state.matches.length, T.catalog.server), count(remotes, T.catalog.remote), scope, state.servers.length, end);
   more.hidden = end >= state.matches.length;
 }
 
@@ -114,7 +117,7 @@ function serverCard({ s, remotes }) {
       // remote adds why its tier is what it is and what its reading got. Values and details are
       // on the server's page for both.
       const full = state.notable.get(`${s.name}#${r.index}`);
-      const note = h("p", { class: "muted" }, "Values and details are on the ", h("a", { href: serverHref(s.name), text: "server's page" }), ".");
+      const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: serverHref(s.name), text: T.catalog.serverPage })));
       return remoteBlock(full || r, { note });
     })));
 }
@@ -168,7 +171,7 @@ async function loadCatalog() {
 
 async function loadAll() {
   allBtn.disabled = true;
-  allNote.textContent = "Loading every server…";
+  allNote.textContent = T.catalog.loadingAll;
   try {
     const dump = await loadCatalog();
     const at = dump.info.generatedAt;
@@ -181,7 +184,7 @@ async function loadAll() {
     const opt = tierSel.querySelector('option[value="unconfirmed"]');
     opt.disabled = false;
     allBtn.hidden = true;
-    allNote.textContent = `Searching all ${dump.info.servers.toLocaleString("en")} servers, published ${formatTime(at)}.`;
+    allNote.textContent = T.catalog.searchingAll(dump.info.servers, formatTime(at));
     if (state.pendingTier) {
       tierSel.value = state.pendingTier;
       state.pendingTier = "";
@@ -189,7 +192,7 @@ async function loadAll() {
     apply();
   } catch (e) {
     allBtn.disabled = false;
-    allNote.textContent = `Could not load every server: ${e.message}`;
+    allNote.textContent = T.catalog.couldNotLoadAll(e.message);
   }
 }
 
@@ -197,13 +200,15 @@ async function loadAll() {
 async function showCatalogSize() {
   try {
     const info = await fetchJSON("/v0/origin.json");
-    allSize.textContent = `(${formatBytes(info.catalog.reduce((n, p) => n + p.bytes, 0))} uncompressed)`;
+    allSize.textContent = T.catalog.size(formatBytes(info.catalog.reduce((n, p) => n + p.bytes, 0)));
   } catch {}
 }
 
 async function main() {
+  initLanguage();
   readParams();
   initCheck();
+  refreshSwitch(); // initCheck removed its query and fragment from the address
   showCatalogSize();
   let timer;
   qInput.addEventListener("input", () => {
@@ -224,19 +229,19 @@ async function main() {
 
   // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were the catalog to
   // arrive first, the late notable response would replace the full list and its matched entries.
-  status.textContent = "Loading notable servers…";
+  status.textContent = T.catalog.loadingNotable;
   try {
     const nd = await fetchJSON("/v0/notable.json");
     indexNotable(nd);
     state.servers = nd.servers.map(indexServer).sort(byRank);
     const i = nd.info;
-    pubInfo.textContent = `Published ${formatTime(i.generatedAt)} from ${i.servers.toLocaleString("en")} servers and ${i.remotes.toLocaleString("en")} remotes in the Registry.`;
+    pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
     if (state.pendingTier) {
-      allNote.textContent = "This link filters unconfirmed remotes, which only the full catalog has: search all servers to see them.";
+      allNote.textContent = T.catalog.pendingTier;
     }
     apply();
   } catch (e) {
-    status.textContent = `Could not load the catalog: ${e.message}`;
+    status.textContent = T.catalog.couldNotLoad(e.message);
   } finally {
     // A failed notable.json still leaves every server reachable through the catalog.
     allBtn.disabled = false;

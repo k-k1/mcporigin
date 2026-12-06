@@ -1,8 +1,12 @@
 // The "add to your client" panel of one remote on a server page. The text of every snippet comes
 // from snippets.js; this file only builds elements (never innerHTML) and handles the tabs, the copy
 // button and the warning gate.
-import { h, tierBadge } from "./common.js";
-import { buildSnippets, STRINGS } from "./snippets.js";
+import { h, tierBadge, feedText } from "./common.js";
+import { buildSnippets, PLACEHOLDER } from "./snippets.js";
+import { strings } from "./i18n/index.js";
+
+// Read on each use, so that the language is the page's at the time (and a test can switch it).
+const S = () => strings().snippets;
 
 /** announce puts a message in a polite live region. The region is emptied first so that copying
  * twice still announces twice. */
@@ -29,13 +33,13 @@ async function copyText(text, codeEl) {
 }
 
 function copyButton(snippet, redacted, codeEl, region) {
-  const idle = redacted ? STRINGS.copyTemplate : STRINGS.copy;
+  const idle = redacted ? S().copyTemplate : S().copy;
   const btn = h("button", { type: "button", class: "copy", "aria-label": `${idle}: ${snippet.label}`, text: idle });
   btn.addEventListener("click", async () => {
     const ok = await copyText(snippet.text, codeEl);
-    announce(region, ok ? STRINGS.copiedAnnounce(snippet.label) : STRINGS.copyFailedAnnounce);
+    announce(region, ok ? S().copiedAnnounce(snippet.label) : S().copyFailedAnnounce);
     if (ok) {
-      btn.textContent = STRINGS.copied;
+      btn.textContent = S().copied;
       setTimeout(() => {
         btn.textContent = idle;
       }, 2000);
@@ -46,7 +50,7 @@ function copyButton(snippet, redacted, codeEl, region) {
 
 /** tabs builds a tablist with roving focus: Left/Right move and activate, Home/End jump. */
 function tabs(idBase, snippets, redacted, region) {
-  const list = h("div", { role: "tablist", class: "tabs", "aria-label": STRINGS.clientsLabel });
+  const list = h("div", { role: "tablist", class: "tabs", "aria-label": S().clientsLabel });
   const tabEls = [];
   const panels = [];
   snippets.forEach((sn, i) => {
@@ -55,7 +59,7 @@ function tabs(idBase, snippets, redacted, region) {
     const tab = h("button", { type: "button", role: "tab", id: tabId, "aria-controls": panelId, text: sn.label });
     const code = sn.blocked ? null : h("code", { class: `lang-${sn.lang}`, text: sn.text });
     const panel = h("div", { role: "tabpanel", id: panelId, "aria-labelledby": tabId, class: "tabpanel", tabindex: "0" },
-      sn.blocked ? h("p", { class: "note", text: `${STRINGS.blockedPrefix} ${sn.blocked}` }) : h("p", { class: "where", text: sn.where }),
+      sn.blocked ? h("p", { class: "note", text: `${S().blockedPrefix} ${sn.blocked}` }) : h("p", { class: "where", text: sn.where }),
       code ? h("pre", {}, code) : null,
       code ? copyButton(sn, redacted, code, region) : null);
     tabEls.push(tab);
@@ -89,22 +93,22 @@ export function snippetPanel(serverName, remote) {
   const idBase = `snip-${remote.index}`;
   const region = h("p", { class: "sr-only", role: "status", "aria-live": "polite" });
   const body = h("div", { class: "snippet-body" });
-  const root = h("section", { class: "snippets", "aria-label": `${STRINGS.heading}: ${remote.url}` },
-    h("h3", { text: STRINGS.heading }),
-    h("p", { class: "snippet-tier" }, tierBadge(remote), " ", h("span", { class: "muted", text: Object.hasOwn(STRINGS.tierLine, remote.tier) ? STRINGS.tierLine[remote.tier] : "" })),
+  const root = h("section", { class: "snippets", "aria-label": `${S().heading}: ${remote.url}` },
+    h("h3", { text: S().heading }),
+    h("p", { class: "snippet-tier" }, tierBadge(remote), " ", h("span", { class: "muted", text: Object.hasOwn(S().tierLine, remote.tier) ? S().tierLine[remote.tier] : "" })),
     body, region);
 
   if (!built.usable) {
-    body.append(h("p", { class: "note", text: STRINGS.unusableNote }));
+    body.append(h("p", { class: "note", text: S().unusableNote }));
     return root;
   }
 
   const show = () => {
     // replaceChildren would print a null part as "null": pass only real nodes.
     body.replaceChildren(...[
-      built.redacted ? h("p", { class: "note redacted-note", text: STRINGS.redactedNote }) : null,
+      built.redacted ? h("p", { class: "note redacted-note", text: S().redactedNote(PLACEHOLDER) }) : null,
       ...tabs(idBase, built.snippets, built.redacted, region),
-      h("p", { class: "muted small", text: STRINGS.noCredentials }),
+      h("p", { class: "muted small", text: S().noCredentials }),
     ].filter(Boolean));
   };
 
@@ -115,12 +119,12 @@ export function snippetPanel(serverName, remote) {
 
   const unknown = built.gate === "unknown";
   root.classList.add("gated");
-  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => h("li", { text: r }))) : null;
-  const btn = h("button", { type: "button", class: "show-anyway", text: STRINGS.showAnyway });
+  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))) : null;
+  const btn = h("button", { type: "button", class: "show-anyway", text: S().showAnyway });
   body.append(
-    h("div", { class: "warning-box", role: "group", "aria-label": unknown ? STRINGS.unknownTitle : STRINGS.warningTitle },
-      h("p", {}, h("strong", { text: unknown ? STRINGS.unknownTitle : STRINGS.warningTitle }), " ", unknown ? STRINGS.unknownBody : STRINGS.warningBody),
-      reasons ? h("p", { class: "small", text: STRINGS.warningReasons }) : null,
+    h("div", { class: "warning-box", role: "group", "aria-label": unknown ? S().unknownTitle : S().warningTitle },
+      h("p", {}, h("strong", { text: unknown ? S().unknownTitle : S().warningTitle }), " ", unknown ? S().unknownBody : S().warningBody),
+      reasons ? h("p", { class: "small", text: S().warningReasons }) : null,
       reasons,
       btn));
   btn.addEventListener("click", () => {

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>mcporigin: この MCP サーバーを実際に運営しているのは誰か</title>
+<meta name="description" content="公式 MCP レジストリにあるリモート MCP サーバーそれぞれについて、公開名・ホスト・OAuth の発行者が 1 つの者のものかどうかを示します。">
+<meta name="color-scheme" content="light dark">
+<link rel="alternate" hreflang="en" href="https://mcporigin.dev/">
+<link rel="alternate" hreflang="ja" href="https://mcporigin.dev/ja/">
+<link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="preload" href="/v0/notable.json" as="fetch" crossorigin="anonymous">
+<script type="module" src="/assets/catalog.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">カタログへ移動</a>
+<header class="site">
+  <a class="brand" href="/ja/">mcporigin</a>
+  <nav aria-label="サイト"><a href="/ja/" aria-current="page">カタログ</a> <a href="/ja/facts/">ファクトの意味</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/" hreflang="en" lang="en">English</a></nav>
+</header>
+<main id="main">
+  <h1>この MCP サーバーを実際に運営しているのは誰か</h1>
+  <p class="lede"><a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>が証明するのはサーバー名を公開した者であって、その URL を管理している者ではありません。mcporigin は、リモートサーバーそれぞれについて、<strong>公開名</strong>、リクエストの送り先の<strong>ホスト</strong>、トークンの出どころである <strong>OAuth の発行者</strong>が 1 つの者のものかどうかを、公開されているメタデータだけから確認します。</p>
+  <aside class="notice" aria-label="ファーストパーティの意味">
+    <p><strong>ファーストパーティは推奨ではありません。</strong>上の 3 つが結びついているという意味です。提供元や MCP プロジェクトがそのサーバーを保証するという意味でも、サーバーが安全だという意味でもありません。どのファクトにも、何をいつ読み取ったかが付いています。トークンの送り先を決めるクライアントは、サインインのときにもう一度確認してください。</p>
+  </aside>
+  <details class="legend-box">
+    <summary>区分の意味</summary>
+    <dl class="legend" aria-label="区分">
+      <div><dt><span class="badge tier-first-party">ファーストパーティ</span></dt><dd>名前・ホスト・発行者が、1 つのドメインまたは組織のものです。</dd></div>
+      <div><dt><span class="badge tier-third-party">サードパーティ</span></dt><dd>他の組織のブランドを名乗りながら、別の者のホストで動いています。</dd></div>
+      <div><dt><span class="badge tier-warning">警告</span></dt><dd>紛らわしいドメイン、別の発行者、削除済みのエントリ、または HTTPS でない URL です。</dd></div>
+      <div><dt><span class="badge tier-unconfirmed">未確認</span></dt><dd>どちらとも言えるだけの根拠がない、またはまだ読み取っていません。</dd></div>
+    </dl>
+  </details>
+
+  <form id="check" class="check" aria-labelledby="check-title">
+    <h2 id="check-title">サーバーを確認する</h2>
+    <p>サーバー名(<code>com.notion/mcp</code>)、またはクライアントの設定にある URL を貼り付けてください。URL のクエリの値は、送信前に置き換えられます。それ以外の秘密情報は貼り付けないでください。</p>
+    <div class="filters">
+      <div class="field grow">
+        <label for="check-input">サーバー名または URL</label>
+        <input id="check-input" type="text" autocomplete="off" spellcheck="false" placeholder="com.notion/mcp または https://mcp.notion.com/mcp" required>
+      </div>
+      <button type="submit">確認</button>
+    </div>
+  </form>
+  <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+
+  <h2>カタログを検索する</h2>
+  <form id="filters" class="filters" role="search">
+    <div class="field grow">
+      <label for="q">名前・タイトル・ホストで検索</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="例: notion, github.com">
+    </div>
+    <div class="field">
+      <label for="tier">区分</label>
+      <select id="tier">
+        <option value="">すべての区分</option>
+        <option value="first-party">ファーストパーティ</option>
+        <option value="third-party">サードパーティ</option>
+        <option value="warning">警告</option>
+        <option value="unconfirmed" disabled>未確認(全サーバー検索のみ)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="auth">認証</label>
+      <select id="auth">
+        <option value="">すべての認証</option>
+        <option value="oauth">OAuth</option>
+        <option value="none">なし</option>
+        <option value="other">その他</option>
+        <option value="unknown">不明</option>
+      </select>
+    </div>
+  </form>
+  <div class="scope">
+    <p>一覧に載せているのは<em>注目の</em>リモートです。active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のものです。</p>
+    <button id="load-all" type="button" disabled>全サーバーを検索 <span id="all-size" class="muted"></span></button>
+    <p id="all-note" class="muted" aria-live="polite"></p>
+  </div>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <ol id="results" class="servers"></ol>
+  <button id="more" type="button" hidden>さらに表示</button>
+</main>
+<footer class="site">
+  <p id="pub-info"></p>
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>から取得し、mcporigin が補っています。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトやレジストリとは提携しておらず、承認も後援も受けていません。<a href="/ja/facts/">ファクトの意味</a>。<a href="/ja/docs/">JSON の使い方</a>。</p>
+</footer>
+</body>
+</html>

@@ -212,3 +212,14 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .check p { margin: 0.25rem 0; }
 .check-result:not(:empty) { margin: 0.75rem 0 1.5rem; }
 .problem { padding: 0.6rem 0.8rem; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); }
+
+/* The language switch (last link of the header's nav) and the suggestion banner above the header. */
+header.site nav a.lang-switch { padding-left: 1rem; border-left: 1px solid var(--border); }
+.lang-banner {
+  display: flex; align-items: center; justify-content: center; gap: 0.75rem;
+  background: var(--notice-bg); border-bottom: 1px solid var(--notice-border); padding: 0.4rem 1rem;
+}
+.lang-banner p { margin: 0; }
+.lang-banner-close { background: none; border: 0; color: inherit; font: inherit; font-size: 1.25rem; line-height: 1; padding: 0.1rem 0.5rem; cursor: pointer; }
+html[lang="ja"] body { font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Noto Sans CJK JP", sans-serif; line-height: 1.75; }
+html[lang="ja"] code, html[lang="ja"] pre { line-height: 1.45; }

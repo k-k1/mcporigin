@@ -2,26 +2,28 @@
 // text or derived from it, so nothing here ever goes through innerHTML: elements are built with
 // textContent, and the CSP forbids inline script besides.
 
+import { strings, pageLang, pathFor } from "./i18n/index.js";
+
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
 
-const TIER_LABEL = {
-  "first-party": "First-party",
-  "third-party": "Third-party",
-  warning: "Warning",
-  unconfirmed: "Unconfirmed",
-};
-
-// Letters, keys and one-line meanings follow SPEC.md (Facts); the order is the spec's.
+// Letters and keys follow SPEC.md (Facts), in the spec's order; their names and one-line meanings
+// are the page language's catalogue (strings().facts).
 export const FACTS = [
-  ["N", "namespace", "Namespace", "The published name's namespace is a domain (or a GitHub account)"],
-  ["H", "host", "Host", "The remote's host is under the namespace domain"],
-  ["R", "issuer", "Issuer", "The OAuth issuer belongs to the same party as the host"],
-  ["O", "organisation", "Organisation", "Host and issuer belong to one organisation in the overlay"],
-  ["C", "brandClaim", "Brand claim", "The server does not claim another organisation's brand"],
-  ["L", "lookalike", "Look-alike", "The host does not imitate a known organisation's domain"],
-  ["S", "status", "Status", "The Registry lists the server as active"],
+  ["N", "namespace"],
+  ["H", "host"],
+  ["R", "issuer"],
+  ["O", "organisation"],
+  ["C", "brandClaim"],
+  ["L", "lookalike"],
+  ["S", "status"],
 ];
+
+/** tierLabel is the display label of a tier, in the page's language. An unknown tier shows as is. */
+export function tierLabel(tier) {
+  const labels = strings().tiers;
+  return Object.hasOwn(labels, tier) ? labels[tier] : String(tier);
+}
 
 const RESULT_MARK = { pass: "✓", fail: "✗", unknown: "?", "n/a": "–" };
 
@@ -48,8 +50,14 @@ export async function fetchJSON(path, init = {}) {
   return res.json();
 }
 
+/** pagePath is the address of a page of the site (as "/server/") in the page's language, so that
+ * a link inside /ja/ stays in /ja/. */
+export function pagePath(path) {
+  return pathFor(path, pageLang());
+}
+
 export function serverHref(name) {
-  return "/server/?name=" + encodeURIComponent(name);
+  return pagePath("/server/") + "?name=" + encodeURIComponent(name);
 }
 
 /** hostOf returns the host of a published URL, or "" for "…" and anything unparsable. */
@@ -86,42 +94,50 @@ export function timeEl(iso) {
 }
 
 export function tierBadge(remote) {
-  const badge = h("span", { class: `badge tier-${remote.tier}`, text: TIER_LABEL[remote.tier] || remote.tier });
+  const badge = h("span", { class: `badge tier-${remote.tier}`, text: tierLabel(remote.tier) });
   const rel = remote.relativeTo;
   if (!rel) return badge;
   // SPEC.md: a client must show what a first-party tier is relative to.
   const what = rel.organisation ? rel.name || rel.organisation : rel.domain;
-  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, "relative to ", h("strong", { text: what })));
+  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { text: what })));
 }
 
 /** authLabel describes auth as far as the reading showed it. A catalog remote (a catalog part) leaves
  * auth out when its kind is unknown. */
 export function authLabel(auth) {
   const kind = auth?.kind || "unknown";
+  const t = strings().auth;
   switch (kind) {
     case "oauth": {
-      if (!auth.metadataValid) return "OAuth (no valid metadata)";
+      if (!auth.metadataValid) return t.oauthNoMetadata;
       const parts = [];
       if (auth.s256) parts.push("S256");
       for (const r of auth.registration || []) parts.push(r.toUpperCase());
-      return parts.length ? `OAuth · ${parts.join(" · ")}` : "OAuth";
+      return parts.length ? t.oauthDetail(parts) : t.oauth;
     }
     case "none":
-      return "No auth";
+      return t.none;
     case "other":
-      return "Other auth (API key or similar)";
+      return t.other;
     default:
-      return "Auth unknown";
+      return t.unknown;
   }
 }
 
 export function authBadge(auth) {
   const kind = auth?.kind || "unknown";
-  return h("span", { class: `badge auth auth-${kind}`, title: "How a client authenticates, as an unauthenticated reading saw it" }, authLabel(auth));
+  return h("span", { class: `badge auth auth-${kind}`, title: strings().auth.tooltip }, authLabel(auth));
 }
 
 function words(key) {
-  return key.replace(/([A-Z])/g, " $1").toLowerCase();
+  const known = strings().factValues;
+  return Object.hasOwn(known, key) ? known[key] : key.replace(/([A-Z])/g, " $1").toLowerCase();
+}
+
+/** feedText marks text that is the feed's own words (a reason, a fact's detail): they are written
+ * in English whatever the page's language, so a screen reader must not read them in the page's. */
+export function feedText(tag, attrs, text) {
+  return h(tag, { ...attrs, lang: "en", text });
 }
 
 function resultCell(result) {
@@ -132,7 +148,9 @@ function resultCell(result) {
 /** factsTable lists the seven facts. Full facts (pages, shards) carry values and a
  * detail; catalog facts (catalog parts and notable.json) carry only each result, keyed by letter. */
 export function factsTable(facts) {
-  const rows = FACTS.map(([letter, key, name, meaning]) => {
+  const t = strings();
+  const rows = FACTS.map(([letter, key]) => {
+    const { name, meaning } = t.facts[letter];
     const full = facts[key];
     const result = full ? full.result : facts[letter];
     const values = [];
@@ -143,34 +161,34 @@ export function factsTable(facts) {
       }
     }
     return h("tr", {},
-      h("th", { scope: "row" }, h("a", { href: `/facts/#${letter}`, title: `What ${letter} means: ${meaning}`, "aria-label": `${letter} ${name}: what it means` }, h("abbr", { text: letter })), " ", name),
+      h("th", { scope: "row" }, h("a", { href: `${pagePath("/facts/")}#${letter}`, title: t.factsTable.linkTitle(letter, meaning), "aria-label": t.factsTable.linkLabel(letter, name) }, h("abbr", { text: letter })), " ", name),
       h("td", {}, resultCell(result ?? "unknown")),
-      h("td", {}, values, full?.detail ? h("div", { class: "detail", text: full.detail }) : null));
+      h("td", {}, values, full?.detail ? feedText("div", { class: "detail" }, full.detail) : null));
   });
   return h("table", { class: "facts" },
-    h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Fact" }), h("th", { scope: "col", text: "Result" }), h("th", { scope: "col", text: "Values and detail" }))),
+    h("thead", {}, h("tr", {}, h("th", { scope: "col", text: t.factsTable.fact }), h("th", { scope: "col", text: t.factsTable.result }), h("th", { scope: "col", text: t.factsTable.values }))),
     h("tbody", {}, rows));
 }
 
 export function readingLine(remote) {
-  if (!remote.readAt) return h("span", { class: "muted", text: "Not read yet" });
-  const parts = [h("span", {}, "Read ", timeEl(remote.readAt))];
+  const t = strings().reading;
+  if (!remote.readAt) return h("span", { class: "muted", text: t.notRead });
+  const parts = [h("span", {}, t.read + " ", timeEl(remote.readAt))];
   const r = remote.reading;
-  if (r?.status) parts.push(` · HTTP ${r.status}`);
-  if (r?.error) {
-    const e = r.error;
-    parts.push(` · stopped at ${e.stage}: ${e.kind}${e.status ? ` (HTTP ${e.status})` : ""}`);
-  }
+  if (r?.status) parts.push(t.http(r.status));
+  if (r?.error) parts.push(t.stoppedAt(r.error.stage, r.error.kind, r.error.status));
   return h("span", { class: "reading" }, parts);
 }
 
 /** whyBlock is the disclosure behind a remote's tier: the facts and the reasons. */
 export function whyBlock(remote, { open = false, note = null } = {}) {
+  const t = strings().why;
   const reasons = remote.reasons?.length
-    ? h("div", {}, h("h4", { text: "Why it is not first-party" }), h("ul", { class: "reasons" }, remote.reasons.map((r) => h("li", { text: r }))))
+    ? h("div", {}, h("h4", { text: t.notFirstParty }), h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))),
+        t.dataNote ? h("p", { class: "muted small", text: t.dataNote }) : null)
     : null;
   return h("details", { class: "why", open },
-    h("summary", {}, "Why ", h("span", { class: "muted", text: "(facts N H R O C L S)" })),
+    h("summary", {}, t.summary + " ", h("span", { class: "muted", text: t.factsHint })),
     factsTable(remote.facts || {}), reasons, note);
 }
 
@@ -184,5 +202,5 @@ export function remoteBlock(remote, opts = {}) {
     whyBlock(remote, opts));
 }
 
-export const ENDORSEMENT_NOTE =
-  "First-party means the published name, the host and the OAuth issuer belong to one party. It is not an endorsement: neither mcporigin, the vendor nor the MCP project vouches for the server, and it says nothing about whether the server is safe.";
+/** endorsementNote is the line every result of the check box repeats. */
+export const endorsementNote = () => strings().endorsement;

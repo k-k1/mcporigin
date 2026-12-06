@@ -1,20 +1,15 @@
 // The "check a server" box on the home page: a name or a URL in, the servers the lookup finds
 // out, with the same tier, auth and facts the catalog shows.
-import { h, remoteBlock, serverHref, formatTime, ENDORSEMENT_NOTE } from "./common.js";
+import { h, remoteBlock, serverHref, formatTime, endorsementNote } from "./common.js";
+import { strings } from "./i18n/index.js";
 import { check, isName, latest, LookupError } from "./lookup.js";
 
 const form = document.getElementById("check");
 const input = document.getElementById("check-input");
 const out = document.getElementById("check-result");
 
-// Everything the box says, in one place.
-const TEXT = {
-  checking: "Checking…",
-  notFound: (e) => `${e.message.replace(/\.?$/, ".").replace(/^./, (c) => c.toUpperCase())} mcporigin judges only the servers of the Official MCP Registry that have a streamable-http remote, so a server missing here is not judged, which is not a verdict.`,
-  failed: (e) => `Could not check: ${e.message}`,
-  candidate: "Not certain: the feed publishes no query values, and replaces a credential-like path segment by … (or has a {variable}), so this may be another remote than yours.",
-  more: (shown, total) => `${total.toLocaleString("en")} servers publish this URL; the first ${shown} are shown. Search the list below for the rest.`,
-};
+// Everything the box says is the page language's catalogue.
+const TEXT = strings().check;
 
 function entryCard(entry, only) {
   const name = entry.server.name;
@@ -40,7 +35,7 @@ function show(result) {
   }
   const more = result.total > result.servers.length ? [h("p", { class: "muted", text: TEXT.more(result.servers.length, result.total) })] : [];
   return [
-    h("p", { class: "muted" }, `From the publication of ${formatTime(result.info.generatedAt)}. ${ENDORSEMENT_NOTE}`),
+    h("p", { class: "muted" }, `${TEXT.fromPublication(formatTime(result.info.generatedAt))} ${endorsementNote()}`),
     h("ol", { class: "servers" }, result.servers.map((e) => entryCard(e, matched.get(e.server.name)))),
     ...more,
   ];
@@ -57,7 +52,7 @@ async function run(text) {
     const result = await check(text);
     node = result ? show(result) : [];
   } catch (e) {
-    node = [h("p", { class: "problem", text: e instanceof LookupError && e.status === 404 ? TEXT.notFound(e) : TEXT.failed(e) })];
+    node = [h("p", { class: "problem", text: e instanceof LookupError && e.status === 404 ? TEXT.notFound(e.message) : TEXT.failed(e.message) })];
   }
   if (current()) out.replaceChildren(...node);
 }

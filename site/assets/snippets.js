@@ -27,46 +27,15 @@
 // Only streamable-http remotes get snippets, which is all the feed reads. Every client above can
 // take a remote URL, so none is left out.
 
+import { strings } from "./i18n/index.js";
+
+// The text the snippet UI shows (headings, notes, where a snippet goes, why a client is refused) is
+// in i18n/en.js and ja.js, under `snippets`. What a snippet copies is built below and is the same
+// in every language: only a snippet's explanation is translated, never its text.
+
 /** PLACEHOLDER stands where the feed has `…`. It is plain ASCII, so it cannot be mistaken for
  * the feed's own text, and it fails visibly (an unknown value) if left in. */
 export const PLACEHOLDER = "YOUR_VALUE";
-
-/** All text the snippet UI shows, in one place (a later change can translate it). */
-export const STRINGS = {
-  heading: "Add this server to your client",
-  clientsLabel: "Client",
-  copy: "Copy",
-  copyTemplate: "Copy template",
-  copied: "Copied",
-  copiedAnnounce: (label) => `Copied the ${label} snippet to the clipboard.`,
-  copyFailedAnnounce: "Could not copy automatically. The text is selected: press Ctrl+C or Cmd+C.",
-  showAnyway: "Show anyway",
-  unknownTitle: "mcporigin cannot tell what this remote is",
-  unknownBody:
-    "Its tier is missing or not one this page knows, so nothing says it is safe to add. Check the host shown above and the facts below before you copy a configuration.",
-  warningTitle: "mcporigin warns about this remote",
-  warningBody:
-    "Adding it sends your requests, and the OAuth sign-in it starts, to the host shown above. Read why before you copy a configuration.",
-  warningReasons: "Why it is flagged",
-  tierFirstParty: "First-party",
-  tierThirdParty: "Third-party",
-  tierWarning: "Warning",
-  tierUnconfirmed: "Unconfirmed",
-  tierLine: {
-    "first-party": "Its name, host and OAuth issuer belong to one party. That is not an endorsement.",
-    "third-party": "The host is not under the publisher's domain: it may be a third party's server, not the publisher's.",
-    warning: "Its name, host or issuer point at different parties, or imitate a known one.",
-    unconfirmed: "mcporigin could not confirm who runs it (not read, or a reading failed).",
-  },
-  redactedNote:
-    "The publisher's URL has a part the feed does not republish (a path segment, a query key or value, shown as …). In the snippet it is the placeholder " +
-    PLACEHOLDER +
-    ": replace it with what the publisher gives you before you use the configuration. Only you have it.",
-  blockedPrefix: "Not available for this client:",
-  unusableNote: "This remote's URL is not published in a usable form, so there is no snippet for it.",
-  noCredentials: "Snippets hold only the URL. Add credentials the publisher gives you yourself, never in a shared file.",
-  posixShell: "For a POSIX shell (bash, zsh).",
-};
 
 const NAME_MAX = 40;
 const NAME_FALLBACK = "mcp-server";
@@ -212,62 +181,51 @@ export function urlState(published) {
 }
 
 /** CLIENTS lists the clients in the order the tabs show. `build(name, url)` returns the text to
- * copy; `where` says where it goes. */
+ * copy, in every language alike. `refuse(url)` returns why the client cannot take the URL as a
+ * message key of strings().snippets.refuse (with its argument), or null; where the snippet goes is
+ * strings().snippets.where[id]. */
 export const CLIENTS = [
   {
     id: "claude-code",
     label: "Claude Code",
-    where: "Run in a terminal. " + STRINGS.posixShell,
     lang: "sh",
     build: (name, url) => `claude mcp add --transport http ${shellQuote(name)} ${shellQuote(url)}`,
   },
   {
     id: "claude-desktop",
     label: "Claude Desktop / claude.ai",
-    where:
-      "No file to edit. In Claude: Customize > Connectors > + Add > Add custom connector, then paste this URL. " +
-      "Anthropic's servers make the connection, so the server must be reachable from the public internet on port 443.",
     lang: "text",
     // The connection is made from Anthropic's servers to https on the standard port.
-    refuse: (u) =>
-      !u.https
-        ? "Claude's custom connectors need an https URL, so there is nothing to paste here."
-        : u.port && u.port !== "443"
-          ? `Claude's custom connectors reach only the standard HTTPS port 443, and this URL names port ${u.port}.`
-          : null,
+    refuse: (u) => (!u.https ? ["needsHttps"] : u.port && u.port !== "443" ? ["port", u.port] : null),
     build: (_name, url) => url,
   },
   {
     id: "vscode",
     label: "VS Code",
-    where: "Save as .vscode/mcp.json in your workspace (or add the entry to your user mcp.json).",
     lang: "json",
     build: (name, url) => jsonText({ servers: { [name]: { type: "http", url } } }),
   },
   {
     id: "cursor",
     label: "Cursor",
-    where: "Save as .cursor/mcp.json in your project, or ~/.cursor/mcp.json for every project.",
     lang: "json",
     build: (name, url) => jsonText({ mcpServers: { [name]: { url } } }),
   },
   {
     id: "codex",
     label: "Codex CLI",
-    where: "Add to ~/.codex/config.toml, or .codex/config.toml in a trusted project.",
     lang: "toml",
     build: (name, url) => `[mcp_servers.${name}]\nurl = ${tomlString(url)}`,
   },
   {
     id: "gemini",
     label: "Gemini CLI",
-    where: "Merge into .gemini/settings.json in your project, or ~/.gemini/settings.json. httpUrl is its Streamable HTTP field.",
     lang: "json",
     // Gemini CLI replaces $NAME (and ${NAME}, already percent-encoded here) in every settings string
     // with the user's environment value (packages/cli/src/utils/envVarResolver.ts: /\$(\w+)/).
     // Rewriting "$" as %24 would change the URL (RFC 3986 2.2), so a URL with that form gets no
     // Gemini snippet; any other "$" is left as published.
-    refuse: (u) => (/\$\w/.test(u.url) ? "Gemini CLI would replace the $NAME in this URL with a value from your environment, so no snippet is given for it." : null),
+    refuse: (u) => (/\$\w/.test(u.url) ? ["envVar"] : null),
     build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url } } }),
   },
 ];
@@ -289,9 +247,11 @@ export function needsConfirmation(remote) {
 }
 
 /** buildSnippets returns what the page shows for one remote: its state and, when usable, one
- * entry per client. A client that cannot take this URL has `blocked` (the reason) and no text. It
+ * entry per client, explained in `lang` (the page's by default). A client that cannot take this URL
+ * has `blocked` (the reason) and no text. It
  * never throws on hostile input; an unusable URL yields no snippets. */
-export function buildSnippets(serverName, remote) {
+export function buildSnippets(serverName, remote, lang) {
+  const t = strings(lang).snippets;
   const state = urlState(remote?.url);
   const name = clientName(serverName);
   const gate = gateOf(remote);
@@ -304,8 +264,10 @@ export function buildSnippets(serverName, remote) {
     confirm,
     gate,
     snippets: CLIENTS.map((c) => {
-      const blocked = c.refuse ? c.refuse(state) : null;
-      return { id: c.id, label: c.label, where: c.where, lang: c.lang, blocked, text: blocked ? null : c.build(name, state.url) };
+      const why = c.refuse ? c.refuse(state) : null;
+      const message = why ? (typeof t.refuse[why[0]] === "function" ? t.refuse[why[0]](...why.slice(1)) : t.refuse[why[0]]) : null;
+      const where = typeof t.where[c.id] === "function" ? t.where[c.id](t.posixShell) : t.where[c.id];
+      return { id: c.id, label: c.label, where, lang: c.lang, blocked: message, text: why ? null : c.build(name, state.url) };
     }),
   };
 }
