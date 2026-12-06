@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.3-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.4-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -158,9 +158,9 @@ catalog and the publication info. The schema is published with the feed, at its 
 |---|---|
 | `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
 | `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
-| `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with everything a page has about it (`$defs/notable`). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in `api.json`, where a client holding a stale reference finds them. |
-| `/api.json` | The catalog: every server in one unindented file, for search (`$defs/dump`). |
-| `/v0/origin.json` | The publication info alone (`$defs/info`). |
+| `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
+| `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
+| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -174,6 +174,8 @@ honoured. An empty cursor is page `0`; a cursor that is not a page number as `ne
 differs, a new publication replaced the files mid-way (a server can have moved to another page),
 and the client discards what it collected and restarts from page `0`.
 
+**The catalog holds within one publication too.** A client reads `/v0/origin.json`, then every part it lists in `catalog` (`path`, `servers`, `bytes`), and uses them only when each part's `info.generatedAt` equals `origin.json`'s own `generatedAt` and the parts together hold `origin.json`'s `servers` servers; otherwise a new publication replaced the files mid-way, and it starts again (past its cache). A server is in exactly one part: the parts split the servers in the order of the pages, so their concatenation is the list the pages give.
+
 **By name.** A server's shard is the first two lower-case hex digits of the SHA-256 of its name's
 UTF-8 bytes: `com.notion/mcp` hashes to `5604fe60…`, so it is in `/v0/by-name/56.json` under the
 key `com.notion/mcp`. 256 shards hold every server exactly once, which a lookup by name needs
@@ -181,7 +183,7 @@ without one file per server (the host allows 20,000 files a site).
 
 **Host limits.** The host (Cloudflare Pages) serves at most 25 MiB a file and 20,000 files a site.
 `publish` fails, leaving the previous publication in place, when any file would exceed either, and
-warns when `api.json` passes 20 MiB.
+warns when any file passes 20 MiB.
 
 **Replacing a publication.** `publish` builds the new directory beside the old one and swaps them
 with two renames: the old directory to `.<name>.old`, the new one into place. A failure between
@@ -213,7 +215,7 @@ Each page also carries the publication info under its own `_meta["dev.mcporigin/
 `sha256` and, when known, its git `commit`, the counts, and `license` (`CC0-1.0`, the
 licence the feed is published under) with `source` (`https://registry.modelcontextprotocol.io`,
 the registry it enriches). `license` and `source` are optional in the schema: a feed without them
-is still `schemaVersion` 2.
+is still `schemaVersion` 3.
 
 ### A remote
 
@@ -246,7 +248,7 @@ interface), and the values it was computed from, when they exist:
 
 ### The catalog
 
-`/api.json` is for clients that want every server at once, to search them. The Registry's shape
+The catalog is for clients that want every server at once, to search them. The Registry's shape
 repeats much (each name and URL twice, the official metadata, descriptions of up to a few hundred
 bytes): on 2026-12-06 it came to 33 MiB even without facts and descriptions, over the host's 25
 MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `version`, `title`,
@@ -254,19 +256,35 @@ MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `versio
 `auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
 `{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. Descriptions,
 fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
-in `notable.json`.
+the reasons and the reading outcome in `notable.json`.
 
-Measured on 2026-12-06 (58,589 servers, 60,011 remotes): `api.json` 18.3 MiB (1.9 MiB
-compressed), 6.7 MiB under the cap; `notable.json` 1.2 MiB for 1,330 remotes of 1,299
-servers (1,721 remotes of deleted servers left out);
-the largest shard 0.3 MiB; 846 files. The Registry grows fast; when `api.json` nears the cap it
-will be split, and this section will say how. It is not shipped compressed: the host compresses on
-the fly.
+Even so one file grew with the Registry (20.1 MiB for 59,399 servers, weeks from the 25 MiB
+cap), so the catalog is split by server count: part `n` holds servers `n * 10000` to
+`n * 10000 + 9999` of the list the pages give, about 3.5 MiB a part. `catalog` in
+`/v0/origin.json` (top level) lists them, in order, as `{path, servers, bytes}`; a part's own `info` is the
+publication's, without that list. The count is fixed so that a part's size depends on its
+servers alone, and the catalog grows by one file every 10,000 servers instead of by one file's
+size. An empty feed has one empty part.
+
+`notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
+list shows: for each server `name`, `title` and `status`, and for each notable remote what the
+catalog has (`index`, `url`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
+letter) plus `reasons` and `reading`. The server's `version` and `websiteUrl`, and each fact's
+values and detail, are on its page and in its shard.
+
+Measured on 2026-12-06 (59,399 servers, 60,835 remotes): the catalog 20.1 MiB in 6 parts of 3.2
+to 3.6 MiB (2.0 MiB gzipped in all), where `api.json` was 20.1 MiB; `notable.json` 4.6 MiB
+(0.4 MiB gzipped) for 11,581 remotes of 11,418 servers, where it was 10.9 MiB (0.9 MiB
+gzipped). The files are not shipped compressed: the host compresses on the fly.
 
 ### Versions
 
 `schemaVersion` changes when a field is removed or changes meaning; adding an optional field does
 not change it. A client should ignore fields it does not know.
+
+`schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
+in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details
+from `notable.json`; its facts are now results by letter, as in the catalog.
 
 ### Redaction
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 )
@@ -14,10 +15,14 @@ import (
 const (
 	PagesDir    = "v0/servers/pages" // <n>.json; page 0 is the first, nextCursor names the next
 	ByNameDir   = "v0/by-name"       // <shard>.json, see Shard
-	APIFile     = "api.json"
+	CatalogDir  = "v0/catalog"       // <n>.json, the catalog's parts, listed in origin.json
 	NotableFile = "v0/notable.json"
 	InfoFile    = "v0/origin.json"
 )
+
+// CatalogPartServers is how many servers a catalog part holds. A part is about 360 bytes a server
+// (3.5 MiB for 10,000), so the catalog grows by files, never past the host's cap in one.
+var CatalogPartServers = 10000
 
 // Limits of the host (Cloudflare Pages): a file larger than MaxFileBytes or a site with more than
 // MaxFiles files cannot be deployed. Write fails before it replaces the previous publication.
@@ -46,7 +51,7 @@ type PageMetadata struct {
 	Count      int    `json:"count"`
 }
 
-// Dump is api.json: the whole set in one file.
+// Dump is one part of the catalog: a run of CatalogPartServers servers, in the order of the pages.
 type Dump struct {
 	Info    Info            `json:"info"`
 	Servers []CatalogServer `json:"servers"`
@@ -181,7 +186,7 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		if n+1 < info.Pages {
 			p.Metadata.NextCursor = strconv.Itoa(n + 1)
 		}
-		if err := w.json(filepath.Join(PagesDir, strconv.Itoa(n)+".json"), p); err != nil {
+		if _, err := w.json(filepath.Join(PagesDir, strconv.Itoa(n)+".json"), p); err != nil {
 			return err
 		}
 	}
@@ -200,16 +205,29 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		if m == nil {
 			m = map[string]Server{}
 		}
-		if err := w.json(filepath.Join(ByNameDir, k+".json"), ShardFile{Info: info, Servers: m}); err != nil {
+		if _, err := w.json(filepath.Join(ByNameDir, k+".json"), ShardFile{Info: info, Servers: m}); err != nil {
 			return err
 		}
 	}
 
-	d := Dump{Info: info, Servers: make([]CatalogServer, len(servers))}
+	parts := []CatalogPart{}
+	for lo := 0; lo == 0 || lo < len(servers); lo += CatalogPartServers {
+		hi := min(lo+CatalogPartServers, len(servers))
+		d := Dump{Info: info, Servers: make([]CatalogServer, hi-lo)}
+		for i, s := range servers[lo:hi] {
+			d.Servers[i] = Catalog(s)
+		}
+		rel := path.Join(CatalogDir, strconv.Itoa(len(parts))+".json")
+		n, err := w.json(rel, d)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, CatalogPart{Path: "/" + rel, Servers: hi - lo, Bytes: n})
+	}
+
 	nd := NotableDump{Info: info, Servers: []NotableServer{}}
 	omitted := 0
-	for i, s := range servers {
-		d.Servers[i] = Catalog(s)
+	for _, s := range servers {
 		n, ok, o := Notable(s)
 		if ok {
 			nd.Servers = append(nd.Servers, n)
@@ -217,13 +235,13 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		omitted += o
 	}
 	nd.Info.DeletedOmitted = &omitted
-	if err := w.json(APIFile, d); err != nil {
+	if _, err := w.json(NotableFile, nd); err != nil {
 		return err
 	}
-	if err := w.json(NotableFile, nd); err != nil {
-		return err
-	}
-	if err := w.json(InfoFile, info); err != nil {
+	// Only origin.json lists the parts: a part or a page carries the publication's generatedAt,
+	// which is what ties it to this list.
+	info.Catalog = parts
+	if _, err := w.json(InfoFile, info); err != nil {
 		return err
 	}
 	for rel, b := range extra {
@@ -234,15 +252,16 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 	return nil
 }
 
-func (w *writer) json(rel string, v any) error {
+// json writes v and returns its size.
+func (w *writer) json(rel string, v any) (int, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	// "&", "<" and ">" in URLs and descriptions stay readable; the feed is never embedded in HTML.
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		return err
+		return 0, err
 	}
-	return w.bytes(rel, buf.Bytes())
+	return buf.Len(), w.bytes(rel, buf.Bytes())
 }
 
 func (w *writer) bytes(rel string, b []byte) error {

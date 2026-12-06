@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,7 +18,7 @@ import (
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
-// warnBytes is where publish starts warning about api.json's size.
+// warnBytes is where publish starts warning about any file's size.
 const warnBytes = 20 << 20
 
 func runPublish(args []string) error {
@@ -69,10 +71,29 @@ func runPublish(args []string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
-	// Write refuses a file over the host's cap; warn well before the catalog gets there.
-	if fi, err := os.Stat(filepath.Join(*out, feed.APIFile)); err == nil && fi.Size() > warnBytes {
-		fmt.Fprintf(os.Stderr, "publish: warning: %s is %.1f MiB, over %d MiB; the host's cap is %d MiB (SPEC.md, Feed)\n",
-			feed.APIFile, float64(fi.Size())/(1<<20), warnBytes>>20, feed.MaxFileBytes>>20)
+	// Write refuses a file over the host's cap; warn well before any file gets there.
+	// The publication is already in place: a failed walk is a missed warning, not a failed publish.
+	if err := warnLarge(*out, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "publish: warning: could not check file sizes: %v\n", err)
 	}
 	return nil
+}
+
+// warnLarge reports every file under dir larger than warnBytes.
+func warnLarge(dir string, w io.Writer) error {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if fi.Size() > warnBytes {
+			rel, _ := filepath.Rel(dir, p)
+			fmt.Fprintf(w, "publish: warning: %s is %.1f MiB, over %d MiB; the host's cap is %d MiB (SPEC.md, Feed)\n",
+				filepath.ToSlash(rel), float64(fi.Size())/(1<<20), warnBytes>>20, feed.MaxFileBytes>>20)
+		}
+		return nil
+	})
 }

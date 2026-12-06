@@ -16,10 +16,10 @@ import (
 
 // SchemaVersion is the version of schema/feed.schema.json. It changes when a field is removed or
 // changes meaning; adding an optional field does not change it.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.3-draft"
+const SpecVersion = "0.4-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -40,7 +40,7 @@ type Info struct {
 	SpecVersion   string      `json:"specVersion"`
 	GeneratedAt   string      `json:"generatedAt"`
 	Overlay       OverlayInfo `json:"overlay"`
-	// License and Source are optional, so a feed without them still has schemaVersion 2.
+	// License and Source are optional, so a feed without them still has the same schemaVersion.
 	License  string `json:"license,omitempty"`
 	Source   string `json:"source,omitempty"`
 	Servers  int    `json:"servers"`
@@ -50,6 +50,16 @@ type Info struct {
 	// DeletedOmitted is set in notable.json only: the notable remotes of deleted servers it leaves
 	// out.
 	DeletedOmitted *int `json:"deletedOmitted,omitempty"`
+	// Catalog is set in v0/origin.json only: the parts of the catalog, in order.
+	Catalog []CatalogPart `json:"catalog,omitempty"`
+}
+
+// CatalogPart names one file of the catalog (SPEC.md, The catalog): its path, how many servers
+// it holds and its size, so a client can find every part and say what it is about to load.
+type CatalogPart struct {
+	Path    string `json:"path"`
+	Servers int    `json:"servers"`
+	Bytes   int    `json:"bytes"`
 }
 
 // OverlayInfo identifies the overlay the feed was judged with.
@@ -198,7 +208,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 	return ro
 }
 
-// CatalogServer is one server in api.json: what a catalog lists, flat, without the Registry's
+// CatalogServer is one server in a catalog part: what a catalog lists, flat, without the Registry's
 // nesting and without anything a page already repeats. SPEC.md, Feed, says why.
 type CatalogServer struct {
 	Name       string          `json:"name"`
@@ -209,7 +219,7 @@ type CatalogServer struct {
 	Remotes    []CatalogRemote `json:"remotes"`
 }
 
-// CatalogRemote is one remote in api.json: the facts are reduced to their results, and auth is
+// CatalogRemote is one remote in a catalog part: the facts are reduced to their results, and auth is
 // left out when its kind is unknown.
 type CatalogRemote struct {
 	Index      int            `json:"index"`
@@ -232,36 +242,49 @@ type CatalogResults struct {
 	S string `json:"S"`
 }
 
-// Catalog returns s as api.json lists it.
+// Catalog returns s as a catalog part lists it.
 func Catalog(s Server) CatalogServer {
 	c := CatalogServer{
 		Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title, WebsiteURL: s.Server.WebsiteURL,
 		Status: s.Meta.Official.Status, Remotes: make([]CatalogRemote, len(s.Meta.Origin.Remotes)),
 	}
 	for i, r := range s.Meta.Origin.Remotes {
-		f := r.Facts
-		c.Remotes[i] = CatalogRemote{
-			Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, ReadAt: r.ReadAt,
-			Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
-		}
-		if r.Auth.Kind != judge.AuthUnknown {
-			a := r.Auth
-			c.Remotes[i].Auth = &a
-		}
+		c.Remotes[i] = catalogRemote(r)
 	}
 	return c
 }
 
-// NotableServer is one server in notable.json: its remotes that are first-party, third-party or
-// a warning, with everything a page has about them. Deleted servers are left out: notable.json is
-// what to show, and a deleted entry is not; pages, shards and api.json keep it as a warning.
+func catalogRemote(r RemoteOrigin) CatalogRemote {
+	f := r.Facts
+	c := CatalogRemote{
+		Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, ReadAt: r.ReadAt,
+		Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
+	}
+	if r.Auth.Kind != judge.AuthUnknown {
+		a := r.Auth
+		c.Auth = &a
+	}
+	return c
+}
+
+// NotableServer is one server in notable.json: the fields the catalog's list shows, for its
+// remotes that are first-party, third-party or a warning. Everything else about it (version,
+// website, description, each fact's values and detail) is on its page and in its by-name shard.
+// Deleted servers are left out: notable.json is what to show, and a deleted entry is not; pages,
+// shards and the catalog keep it as a warning.
 type NotableServer struct {
-	Name       string         `json:"name"`
-	Version    string         `json:"version"`
-	Title      string         `json:"title,omitempty"`
-	WebsiteURL string         `json:"websiteUrl,omitempty"`
-	Status     string         `json:"status"`
-	Remotes    []RemoteOrigin `json:"remotes"`
+	Name    string          `json:"name"`
+	Title   string          `json:"title,omitempty"`
+	Status  string          `json:"status"`
+	Remotes []NotableRemote `json:"remotes"`
+}
+
+// NotableRemote is a catalog remote with the two things only a notable remote shows beside it:
+// why its tier is what it is, and what its reading got.
+type NotableRemote struct {
+	CatalogRemote
+	Reasons []string `json:"reasons,omitempty"`
+	Reading *Outcome `json:"reading,omitempty"`
 }
 
 // Notable returns s as notable.json lists it, and false when none of its remotes is notable. A
@@ -275,11 +298,10 @@ func Notable(s Server) (n NotableServer, ok bool, omitted int) {
 		}
 		return NotableServer{}, false, omitted
 	}
-	n = NotableServer{Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title,
-		WebsiteURL: s.Server.WebsiteURL, Status: s.Meta.Official.Status}
+	n = NotableServer{Name: s.Server.Name, Title: s.Server.Title, Status: s.Meta.Official.Status}
 	for _, r := range s.Meta.Origin.Remotes {
 		if r.Tier != judge.TierUnconfirmed {
-			n.Remotes = append(n.Remotes, r)
+			n.Remotes = append(n.Remotes, NotableRemote{CatalogRemote: catalogRemote(r), Reasons: r.Reasons, Reading: r.Reading})
 		}
 	}
 	return n, len(n.Remotes) > 0, 0
