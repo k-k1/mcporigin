@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ファクトの意味 · mcporigin</title>
-<meta name="description" content="mcporigin がリモート MCP サーバーごとに計算する 7 つのファクト N・H・R・O・C・L・S について、何を問い、何を読み取り、結果が何を意味し、何を証明しないかを説明します。">
+<title>判定の仕組み · mcporigin</title>
+<meta name="description" content="mcporigin がリモート MCP サーバーごとに判定する 7 つの項目 N・H・R・O・C・L・S について、何を確かめるのか、何を見るのか、各結果の意味、そして何の証明にもならないかを説明します。">
 <meta name="color-scheme" content="light dark">
 <link rel="alternate" hreflang="en" href="https://mcporigin.dev/facts/">
 <link rel="alternate" hreflang="ja" href="https://mcporigin.dev/ja/facts/">
@@ -14,253 +14,253 @@
 <script type="module" src="/assets/page.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">ファクトの説明へ移動</a>
+<a class="skip" href="#main">本文へ移動</a>
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
-  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/" aria-current="page">ファクトの意味</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/facts/" hreflang="en" lang="en">English</a></nav>
+  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/" aria-current="page">判定の仕組み</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/facts/" hreflang="en" lang="en">English</a></nav>
 </header>
 <main id="main" class="prose facts-page">
-  <h1>ファクトの意味</h1>
-  <p class="lede">mcporigin は、リモートサーバーごとに公開されているメタデータから 7 つのファクトを計算し、それを組み合わせて区分を決めます。このページは、仕様書を読まない人向けに、それぞれのファクトを説明するものです。規範となる文書は <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md">SPEC.md</a>(英語)で、このページと仕様書が食い違うときは仕様書が正しいものとします。</p>
-  <p>ファクトの結果は 4 つのいずれかです。<span class="result result-pass"><span aria-hidden="true">✓</span> pass</span>、<span class="result result-fail"><span aria-hidden="true">✗</span> fail</span>、<span class="result result-na"><span aria-hidden="true">–</span> n/a</span>(当てはまらないという意味で、悪い兆候ではありません)、<span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span>(言い切れるだけのことを読み取っていません)です。<code>fail</code> は食い違いの証拠であって悪意の証明ではなく、<code>pass</code> は決して推奨ではありません。結果の語(pass・fail・n/a・unknown)は、フィードの値のままどの言語でも同じ表記で示します。</p>
-  <p>例は 2026-12-06 の公開にある実際のリモートです。区分や結果はサーバーとオーバーレイの変化に応じて変わるので、例を開いて今の表示を確かめてください。例がない結果は、その公開では該当するリモートがなかったという意味です。</p>
+  <h1>判定の仕組み</h1>
+  <p class="lede">mcporigin は、リモートサーバーごとに公開されているメタデータから 7 つの項目を判定し、その組み合わせで分類（仕様上の tier）を決めます。このページでは、仕様書を読まなくても分かるように各項目を説明します。正式な定義は <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md">SPEC.md</a>（英語）で、このページと食い違う場合は SPEC.md が優先です。</p>
+  <p>各項目の結果は次の 4 つのどれかです。<span class="result result-pass"><span aria-hidden="true">✓</span> pass</span>、<span class="result result-fail"><span aria-hidden="true">✗</span> fail</span>、<span class="result result-na"><span aria-hidden="true">–</span> n/a</span>（その項目が当てはまらない。悪い兆候ではありません）、<span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span>（判断できるだけの情報がない）。判定結果が <code>fail</code> でも、食い違いがあるという証拠にすぎず、悪意の証明ではありません。<code>pass</code> でも、おすすめという意味ではありません。結果はフィードの値のまま、言語に関係なく同じ表記で表示します。</p>
+  <p>例はすべて、2026-12-06 時点の公開データにある実在のリモートです。分類や結果はサーバーやオーバーレイの更新で変わるので、最新の状態は例のリンク先で確認してください。例がない結果は、その時点で該当するリモートがなかったものです。</p>
 
   <nav aria-label="このページの目次" class="toc">
     <ol>
-      <li><a href="#facts">7 つのファクト</a></li>
-      <li><a href="#tiers">ファクトから区分が決まるまで</a></li>
-      <li><a href="#unconfirmed">リモートが未確認になる理由(<code>unconfirmedBy</code>)</a></li>
-      <li><a href="#auth">クライアントのサインイン方式(<code>auth.kind</code>)</a></li>
+      <li><a href="#facts">7 つの判定項目</a></li>
+      <li><a href="#tiers">判定項目から分類が決まる流れ</a></li>
+      <li><a href="#unconfirmed">未確認になる理由（<code>unconfirmedBy</code>）</a></li>
+      <li><a href="#auth">クライアントの認証方式（<code>auth.kind</code>）</a></li>
     </ol>
   </nav>
 
-  <h2 id="facts">7 つのファクト</h2>
+  <h2 id="facts">7 つの判定項目</h2>
   <div class="table-wrap">
     <table class="summary">
-      <caption class="visually-hidden">7 つのファクトと、それぞれが答える問い</caption>
-      <thead><tr><th scope="col">ファクト</th><th scope="col">名前</th><th scope="col">問い</th></tr></thead>
+      <caption class="visually-hidden">7 つの判定項目と、それぞれが確かめること</caption>
+      <thead><tr><th scope="col">項目</th><th scope="col">名前</th><th scope="col">確かめること</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><a href="#N" aria-label="N 名前空間"><code>N</code></a></th><td>名前空間</td><td>公開名はドメインに結びついているか。</td></tr>
-        <tr><th scope="row"><a href="#H" aria-label="H ホスト"><code>H</code></a></th><td>ホスト</td><td>リクエストは、そのドメインの配下のホストへ HTTPS で送られるか。</td></tr>
-        <tr><th scope="row"><a href="#R" aria-label="R 発行者"><code>R</code></a></th><td>発行者</td><td>サインインのトークンの発行者は、サーバーに結びついているか。</td></tr>
-        <tr><th scope="row"><a href="#O" aria-label="O 組織"><code>O</code></a></th><td>組織</td><td>名前・ホスト・発行者は、1 つの既知の組織のものか。</td></tr>
-        <tr><th scope="row"><a href="#C" aria-label="C ブランドの名乗り"><code>C</code></a></th><td>ブランドの名乗り</td><td>サーバーは他の組織のブランドを名乗っていないか。</td></tr>
-        <tr><th scope="row"><a href="#L" aria-label="L 紛らわしい名前"><code>L</code></a></th><td>紛らわしい名前</td><td>ドメインが既知のブランドに似せていないか。</td></tr>
-        <tr><th scope="row"><a href="#S" aria-label="S 状態"><code>S</code></a></th><td>状態</td><td>サーバーはレジストリで active か。</td></tr>
+        <tr><th scope="row"><a href="#N" aria-label="N 名前空間"><code>N</code></a></th><td>名前空間</td><td>公開名がドメインと対応しているか</td></tr>
+        <tr><th scope="row"><a href="#H" aria-label="H ホスト"><code>H</code></a></th><td>ホスト</td><td>リクエストの送り先が、そのドメイン配下のホストで、HTTPS か</td></tr>
+        <tr><th scope="row"><a href="#R" aria-label="R 認可サーバー"><code>R</code></a></th><td>認可サーバー</td><td>トークンを発行する認可サーバーが、サーバーと同じ運営元か</td></tr>
+        <tr><th scope="row"><a href="#O" aria-label="O 組織"><code>O</code></a></th><td>組織</td><td>名前・ホスト・認可サーバーが、既知の同じ組織のものか</td></tr>
+        <tr><th scope="row"><a href="#C" aria-label="C ブランドの名乗り"><code>C</code></a></th><td>ブランドの名乗り</td><td>他の組織のブランドを名乗っていないか</td></tr>
+        <tr><th scope="row"><a href="#L" aria-label="L 類似ドメイン"><code>L</code></a></th><td>類似ドメイン</td><td>名前やホストのドメインが既知のブランド名に似ていないか</td></tr>
+        <tr><th scope="row"><a href="#S" aria-label="S ステータス"><code>S</code></a></th><td>ステータス</td><td>Registry でサーバーが active か</td></tr>
       </tbody>
     </table>
   </div>
-  <p>N・H・L・C・S はサーバーへのリクエストを必要とせず、レジストリのエントリとオーバーレイだけから決まります。R とサインイン方式は、リモートごとに 1 回行う読み取りから決まります。この読み取りは認証情報なしで行い、ツールは一切呼び出しません。O はオーバーレイを使い、発行者の部分は読み取りの結果を使います。</p>
+  <p>N・H・L・C・S は、Registry のエントリとオーバーレイだけで決まり、サーバーにはリクエストを送りません。R と認証方式は、リモートごとに 1 回行うチェックで決まります。チェックでは認証情報は使わず、ツールの一覧は取得しても、個々のツールは実行しません。O はオーバーレイを使い、認可サーバーについてはチェックの結果を使います。</p>
 
   <section id="N" data-fact="N" data-key="namespace">
     <h2><span class="fact-letter">N</span> 名前空間</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>公開名はドメインに結びついているか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>レジストリにあるサーバーの公開名、つまり <code>/</code> より前の部分だけです。何も取得しません。</dd></div>
+      <div><dt>確かめること</dt><dd>公開名がドメインと対応しているか。</dd></div>
+      <div><dt>見るもの</dt><dd>Registry に公開されたサーバー名の、<code>/</code> より前の部分だけです。リクエストは送りません。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">名前空間の各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">名前空間の各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>名前空間が逆引き DNS 形式なので、ドメインを指しています。<code>com.notion/mcp</code> の名前空間のドメインは <code>notion.com</code> です。後のファクトは、ホストをこのドメインと比べます。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>名前空間が逆引き DNS 形式ではありません。実際には <code>io.github.&lt;account&gt;</code> で、GitHub アカウントを指しており、ドメインはありません。</td><td><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>(GitHub アカウント。O が pass なので、このサーバーはファーストパーティのままです)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。N は名前だけで決まります。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。N は名前だけで決まるので、調べ残すことがありません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>名前空間が逆引き DNS 形式で、ドメインを表しています。<code>com.notion/mcp</code> なら名前空間のドメインは <code>notion.com</code> です。以降の項目では、ホストをこのドメインと比べます。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>名前空間が逆引き DNS 形式ではありません。実際には <code>io.github.&lt;account&gt;</code> のケースで、GitHub アカウントを表すだけでドメインはありません。</td><td><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>（GitHub アカウント。O が pass なので、サーバーはファーストパーティです）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。N は名前だけで決まります。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。N は名前だけで決まるので、不明な点が残りません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> ドメインの持ち主がサーバーを運営していること。N が言うのは名前がドメインを指しているということだけで、リクエストの送り先については何も言いません(それは H です)。GitHub アカウントの名前にはドメインがないので、H にはホストを比べる相手がありません。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> ドメインの所有者がサーバーを運営していること。N が示すのは名前がドメインを表していることだけで、リクエストの送り先については何も言いません（それは H で見ます）。GitHub アカウントの名前にはドメインがないので、H でホストと比べる相手がありません。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="H" data-fact="H" data-key="host">
     <h2><span class="fact-letter">H</span> ホスト</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>リクエストは、名前自身のドメインの配下のホストへ、HTTPS で送られるか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>レジストリのエントリにあるリモートの URL と、N で得た名前空間のドメインです。何も取得しません。</dd></div>
+      <div><dt>確かめること</dt><dd>リクエストの送り先が、名前空間のドメイン配下のホストで、HTTPS か。</dd></div>
+      <div><dt>見るもの</dt><dd>Registry のエントリにあるリモートの URL と、N で求めた名前空間のドメインです。リクエストは送りません。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">ホストの各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">ホストの各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>URL が <code>https</code> で、ホストが IP アドレスではなく、名前空間のドメインそのものかそのサブドメインです。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a>(<code>mcp.notion.com</code> は <code>notion.com</code> の配下です)</td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>URL が <code>https</code> ではない、ホストが IP アドレスである、URL にホストがない、またはホストが名前空間のドメインの外にあります。<code>http</code> の URL や IP アドレスは、ホストがあるときは区分を警告にもします。それ以外の fail はそうしません。</td><td><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a>(名前空間のドメインの外のホスト)<br><a href="/ja/server/?name=io.github.FrankThomasTveter%2Fastro-api"><code>io.github.FrankThomasTveter/astro-api</code></a>(IP アドレスなので警告)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>名前に比べるドメインがなく(N が fail)、URL はホスト名への <code>https</code> です。H には言えることがありません。悪い兆候ではありません。</td><td><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>(<code>api.githubcopilot.com</code>)</td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>ホストに <code>https://example-{region}.example.com/</code> のような変数が含まれています。変数を含む URL は読み取らないので R は <code>unknown</code> になり、変数がホストにあるときは H もそうなります。O・C・L は、分かっている範囲で判定します(この例は C が fail なのでサードパーティです)。</td><td><a href="/ja/server/?name=com.opentext%2Fsdp-remote-mcp"><code>com.opentext/sdp-remote-mcp</code></a></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>URL が <code>https</code> で、ホストが IP アドレスではなく、名前空間のドメインそのものかそのサブドメインです。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a>（<code>mcp.notion.com</code> は <code>notion.com</code> の配下）</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>URL が <code>https</code> でない、ホストが IP アドレス、URL にホストがない、ホストが名前空間のドメインの外、のいずれかです。ホストがある URL で <code>http</code> または IP アドレスの場合は、分類も警告になります。それ以外の fail では警告になりません。</td><td><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a>（ホストが名前空間のドメインの外）<br><a href="/ja/server/?name=io.github.FrankThomasTveter%2Fastro-api"><code>io.github.FrankThomasTveter/astro-api</code></a>（IP アドレスなので警告）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>名前に比べるドメインがなく（N が fail）、URL はホスト名への <code>https</code> です。H では判断できないというだけで、悪い兆候ではありません。</td><td><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>（<code>api.githubcopilot.com</code>）</td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>ホストに変数が含まれています（<code>https://example-{region}.example.com/</code> など）。変数を含む URL はチェックしないので R は <code>unknown</code> になり、変数がホストにある場合は H も unknown です。O・C・L は分かっている情報で判定します（この例は C が fail なのでサードパーティです）。</td><td><a href="/ja/server/?name=com.opentext%2Fsdp-remote-mcp"><code>com.opentext/sdp-remote-mcp</code></a></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> ホストの運営者が名前の持ち主であること、またはサーバーが安全であること。サブドメインは、そのドメインの持ち主とは別の者が運営していることがあります。また H は、トークンの出どころについては何も言いません(それは R です)。プラットフォームのドメイン上のサーバーのように、ドメインの外のホストは正当なサーバーでもよくあります。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> ホストの運営元が名前の持ち主であること、サーバーが安全であること。サブドメインは、親ドメインの所有者とは別の人が運営していることがあります。H はトークンの発行元についても何も言いません（それは R で見ます）。また、プラットフォームのドメインで動くサーバーのように、ドメインの外にあるホストは正規のサーバーでもよくあります。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="R" data-fact="R" data-key="issuer">
-    <h2><span class="fact-letter">R</span> 発行者</h2>
+    <h2><span class="fact-letter">R</span> 認可サーバー</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>サインインのトークンの発行者は、サーバー自身のドメイン、またはオーバーレイが知っている組織やプロバイダーに結びついているか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>読み取りです。リモートへ認証なしの MCP <code>tools/list</code> リクエストを送り、続けて OAuth の保護リソースメタデータ(リモートの応答が何であっても探します)、さらに有効なメタデータを持つものが見つかるまで、挙げられた認可サーバーを順に調べます。R はその発行者のドメインを、リモートのドメインと比べます。</dd></div>
+      <div><dt>確かめること</dt><dd>トークンを発行する認可サーバー（OAuth の issuer）が、サーバー自身のドメイン、またはオーバーレイにある組織やプロバイダーと対応しているか。</dd></div>
+      <div><dt>見るもの</dt><dd>チェックの結果です。リモートに認証なしで MCP の <code>tools/list</code> リクエストを送り、次に OAuth の Protected Resource Metadata を取得します（リモートの応答に関係なく探します）。そこに載っている認可サーバーを順に調べ、有効なメタデータを返した最初の 1 つを使います。R はその認可サーバーのドメインを、リモートのドメインと比べます。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">発行者の各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">認可サーバーの各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>発行者の登録可能ドメインがリモートのものと同じです。または、両方がオーバーレイにある 1 つの組織のものです。または、発行者がオーバーレイに載っている委任先の ID プロバイダー(顧客ごとにサブドメインを与える Supabase など)です。最後の場合、発行者は別の者ですが、オーバーレイが認めた者です。</td><td><a href="/ja/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a>(<code>api.figma.com</code> は <code>figma.com</code> を共有します)<br><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>(<code>github.com</code> と <code>githubcopilot.com</code> はどちらも GitHub のものです)</td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>3 つのどれにも当てはまりません。発行者のドメインが、リモートのドメインとも違い、オーバーレイの 1 つの組織としてリモートと結びつくこともなく、載っている ID プロバイダーでもありません。警告になります。これは、自分ではないサービスのトークンを集めるサーバーの形であり、オーバーレイにない別のドメインでログインさせる運営者の形でもあります。</td><td><a href="/ja/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a>(ホストは <code>aard.ai</code>、発行者は <code>authkit.app</code>。ドメインが違い、両者を結びつけるオーバーレイのエントリもありません)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>リモートがトークンなしで 2xx を返し、OAuth のメタデータも見つかりませんでした。位置づけるトークンがありません。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a>(トークンなしで応答するリモート)</td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>何も決まっていません。リモートがまだ読み取られていない、または到達できなかった。あるいは有効な発行者を選べず、<code>n/a</code> の条件も満たさない(チャレンジのない 404、または有効なメタデータを持つ認可サーバーがない)。HTTP ステータスは問いません。あるいはホストに変数がある、のいずれかです。チャレンジのない 403 でも、メタデータがリモートのドメイン上の有効な発行者を挙げていれば pass になります。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>(まだ読み取っていません)</td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>次のどれかに当てはまります。認可サーバーのベースドメイン（eTLD+1）がリモートと同じ。両方がオーバーレイの同じ組織のもの。認可サーバーが、オーバーレイに載っている委任先の ID プロバイダー（顧客ごとにサブドメインを払い出す Supabase など）。最後のケースでは認可サーバーの運営元は別ですが、オーバーレイで認めた相手です。</td><td><a href="/ja/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a>（<code>api.figma.com</code> も <code>figma.com</code>）<br><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>（<code>github.com</code> と <code>githubcopilot.com</code> はどちらも GitHub）</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>上の 3 つのどれにも当てはまりません。認可サーバーのドメインがリモートと違い、オーバーレイで同じ組織にもなっておらず、登録済みの ID プロバイダーでもありません。分類は警告です。他のサービスのふりをしてトークンを集めるサーバーと同じ形ですが、オーバーレイに載っていない別ドメインでログインさせているだけの正規の運営元も、同じ形になります。</td><td><a href="/ja/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a>（ホストは <code>aard.ai</code>、認可サーバーは <code>authkit.app</code>。ドメインが違い、オーバーレイにも対応関係がありません）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>リモートがトークンなしで 2xx を返し、OAuth のメタデータも見つかりませんでした。比較する認可サーバーがありません。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a>（トークンなしで応答するリモート）</td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>判断できていません。まだチェックしていない、接続できなかった、ホストに変数がある、または有効な認可サーバーを特定できず <code>n/a</code> の条件にも当てはまらない（チャレンジなしの 404、有効なメタデータを返す認可サーバーがない、など。HTTP ステータスは問いません）のいずれかです。なお、チャレンジなしの 403 でも、メタデータにリモートと同じドメインの有効な認可サーバーが載っていれば pass になります。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>（未チェック）</td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> 発行者が信頼できること、1 つの運営者が両方を運営していること(登録可能ドメインが同じなのは結びつきの証拠であって、運営者の証明ではありません)、そして今もその発行者であること。<code>readAt</code> が読み取った時刻を示すので、トークンを送るクライアントはもう一度確認してください。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> 認可サーバーが信頼できること、両方を同じ運営元が動かしていること（ベースドメインが同じなのは対応関係の証拠であって、運営元の証明ではありません）、今も同じ認可サーバーを使っていること。<code>readAt</code> がチェックした日時なので、トークンを送るクライアントはもう一度確認してください。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="O" data-fact="O" data-key="organisation">
     <h2><span class="fact-letter">O</span> 組織</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>名前・ホスト・発行者のすべてが、mcporigin が名前を知っている 1 つの組織のものか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>オーバーレイです。組織とそのドメイン、GitHub アカウントを並べた短い一覧で、名前空間・リモートのドメイン・発行者のドメインと突き合わせます。</dd></div>
+      <div><dt>確かめること</dt><dd>名前・ホスト・認可サーバーがすべて、mcporigin が把握している同じ組織のものか。</dd></div>
+      <div><dt>見るもの</dt><dd>オーバーレイ（組織とそのドメイン、GitHub アカウントをまとめた小さなリスト）を、名前空間・リモートのドメイン・認可サーバーのドメインと突き合わせます。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">組織の各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">組織の各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>名前空間とホストがオーバーレイにある 1 つの組織のものであり、発行者もそうです。または、リモートに発行者がなく(R が <code>n/a</code>)、最初の 2 つだけで足ります。S が active の間は、N や H が fail でもリモートはファーストパーティになります。ただし、警告や C が先に決める場合を除きます。</td><td><a href="/ja/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a>(Figma)</td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>3 つのうち一部は組織のもので、残りはそうではありません。または、別々の組織のものです。つまり、他のホストにある組織の名前、あるいは、トークンの出どころが組織である別の者のサーバーです。</td><td><a href="/ja/server/?name=com.brofindai%2Fbrofindai"><code>com.brofindai/brofindai</code></a>(トークンは Google から来ていますが、ホストは Google のものではありません)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>3 つのどれも、オーバーレイのどの組織にも属していません。ほとんどのサーバーは組織と無関係で、悪い兆候ではありません。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a></td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>名前空間とホストが 1 つの組織のものですが、R が <code>unknown</code> です(発行者を読み取っていない、またはそのメタデータが有効でなかった)。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>名前空間とホストがオーバーレイの同じ組織のもので、認可サーバーもその組織のものです。リモートに認可サーバーがない（R が <code>n/a</code>）場合は、名前空間とホストだけで判定します。S が active なら、N や H が fail でもファーストパーティになります。ただし、警告や C で先に分類が決まる場合は別です。</td><td><a href="/ja/server/?name=com.figma.mcp%2Fmcp"><code>com.figma.mcp/mcp</code></a>（Figma）</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>3 つのうち一部だけが組織のもの、または別々の組織のものです。たとえば、組織の名前空間なのにホストが別、あるいは第三者のサーバーなのにトークンをその組織から発行している、といったケースです。</td><td><a href="/ja/server/?name=com.brofindai%2Fbrofindai"><code>com.brofindai/brofindai</code></a>（トークンは Google が発行、ホストは Google のものではない）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>3 つのどれもオーバーレイの組織に当てはまりません。ほとんどのサーバーはオーバーレイの組織と無関係なので、悪い兆候ではありません。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>名前空間とホストは同じ組織のものですが、R が <code>unknown</code> です（認可サーバーを未チェック、またはメタデータが有効でなかった）。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> オーバーレイにない組織についての何か。一覧は短く、選んで載せたものなので、<code>n/a</code> はサーバーについて何も言いません。pass は結びつきが成り立つことを示すだけで、その組織がサーバーを保証するという意味ではありません。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> オーバーレイにない組織についての事柄。リストは手作業で管理している小さなものなので、<code>n/a</code> はサーバーについて何も示しません。pass も対応関係が揃っているという意味で、その組織がサーバーを保証しているわけではありません。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="C" data-fact="C" data-key="brandClaim">
     <h2><span class="fact-letter">C</span> ブランドの名乗り</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>サーバーが、ある組織の製品だと称しながら、他の者のドメインで動いていないか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>レジストリのエントリがサーバーをどう称しているかです。名前の(<code>/</code> より後の)サーバー部分、タイトル(Linear のように普通の単語でもあるブランド語は対象外)、ウェブサイトを、オーバーレイのブランド語とドメインに突き合わせます。説明文と名前空間は調べません。ホストが分からなくても、名乗りが fail になることがあります。</dd></div>
+      <div><dt>確かめること</dt><dd>ある組織の製品だと名乗りながら、別のドメインで動いていないか。</dd></div>
+      <div><dt>見るもの</dt><dd>Registry のエントリでのサーバーの名乗り方です。サーバー名の <code>/</code> より後ろ、タイトル（Linear のように一般的な単語でもあるブランド名は除く）、ウェブサイトを、オーバーレイのブランド名やドメインと突き合わせます。説明文と名前空間は見ません。ホストが不明でも、名乗りが fail になることはあります。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">ブランドの名乗りの各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">ブランドの名乗りの各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>外部からの名乗りは見つかりませんでした。エントリがオーバーレイのどの組織のブランドにも触れていないか、リモートがその組織自身のドメインで動いています。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>名前またはタイトルに、組織のブランド語が 1 つの単語として含まれている、またはウェブサイトがその組織のドメインにあります。それでいて、リモートはその組織のものではないドメインで動いています。警告の条件(紛らわしいホストなど)が先に成り立たない限り、区分はサードパーティです。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a>(Google の名を冠し、<code>datatoll.app</code> で動いています)<br><a href="/ja/server/?name=app.cookiesforai%2Fmcp"><code>app.cookiesforai/mcp</code></a>(ウェブサイトは <code>github.com</code>、動いているのは <code>cookiesforai.app</code>)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>外部からの名乗りは見つかりませんでした。エントリがオーバーレイの組織のブランドを含んでいないか、リモートがその組織自身のドメインで動いています。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>サーバー名の / より後ろかタイトルに、組織のブランド名が独立した単語として出てくる、またはウェブサイトがその組織のドメインにあるのに、リモートはその組織のものではないドメインで動いています。警告の条件（類似ドメインのホストなど）に先に当てはまらなければ、分類はサードパーティです。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a>（Google を名乗り、<code>datatoll.app</code> で動いている）<br><a href="/ja/server/?name=app.cookiesforai%2Fmcp"><code>app.cookiesforai/mcp</code></a>（ウェブサイトは <code>github.com</code>、動いているのは <code>cookiesforai.app</code>）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> 欺く意図。サードパーティのサーバーの多くは、そのサービスと連携して動くためにブランドの名前を付けています(Google トレンドのスクレイパーなど)。C が fail だけなら警告ではなくサードパーティなのは、そのためです。pass は、エントリが何も名乗っていないという意味ではありません。調べるのはオーバーレイにあるブランドだけです。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> だます意図があること。サードパーティのサーバーの多くは、そのサービスと連携するためにブランド名を付けています（Google トレンドのスクレイパーなど）。C の fail だけなら警告ではなくサードパーティにしているのはそのためです。また pass でも、エントリが何も名乗っていないとは限りません。見ているのはオーバーレイにあるブランドだけです。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="L" data-fact="L" data-key="lookalike">
-    <h2><span class="fact-letter">L</span> 紛らわしい名前</h2>
+    <h2><span class="fact-letter">L</span> 類似ドメイン</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>名前のドメインまたはホストのドメインが、ある組織のブランドに似せていないか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>名前空間のドメインの登録可能ドメインのラベルと、ホストのそれです(<code>mcp.figma.com</code> なら <code>mcp</code> ではなく <code>figma</code>。オーバーレイの組織が所有するドメインは、それぞれ対象から外します)。これをオーバーレイのブランド語と突き合わせます。そのとき、似た文字を同じものとして扱い(<code>0</code> を <code>o</code>、<code>rn</code> を <code>m</code> など)、小さな編集の差も許します。何も取得しません。</dd></div>
+      <div><dt>確かめること</dt><dd>名前空間のドメインやホストのドメインが、組織のブランド名に似ていないか。</dd></div>
+      <div><dt>見るもの</dt><dd>名前空間のドメインとホストの、それぞれのベースドメイン（eTLD+1）のラベルです（<code>mcp.figma.com</code> なら <code>mcp</code> ではなく <code>figma</code>。オーバーレイの組織が持つドメインは除外）。これをオーバーレイのブランド名と比べます。比べるときは見た目の似た文字を同じ文字として扱い（<code>0</code> と <code>o</code>、<code>rn</code> と <code>m</code> など）、1 文字程度の違いも拾います。リクエストは送りません。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">紛らわしい名前の各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">類似ドメインの各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>SPEC.md の規則で、ブランド語に一致したラベルはありませんでした。オーバーレイの組織が所有するドメインは比べません。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>ドメインがその組織のものではなく、そのラベルがブランド語に似せています。ラベルは、文字(Unicode の文字)と 0・1 以外の記号で「部分」に分けます。候補は、1 つの部分、または隣り合う最大 3 つの部分をつなげたものです。比べるときは、似た文字(キリル文字やギリシャ文字を含む)を同じ文字として扱います。4 文字以上の語について、候補の全体が語と同じ綴り、またはそう見せかけた綴りなら fail です。5 文字以上の語では、候補の先頭か末尾に、そう見せかけた語がある場合も fail です。素の綴りの語が先頭か末尾にある場合も fail ですが、普通の単語でもある語(Linear など)はこれを除きます。6 文字以上の語では、ラベル全体(候補ではありません)が 1 文字の編集で語と一致する場合も fail で、これも普通の単語でもある語は除きます。部分の途中に語がたまたま含まれているだけでは fail になりません。Figma に対する <code>firma</code> のように、5 文字の語と 1 文字だけ違うものは fail ではありません。名乗りがあってもなくても、区分は警告になります。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>(<code>githubcard.com</code>)<br><a href="/ja/server/?name=dev.rithub%2Frithub"><code>dev.rithub/rithub</code></a>(<code>rithub.dev</code>、GitHub と 1 文字違い)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>SPEC.md のルールで、ブランド名に一致するラベルはありませんでした。オーバーレイの組織が持つドメインは比較しません。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>組織のものではないドメインで、ラベルがブランド名に似ています。ドメインのラベルを、文字・0・1 以外で区切ります。各部分と、隣り合う最大 3 つの部分をつないだ文字列が候補です。比べるときは、見た目の似た文字をそろえた正規化した文字列を使います。4 文字以上のブランド名が 1 つの部分と一致するか、見た目が似るように綴りを変えた候補が正規化後に一致すると fail になります。5 文字以上なら、候補の先頭や末尾にブランド名がある場合も対象です。Linear のように一般的な単語でもあるブランド名では、先頭や末尾だけの一致は、元の綴りを含まず正規化後に一致する場合に限ります。6 文字以上の一般的な単語に当たらないブランド名では、正規化したラベル全体との編集距離が 1 の場合も fail です。Figma に対する <code>firma</code> のような、5 文字のブランド名との 1 文字違いは fail になりません。名乗りの有無に関係なく、分類は警告になります。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>（<code>githubcard.com</code>）<br><a href="/ja/server/?name=dev.rithub%2Frithub"><code>dev.rithub/rithub</code></a>（<code>rithub.dev</code>。GitHub と 1 文字違い）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> ドメインが偽物であること、あるいはそうでないこと。無害な fail もあります。SPEC.md の較正では、14 件の fail のうち真陽性が 11 件、偽陽性が 3 件で、たとえば <code>confluence</code> を取引用語として使うドメインがそうです。pass が示すのはオーバーレイのブランドと規則の形に当たらなかったことだけで、何かに似せたドメインが 1 つもないという証明ではありません。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> ドメインが偽物であること、また偽物でないこと。fail には無害なものもあります。SPEC.md の Calibration では、fail 14 件のうち 11 件が正しい検出、3 件が誤検知でした（<code>confluence</code> をトレード用語として使っているドメインなど）。pass も、オーバーレイのブランドとルールの範囲で一致しなかったというだけで、似たドメインが 1 つもないという証明ではありません。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
   <section id="S" data-fact="S" data-key="status">
-    <h2><span class="fact-letter">S</span> 状態</h2>
+    <h2><span class="fact-letter">S</span> ステータス</h2>
     <dl class="fact-lines">
-      <div><dt>問い</dt><dd>レジストリは、今もそのサーバーを active として載せているか。</dd></div>
-      <div><dt>読み取るもの</dt><dd>レジストリがそのサーバーのバージョンに付けている状態で、<code>active</code>・<code>deprecated</code>・<code>deleted</code> のいずれかです。</dd></div>
+      <div><dt>確かめること</dt><dd>Registry で、サーバーが今も active か。</dd></div>
+      <div><dt>見るもの</dt><dd>Registry がサーバーのバージョンに付けているステータス（<code>active</code>、<code>deprecated</code>、<code>deleted</code>）です。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
-      <caption class="visually-hidden">状態の各結果の意味と、実際の例</caption>
-      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">ステータスの各結果の意味と実例</caption>
+      <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>状態が <code>active</code> です。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td><code>active</code> 以外の空でない状態で、今のところ <code>deprecated</code> か <code>deleted</code> です。どちらかはファクトが示します。deleted のエントリは警告です。deprecated のものは決してファーストパーティにならず、警告や C が区分を決めることはあります。</td><td><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>(deprecated)<br><a href="/ja/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a>(deleted なので警告)</td></tr>
-        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
-        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>エントリの状態が空です。</td><td><span class="muted">例なし: 2026-12-06 の公開に、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>ステータスが <code>active</code> です。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>ステータスが空ではなく <code>active</code> 以外です。現在は <code>deprecated</code> か <code>deleted</code> で、どちらかは判定結果に出ます。deleted のエントリは警告です。deprecated のエントリはファーストパーティにはなりませんが、警告や C で分類が決まることはあります。</td><td><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>（deprecated）<br><a href="/ja/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a>（deleted なので警告）</td></tr>
+        <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
+        <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>エントリのステータスが空です。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>証明しないこと:</strong> active のサーバーが安全である、または保守されていること。S はレジストリが言っていることを繰り返しているだけです。deprecated のサーバーが動き続けていることもあり、いつ deprecated にするかは公開者が決めます。</p>
+    <p class="not-prove"><strong>証明しないこと:</strong> active のサーバーが安全なこと、メンテナンスされていること。S は Registry の情報をそのまま示しているだけです。deprecated のサーバーが動き続けていることもあり、いつ deprecated にするかは公開者が決めます。</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
-  <h2 id="tiers">ファクトから区分が決まるまで</h2>
-  <p>区分は、この表を上から読んで、最初に条件が成り立った行のものです。そのため、警告はそれより下のどれが pass でも優先され、どの条件も満たさないリモートは未確認になります。ファクトの下の例のいくつかがこれを示しています。まだ読み取っていないリモートでも、L と C は読み取りを必要としないので、すでに警告やサードパーティになりえます。</p>
+  <h2 id="tiers">判定項目から分類が決まる流れ</h2>
+  <p>分類は、次の表を上から順に見て、最初に条件を満たした行で決まります。そのため、警告の条件に当てはまれば下の行で何が pass していても警告と判定され、どの条件も満たさないリモートは未確認になります。項目の例にもあるとおり、L と C はチェックが不要なので、未チェックのリモートでも警告やサードパーティになることがあります。</p>
   <div class="table-wrap">
     <table class="tiers">
-      <caption class="visually-hidden">4 つの区分と、それぞれの条件、例</caption>
-      <thead><tr><th scope="col">区分</th><th scope="col">条件(最初に一致した行が優先)</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">4 つの分類と、それぞれの条件と実例</caption>
+      <thead><tr><th scope="col">分類</th><th scope="col">条件（上の行が優先）</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-tier="warning"><th scope="row"><span class="badge tier-warning">警告</span></th><td>L が fail。または S が <code>deleted</code>。または R が fail。または URL が <code>https</code> でない、もしくはホストが IP アドレス(ホストのない URL や、ホストに変数がある URL は、この規則では判定しません)。L と S は読み取りを必要としないので、まだ読み取っていないリモートでも警告になりえます。</td><td><a href="/ja/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a>(R が fail)<br><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>(L が fail)<br><a href="/ja/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a>(deleted)</td></tr>
-        <tr data-tier="third-party"><th scope="row"><span class="badge tier-third-party">サードパーティ</span></th><td>C が fail(かつ、警告の条件がどれも成り立たない)。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a></td></tr>
-        <tr data-tier="first-party"><th scope="row"><span class="badge tier-first-party">ファーストパーティ</span></th><td>S が <code>active</code> で、かつ次のいずれか: O が pass、または N と H が pass で R が pass もしくは <code>n/a</code>。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a>(N と H が pass、R は <code>n/a</code>。ドメインが基準)<br><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>(N は fail、O は pass。組織が基準)</td></tr>
-        <tr data-tier="unconfirmed"><th scope="row"><span class="badge tier-unconfirmed">未確認</span></th><td>それ以外すべて。上のどの条件も成り立たない場合です。<code>deprecated</code> のエントリや、まだ読み取っていないリモートは、他に決める条件がなければここに入ります。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a>(R が unknown)<br><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>(deprecated)<br><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a>(H が fail)</td></tr>
+        <tr data-tier="warning"><th scope="row"><span class="badge tier-warning">警告</span></th><td>L が fail、S が <code>deleted</code>、R が fail、または URL が <code>https</code> でないかホストが IP アドレス（ホストがない URL や、ホストに変数がある URL はこの条件では判定しません）。L と S はチェックが不要なので、未チェックのリモートでも警告になることがあります。</td><td><a href="/ja/server/?name=ai.aard%2Faard"><code>ai.aard/aard</code></a>（R が fail）<br><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>（L が fail）<br><a href="/ja/server/?name=ac.inference.sh%2Finference"><code>ac.inference.sh/inference</code></a>（deleted）</td></tr>
+        <tr data-tier="third-party"><th scope="row"><span class="badge tier-third-party">サードパーティ</span></th><td>C が fail（警告の条件にはどれも当てはまらない）。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a></td></tr>
+        <tr data-tier="first-party"><th scope="row"><span class="badge tier-first-party">ファーストパーティ</span></th><td>S が <code>active</code> で、次のどちらかを満たす場合です。O が pass、または N と H がともに pass で、かつ R が pass か <code>n/a</code>。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a>（N・H が pass、R が <code>n/a</code>。ドメインが基準）<br><a href="/ja/server/?name=io.github.github%2Fgithub-mcp-server"><code>io.github.github/github-mcp-server</code></a>（N が fail、O が pass。組織が基準）</td></tr>
+        <tr data-tier="unconfirmed"><th scope="row"><span class="badge tier-unconfirmed">未確認</span></th><td>上のどれにも当てはまらないもの。<code>deprecated</code> のエントリや未チェックのリモートは、ほかの条件で決まらなければここに入ります。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a>（R が unknown）<br><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>（deprecated）<br><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a>（H が fail）</td></tr>
       </tbody>
     </table>
   </div>
-  <p>ファーストパーティの区分は、必ず何かを<em>基準にした</em>ものです。O が pass なら組織、そうでなければ名前空間のドメインです。どちらを基準にしたかを必ず表示してください。区分が表すのは観察された結びつきであって、評判や誰が運営しているかではありません。ファーストパーティは、提供元や MCP プロジェクトがサーバーを保証するという意味でも、安全だという意味でもありません。たいていの公開者は自分のサーバーを自分のドメインに置くので、ファーストパーティというだけでは有名なサービスを見分けられません。それを見分けるのは O とオーバーレイの組織です。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a>。</p>
+  <p>ファーストパーティという判定には必ず<em>基準</em>があります。O が pass なら組織、そうでなければ名前空間のドメインです。どちらが基準かを必ず表示してください。分類が表すのはチェックで確認できた対応関係で、評判や実際の運営者ではありません。ファーストパーティと判定されたからといって、提供元や MCP プロジェクトがサーバーを保証しているわけでも、安全なわけでもありません。また、ほとんどの公開者は自分のサーバーを自分のドメインに置いているので、ファーストパーティと判定されたというだけでは有名なサービスかどうかは分かりません。それを見分けるのは O とオーバーレイの組織です。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a></p>
 
-  <h2 id="unconfirmed">リモートが未確認になる理由(<code>unconfirmedBy</code>)</h2>
-  <p>未確認は、ファクトで決められないものがすべて入る区分で、レジストリの大半がここに入ります。そのため、未確認のリモートにはそれぞれ <code>unconfirmedBy</code> で理由を付けています。理由は重なりません。この表で最初に成り立った行が、そのリモートの理由です。他の区分にはこのフィールドがありません。クライアントが数えたり絞り込んだりできる固定の一覧で、<code>reasons</code> の文章は人が読むためだけのものです。</p>
+  <h2 id="unconfirmed">未確認になる理由（<code>unconfirmedBy</code>）</h2>
+  <p>判定項目だけでは決めきれないリモートはすべて未確認と判定され、Registry の大半がここに入ります。そのため未確認と判定されたリモートには、理由を表す <code>unconfirmedBy</code> を付けています。理由は重複しません。次の表で最初に当てはまった行が、そのリモートの理由です。ほかの分類にはこのフィールドはありません。値はあらかじめ定義した固定の一覧なので、クライアントで集計や絞り込みに使えます（<code>reasons</code> の文章は人が読むためのものです）。</p>
   <div class="table-wrap">
     <table class="unconfirmed-by">
-      <caption class="visually-hidden">リモートが未確認になる 5 つの理由と、それぞれの条件、例</caption>
-      <thead><tr><th scope="col"><code>unconfirmedBy</code></th><th scope="col">ラベル</th><th scope="col">条件(最初に成り立ったものが理由)</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">未確認になる 5 つの理由と、それぞれの条件と実例</caption>
+      <thead><tr><th scope="col"><code>unconfirmedBy</code></th><th scope="col">表示名</th><th scope="col">条件（上の行が優先）</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-unconfirmed-by="status-not-active"><th scope="row"><code>status-not-active</code></th><td>有効ではない</td><td>名前とホスト(または組織)からはファーストパーティになるはずですが、S が <code>pass</code> ではありません。エントリが <code>deprecated</code>、別の状態、または状態なしです。</td><td><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>(1 つ目のリモート)</td></tr>
-        <tr data-unconfirmed-by="github-namespace"><th scope="row"><code>github-namespace</code></th><td>GitHub アカウントの名前空間</td><td>名前が <code>io.github.&lt;account&gt;</code> で、エントリを公開した GitHub アカウントは分かりますが、ドメインは分からないので、ホストを結びつけられません。読み取りの有無や状態にかかわらずこの理由になります。ただしオーバーレイに載っているアカウント(GitHub 自身のものなど)は、O が pass なら O を通じて結びつき、ファーストパーティになります。発行者がない場合や別の者のホストの場合は、他と同じく GitHub の名前空間です。GitHub アカウントは結びつきとは見なしません。分かるのは公開した者であって、ホストを運営する者ではなく、誰でもサブドメインを選べる共用プラットフォーム上のサーバーが多いためです。</td><td><a href="/ja/server/?name=io.github.0xDanielLopez%2Fphishunt"><code>io.github.0xDanielLopez/phishunt</code></a></td></tr>
-        <tr data-unconfirmed-by="not-read"><th scope="row"><code>not-read</code></th><td>未読み取り</td><td>N と H が pass(または 1 つの組織が名前とホストを持っている)ですが、このリモートにまだ読み取りがないので、R が <code>unknown</code> です。読み取れば、警告になりえます。エントリが active ならファーストパーティにもなりえます。</td><td><a href="/ja/server/?name=ai.atlaso%2Fmcp"><code>ai.atlaso/mcp</code></a></td></tr>
-        <tr data-unconfirmed-by="issuer-unknown"><th scope="row"><code>issuer-unknown</code></th><td>発行者が不明</td><td>同じ条件で、読み取りでも発行者が見つからなかった場合です。リモートに到達できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth を名乗りながら有効なメタデータがなかったためです。R は <code>unknown</code> のままです。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a>(チャレンジなしの 401)</td></tr>
-        <tr data-unconfirmed-by="host-not-in-namespace"><th scope="row"><code>host-not-in-namespace</code></th><td>ホストが名前のドメイン外</td><td>H が pass ではなく、リモートを結びつける組織もありません。ホストが名前のドメインの外にあるか、ホストに変数がある(そのような URL は読み取りません)、ホストがない、または名前にドメインがなく GitHub アカウントでもありません。読み取っても変わらず、警告でもありません。</td><td><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a></td></tr>
+        <tr data-unconfirmed-by="status-not-active"><th scope="row"><code>status-not-active</code></th><td>ステータスが active 以外</td><td>S 以外はファーストパーティの条件を満たしています。つまり O が pass、または N と H がともに pass で、かつ R が pass か n/a です。ただし S が <code>pass</code> ではありません。エントリが <code>deprecated</code>、その他のステータス、またはステータスなしです。</td><td><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>（1 つ目のリモート）</td></tr>
+        <tr data-unconfirmed-by="github-namespace"><th scope="row"><code>github-namespace</code></th><td>GitHub の名前空間</td><td>名前が <code>io.github.&lt;account&gt;</code> です。エントリを公開した GitHub アカウントは分かりますがドメインはないので、ホストとの対応を確かめられません。チェック済みかどうか、ステータスが何かに関係なくこの理由になります。例外は、オーバーレイに載っているアカウント（GitHub 自身のものなど）で O が pass した場合で、S が active ならファーストパーティに、それ以外ならこの表の 1 行目に該当します。未チェックなどで O が pass しない場合や、別の運営元のホストを使っている場合は、ほかの GitHub アカウントと同じ扱いです。GitHub アカウントを対応関係の根拠にしないのは、分かるのがエントリの公開者であってホストの運営元ではなく、誰でもサブドメインを取れる共有プラットフォーム上のサーバーが多いためです。</td><td><a href="/ja/server/?name=io.github.0xDanielLopez%2Fphishunt"><code>io.github.0xDanielLopez/phishunt</code></a></td></tr>
+        <tr data-unconfirmed-by="not-read"><th scope="row"><code>not-read</code></th><td>未チェック</td><td>N と H が pass（または名前とホストが同じ組織のもの）ですが、リモートをまだチェックしていないので R が <code>unknown</code> です。チェックすると警告になることもあり、エントリが active ならファーストパーティになることもあります。</td><td><a href="/ja/server/?name=ai.atlaso%2Fmcp"><code>ai.atlaso/mcp</code></a></td></tr>
+        <tr data-unconfirmed-by="issuer-unknown"><th scope="row"><code>issuer-unknown</code></th><td>認可サーバー不明</td><td>条件は同じで、チェックしても認可サーバーが見つからなかったものです。接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth を示しているのに有効なメタデータがなかったケースです。R は <code>unknown</code> のままです。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a>（チャレンジなしの 401）</td></tr>
+        <tr data-unconfirmed-by="host-not-in-namespace"><th scope="row"><code>host-not-in-namespace</code></th><td>ホストが名前空間の外</td><td>H が pass ではなく、名前とホストが同じ組織のものだとも確認できません。ホストが名前空間のドメインの外にある、ホストに変数がある（その URL はチェックしません）、ホストがない、または名前にドメインがなく GitHub アカウントでもない、のいずれかです。チェックしても結果は変わらず、警告でもありません。</td><td><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a></td></tr>
       </tbody>
     </table>
   </div>
-  <p>カタログでは、理由を区分の横に表示し、理由で絞り込めます。全サーバーを読み込むと、理由ごとの件数も表示します。<code>io.github.*</code> の名前についての決定とその根拠の数値は、<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#why-a-remote-is-unconfirmed">SPEC.md, Tiers</a> にあります。</p>
+  <p>カタログでは分類の横に理由を表示し、理由で絞り込めます。全サーバーを読み込むと、理由ごとの件数も表示します。<code>io.github.*</code> の扱いを決めた経緯とその根拠の数値は、<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#why-a-remote-is-unconfirmed">SPEC.md, Tiers</a> にあります。</p>
 
-  <h2 id="auth">クライアントのサインイン方式(<code>auth.kind</code>)</h2>
-  <p>区分とは別に、読み取ったリモートには、認証なしの読み取りで分かる範囲で、クライアントがどう認証するかが付きます。これはサーバーの性質であって、誰が運営しているかではありません。<code>oauth</code> のサーバーは、どの区分にもなりえます。</p>
+  <h2 id="auth">クライアントの認証方式（<code>auth.kind</code>）</h2>
+  <p>分類とは別に、チェック済みのリモートには、認証情報なしのチェックで分かる範囲で、クライアントの認証方式を付けています。これはサーバーの性質で、運営元とは関係ありません。<code>oauth</code> のサーバーはどの分類にもなりえます。</p>
   <div class="table-wrap">
     <table class="auth-kinds">
-      <caption class="visually-hidden">4 種類の認証方式と、それぞれの例</caption>
-      <thead><tr><th scope="col"><code>auth.kind</code></th><th scope="col">条件</th><th scope="col">カタログにある例</th></tr></thead>
+      <caption class="visually-hidden">4 種類の認証方式とそれぞれの実例</caption>
+      <thead><tr><th scope="col"><code>auth.kind</code></th><th scope="col">条件</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
-        <tr data-auth-kind="oauth"><th scope="row"><code>oauth</code></th><td>リモートが(401 で)<code>Bearer</code> のチャレンジを返す、または OAuth の保護リソースメタデータを公開しています。発行者、S256 に対応するか、クライアントがどう登録できるかは、有効なメタデータを持つ最初の認可サーバーのメタデータから取ります。どれも持たないときは <code>metadataValid</code> が false になります。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
+        <tr data-auth-kind="oauth"><th scope="row"><code>oauth</code></th><td>リモートが（401 で）<code>Bearer</code> のチャレンジを返すか、OAuth の Protected Resource Metadata を公開しています。認可サーバー、S256 への対応、クライアントの登録方法は、有効なメタデータを返した最初の認可サーバーのものを使います。有効なメタデータを返す認可サーバーが見つからなければ、<code>metadataValid</code> は false になります。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
         <tr data-auth-kind="none"><th scope="row"><code>none</code></th><td>リモートがトークンなしで 2xx を返し、OAuth のメタデータも見つかりませんでした。</td><td><a href="/ja/server/?name=com.cloudflare.mcp%2Fmcp"><code>com.cloudflare.mcp/mcp</code></a></td></tr>
-        <tr data-auth-kind="other"><th scope="row"><code>other</code></th><td>リモートが <code>Bearer</code> のチャレンジなしで 401 または 403 を返し、OAuth のメタデータも見つかりませんでした。読み取りでは OAuth と判別できない拒否で、API キーや別の方式などです。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a></td></tr>
-        <tr data-auth-kind="unknown"><th scope="row"><code>unknown</code></th><td>読み取っていない、到達できなかった、またはそれ以外の応答でした。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>(まだ読み取っていません)</td></tr>
+        <tr data-auth-kind="other"><th scope="row"><code>other</code></th><td>リモートが <code>Bearer</code> のチャレンジなしで 401 か 403 を返し、OAuth のメタデータも見つかりませんでした。OAuth かどうか判別できない拒否で、API キーやその他の方式などです。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a></td></tr>
+        <tr data-auth-kind="unknown"><th scope="row"><code>unknown</code></th><td>未チェック、接続できなかった、またはそれ以外の応答でした。</td><td><a href="/ja/server/?name=com.githubcard%2Fmcp"><code>com.githubcard/mcp</code></a>（未チェック）</td></tr>
       </tbody>
     </table>
   </div>
-  <p><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#authentication">SPEC.md, Authentication</a>。</p>
+  <p><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#authentication">SPEC.md, Authentication</a></p>
 
   <aside class="notice" aria-label="トークンを送る前にもう一度確認する">
-    <p><strong>トークンの送り先を決めるクライアントは、サインインのときにもう一度確認してください。</strong>フィードは以前に行った読み取りです(<code>readAt</code> がその時刻を示します)。方法は<a href="/ja/docs/#meaning">JSON の使い方</a>にあります。</p>
+    <p><strong>トークンの送り先を決めるクライアントは、サインインの時点でもう一度確認してください。</strong>フィードは過去のチェック結果です（日時は <code>readAt</code>）。確認方法は <a href="/ja/docs/#meaning">JSON の使い方</a> にあります。</p>
   </aside>
 </main>
 <footer class="site">
-  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>から取得し、mcporigin が補っています。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトやレジストリとは提携しておらず、承認も後援も受けていません。<a href="/ja/docs/">JSON の使い方</a>。</p>
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="/ja/docs/">JSON の使い方</a></p>
 </footer>
 </body>
 </html>

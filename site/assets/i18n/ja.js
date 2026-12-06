@@ -1,7 +1,20 @@
-// 日本語のカタログ。en.js と同じキーを持つ(tests/js/i18n.test.mjs が確かめます)。
-// 翻訳するのは表示用のラベルだけです。first-party、pass、oauth のようなフィードの値は
-// データ・URL・JSON の例・コピーされるスニペットの中で一切変わらず、結果(pass / fail /
-// n/a / unknown)も両言語でフィードの書き方のまま表示します。
+// The Japanese catalogue: the same keys as en.js (tests/js/i18n.test.mjs checks it).
+//
+// Only labels are translated. Feed values (`first-party`, `pass`, `oauth`, ...) stay as they are in
+// data, URLs, JSON examples and the text a snippet copies, and the results (pass / fail / n/a /
+// unknown) are shown as the feed writes them in both languages.
+//
+// One Japanese word per term, here and on every page under site/ja/ (the glossary of issue #19):
+//   tier -> 分類, fact -> 判定項目, reading -> チェック, issuer -> 認可サーバー,
+//   registrable domain -> ベースドメイン（eTLD+1）, redact -> マスク, overlay -> オーバーレイ.
+
+// The lookup Function answers a 404 in English; the check box shows these in Japanese instead. A
+// message not listed here is shown as the Function wrote it.
+const NOT_FOUND = {
+  "no server of this name in the publication (mcporigin lists servers with a streamable-http remote)": "この名前のサーバーは現在のデータにありません。",
+  "no server in the publication has this remote URL": "この URL をリモートとして公開しているサーバーは、現在のデータにありません。",
+};
+
 export default {
   lang: "ja",
   locale: "ja",
@@ -14,82 +27,82 @@ export default {
     unconfirmed: "未確認",
   },
   tierMeaning: {
-    "first-party": "名前・ホスト・発行者が、1 つのドメインまたは組織のものです。",
-    "third-party": "他の組織のブランドを名乗りながら、別の者のホストで動いています。",
-    warning: "紛らわしいドメイン、別の発行者、削除済みのエントリ、または HTTPS でない URL です。",
-    unconfirmed: "どちらとも言えるだけの根拠がない、またはまだ読み取っていません。",
+    "first-party": "名前・ホスト・認可サーバーが、同じドメインまたは同じ組織のものです。",
+    "third-party": "他の組織のブランドを名乗っていますが、その組織のものではないホストで動いています。",
+    warning: "類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかです。",
+    unconfirmed: "判断できる材料が足りないか、まだチェックしていません。",
   },
   tierOptions: {
-    "": "すべての区分",
+    "": "すべての分類",
     "first-party": "ファーストパーティ",
     "third-party": "サードパーティ",
     warning: "警告",
-    unconfirmed: "未確認(全サーバー検索のみ)",
+    unconfirmed: "未確認（全サーバー検索時のみ）",
   },
-  // 未確認の理由。フィードの unconfirmedBy の値(SPEC.md の Tiers)で、仕様の順に並べています。
+  // Why a remote is unconfirmed: the feed's unconfirmedBy values, in SPEC.md's order (Tiers).
   unconfirmedBy: {
     "status-not-active": {
-      label: "有効ではない",
-      meaning: "名前とホスト(または組織)は結びついていますが、レジストリでは active ではありません。deprecated、別の状態、または状態なしです。",
+      label: "ステータスが active 以外",
+      meaning: "名前とホスト（または組織）は揃っていますが、Registry のステータスが active ではありません（deprecated、その他のステータス、またはステータスなし）。",
     },
     "github-namespace": {
-      label: "GitHub アカウントの名前空間",
-      meaning: "名前が io.github.<account> です。公開した GitHub アカウントは分かりますが、ホストを運営する者は分からず、ホストと比べるドメインもありません(オーバーレイに載っているアカウントは、その組織を通じて結びつきます)。",
+      label: "GitHub の名前空間",
+      meaning: "名前が io.github.<account> です。公開した GitHub アカウントは分かりますが、ホストの運営元は分からず、ホストと比べるドメインもありません（オーバーレイに載っているアカウントは、その組織として判定します）。",
     },
     "not-read": {
-      label: "未読み取り",
-      meaning: "ホストは名前に合っている(または 1 つの組織が両方を持っている)ものの、このリモートをまだ読み取っていないため、OAuth の発行者が分かっていません。",
+      label: "未チェック",
+      meaning: "ホストは名前と合っています（または同じ組織のものです）が、まだチェックしていないので OAuth の認可サーバーが分かりません。",
     },
     "issuer-unknown": {
-      label: "発行者が不明",
-      meaning: "読み取りましたが、発行者を特定できませんでした。到達できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが有効ではなかったためです。",
+      label: "認可サーバー不明",
+      meaning: "チェックはしましたが、認可サーバーを特定できませんでした。接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが有効でなかったためです。",
     },
     "host-not-in-namespace": {
-      label: "ホストが名前のドメイン外",
-      meaning: "ホストが名前のドメインの配下にない(またはホストに変数がある、ホストがない、名前にドメインがない)うえ、両者を結びつける既知の組織もありません。警告ではありません。プラットフォームのドメインで動くサーバーは多くあります。",
+      label: "ホストが名前空間の外",
+      meaning: "ホストが名前空間のドメインの外にあり（またはホストに変数がある、ホストがない、名前にドメインがない）、名前とホストが同じ組織のものだともオーバーレイで確認できません。警告ではありません。プラットフォームのドメインで動くサーバーはよくあります。",
     },
   },
   whyOptions: {
     "": "すべての理由",
-    "status-not-active": "有効ではない",
-    "github-namespace": "GitHub アカウントの名前空間",
-    "not-read": "未読み取り",
-    "issuer-unknown": "発行者が不明",
-    "host-not-in-namespace": "ホストが名前のドメイン外",
+    "status-not-active": "ステータスが active 以外",
+    "github-namespace": "GitHub の名前空間",
+    "not-read": "未チェック",
+    "issuer-unknown": "認可サーバー不明",
+    "host-not-in-namespace": "ホストが名前空間の外",
   },
   authOptions: {
-    "": "すべての認証",
+    "": "すべての認証方式",
     oauth: "OAuth",
-    none: "なし",
+    none: "認証なし",
     other: "その他",
     unknown: "不明",
   },
 
   auth: {
-    tooltip: "認証なしの読み取りで見えた、クライアントの認証方式",
+    tooltip: "認証情報なしのチェックで分かった、クライアントの認証方式",
     oauth: "OAuth",
-    oauthNoMetadata: "OAuth(有効なメタデータなし)",
+    oauthNoMetadata: "OAuth（有効なメタデータなし）",
     oauthDetail: (parts) => `OAuth · ${parts.join(" · ")}`,
     none: "認証なし",
-    other: "その他の認証(API キーなど)",
-    unknown: "認証方式は不明",
+    other: "その他の認証（API キーなど）",
+    unknown: "認証方式不明",
   },
 
   facts: {
-    N: { name: "名前空間", meaning: "公開名の名前空間がドメイン(または GitHub アカウント)である" },
-    H: { name: "ホスト", meaning: "リモートのホストが名前空間のドメインの配下にある" },
-    R: { name: "発行者", meaning: "OAuth の発行者がホストと同じ者のものである" },
-    O: { name: "組織", meaning: "ホストと発行者が、オーバーレイにある 1 つの組織のものである" },
-    C: { name: "ブランドの名乗り", meaning: "サーバーが他の組織のブランドを名乗っていない" },
-    L: { name: "紛らわしい名前", meaning: "ホストが既知の組織のドメインに似せていない" },
-    S: { name: "状態", meaning: "レジストリがサーバーを active として載せている" },
+    N: { name: "名前空間", meaning: "公開名の名前空間がドメイン（または GitHub アカウント）を表している" },
+    H: { name: "ホスト", meaning: "リモートのホストが名前空間のドメイン配下にある" },
+    R: { name: "認可サーバー", meaning: "OAuth の認可サーバーがホストと同じ運営元のものである" },
+    O: { name: "組織", meaning: "ホストと認可サーバーが、オーバーレイの同じ組織のものである" },
+    C: { name: "ブランドの名乗り", meaning: "他の組織のブランドを名乗っていない" },
+    L: { name: "類似ドメイン", meaning: "ホストが既知の組織のドメインに似ていない" },
+    S: { name: "ステータス", meaning: "Registry でサーバーが active になっている" },
   },
   factsTable: {
-    fact: "ファクト",
+    fact: "判定項目",
     result: "結果",
     values: "値と詳細",
-    linkTitle: (letter, meaning) => `${letter} の意味: ${meaning}`,
-    linkLabel: (letter, name) => `${letter} ${name}: 意味を見る`,
+    linkTitle: (letter, meaning) => `${letter} の説明: ${meaning}`,
+    linkLabel: (letter, name) => `${letter} ${name}の説明を見る`,
   },
 
   factValues: {
@@ -98,32 +111,32 @@ export default {
     host: "ホスト",
     hostDomain: "ホストのドメイン",
     identityProvider: "ID プロバイダー",
-    issuer: "発行者",
-    issuerDomain: "発行者のドメイン",
+    issuer: "認可サーバー",
+    issuerDomain: "認可サーバーのドメイン",
     match: "一致の種類",
     namespaceDomain: "名前空間のドメイン",
     organisation: "組織",
-    status: "状態",
-    term: "語",
+    status: "ステータス",
+    term: "ブランド名",
     websiteDomain: "ウェブサイトのドメイン",
   },
 
   relativeTo: "基準:",
   reading: {
-    notRead: "まだ読み取っていません",
-    read: "読み取り",
+    notRead: "未チェック",
+    read: "チェック日時",
     http: (status) => ` · HTTP ${status}`,
-    stoppedAt: (stage, kind, status) => ` · ${stage} で停止: ${kind}${status ? `(HTTP ${status})` : ""}`,
+    stoppedAt: (stage, kind, status) => ` · ${stage} で中断: ${kind}${status ? `（HTTP ${status}）` : ""}`,
   },
   why: {
-    summary: "理由",
-    factsHint: "(ファクト N H R O C L S)",
-    notFirstParty: "ファーストパーティではない理由",
-    unconfirmedBy: "未確認になっている理由",
-    dataNote: "理由と詳細はフィードの文言のまま(英語)表示しています。",
+    summary: "判定の根拠",
+    factsHint: "判定項目 N H R O C L S",
+    notFirstParty: "ファーストパーティでない理由",
+    unconfirmedBy: "未確認の理由",
+    dataNote: "理由と詳細は、フィードの英語の文言をそのまま表示しています。",
   },
   endorsement:
-    "ファーストパーティとは、公開名・ホスト・OAuth の発行者が 1 つの者のものだという意味です。推奨ではありません。mcporigin も提供元も MCP プロジェクトもそのサーバーを保証せず、サーバーが安全かどうかについては何も述べていません。",
+    "ファーストパーティという判定が示すのは、公開名・ホスト・OAuth の認可サーバーが同じ運営元のものだということだけで、おすすめという意味ではありません。mcporigin・提供元・MCP プロジェクトのどれもそのサーバーを保証しておらず、安全かどうかも示していません。",
   loading: "読み込み中…",
 
   catalog: {
@@ -133,20 +146,20 @@ export default {
     scopeAll: "全サーバー",
     scopeNotable: "注目のサーバー",
     status: (servers, remotes, scope, among, shown) =>
-      `${scope} ${among.toLocaleString("ja")} 件のうち、${servers}(${remotes})が一致しました。${shown.toLocaleString("ja")} 件を表示中です。`,
-    detailsOn: (link) => ["値と詳細は", link, "にあります。"],
+      `${scope} ${among.toLocaleString("ja")} 件中、${servers}（${remotes}）が該当。${shown.toLocaleString("ja")} 件を表示しています。`,
+    detailsOn: (link) => ["値と詳細は", link, "で確認できます。"],
     serverPage: "サーバーのページ",
-    loadingNotable: "注目のサーバーを読み込み中…",
-    loadingAll: "全サーバーを読み込み中…",
+    loadingNotable: "注目のサーバーを読み込んでいます…",
+    loadingAll: "全サーバーを読み込んでいます…",
     published: (time, servers, remotes) =>
-      `${time} 公開。レジストリのサーバー ${servers.toLocaleString("ja")} 件、リモート ${remotes.toLocaleString("ja")} 件から作成しています。`,
-    pendingTier: "このリンクは未確認のリモートで絞り込みます。未確認は全カタログにしかないので、「全サーバーを検索」を押してください。",
-    whyBreakdown: "未確認のリモートの理由別の件数(全サーバー)",
+      `${time} 時点のデータです（Registry のサーバー ${servers.toLocaleString("ja")} 件、リモート ${remotes.toLocaleString("ja")} 件）。`,
+    pendingTier: "このリンクは未確認のリモートで絞り込みます。未確認と判定されたリモートは全サーバーのデータにしかないので、「全サーバーを検索」を押してください。",
+    whyBreakdown: "未確認のリモートの理由別件数（全サーバー）",
     whyCount: (label, n) => `${label}: ${n.toLocaleString("ja")}`,
-    searchingAll: (n, time) => `全 ${n.toLocaleString("ja")} 件のサーバーを検索中です(${time} 公開)。`,
+    searchingAll: (n, time) => `全 ${n.toLocaleString("ja")} 件のサーバーを検索しています（${time} 時点のデータ）。`,
     couldNotLoadAll: (message) => `全サーバーを読み込めませんでした: ${message}`,
     couldNotLoad: (message) => `カタログを読み込めませんでした: ${message}`,
-    size: (size) => `(非圧縮で ${size})`,
+    size: (size) => `（圧縮前 ${size}）`,
   },
 
   server: {
@@ -154,92 +167,92 @@ export default {
     notFoundTitle: "見つかりません · mcporigin",
     notFoundHeading: "サーバーが見つかりません",
     backToCatalog: "カタログに戻る",
-    needName: (example) => `サーバー名を指定してください(例: ${example})。`,
+    needName: (example) => `サーバー名を指定してください（例: ${example}）。`,
     couldNotLoad: (message) => `サーバーを読み込めませんでした: ${message}`,
-    unknownName: (name) => `この公開には「${name}」というサーバーはありません。mcporigin が載せるのは、streamable-http のリモートを持つサーバーだけです。`,
-    published: (time) => `${time} 公開。`,
+    unknownName: (name) => `「${name}」というサーバーは、現在のデータにありません。mcporigin が扱うのは、streamable-http のリモートを持つサーバーだけです。`,
+    published: (time) => `${time} 時点のデータです。`,
     name: "名前",
     version: "バージョン",
-    registryStatus: "レジストリでの状態",
+    registryStatus: "Registry のステータス",
     updated: (time) => ` · ${time} 更新`,
     website: "ウェブサイト",
-    serverJson: "server.json 全文",
-    inRegistry: "公式 MCP レジストリで見る",
-    remotes: (n) => `リモート(${n})`,
-    otherRemotes: "その他のリモート(判定対象外)",
+    serverJson: "server.json の全文",
+    inRegistry: "公式 MCP Registry で見る",
+    remotes: (n) => `リモート（${n}）`,
+    otherRemotes: "その他のリモート（判定対象外）",
     onlyStreamable: "mcporigin が判定するのは streamable-http のリモートだけです。",
   },
 
   docs: {
-    parts: ["個のパート", "個のパート"],
+    parts: ["ファイル", "ファイル"],
     catalogTotal: (parts, partWord, servers, size) => `サーバー ${servers.toLocaleString("ja")} 件、${parts.toLocaleString("ja")} ${partWord}、${size}`,
-    notableTotal: (size, remotes, servers) => `サーバー ${servers.toLocaleString("ja")} 件のリモート ${remotes.toLocaleString("ja")} 件で ${size}`,
+    notableTotal: (size, remotes, servers) => `サーバー ${servers.toLocaleString("ja")} 件・リモート ${remotes.toLocaleString("ja")} 件で ${size}`,
     live: (time, schemaVersion, specVersion, servers, pages) =>
-      `現在の公開は ${time} に生成されました: schemaVersion ${schemaVersion}、spec ${specVersion}、サーバー ${servers.toLocaleString("ja")} 件(${pages} ページ)。`,
-    unavailable: "取得できません(/v0/origin.json を読めませんでした)",
+      `現在のデータは ${time} に生成されたものです（schemaVersion ${schemaVersion}、spec ${specVersion}、サーバー ${servers.toLocaleString("ja")} 件、${pages} ページ）。`,
+    unavailable: "取得できません（/v0/origin.json を読み込めませんでした）",
     seeOrigin: "/v0/origin.json を参照",
   },
 
   check: {
-    checking: "確認中…",
+    checking: "調べています…",
     notFound: (message) =>
-      `${message} mcporigin が判定するのは、公式 MCP レジストリのサーバーのうち streamable-http のリモートを持つものだけです。ここに載っていないサーバーは判定されていないだけで、問題があるという判定ではありません。`,
-    failed: (message) => `確認できませんでした: ${message}`,
+      `${Object.hasOwn(NOT_FOUND, message) ? NOT_FOUND[message] : message} mcporigin が判定するのは、公式 MCP Registry にあり streamable-http のリモートを持つサーバーだけです。ここで見つからなくても、判定していないというだけで、問題があるという意味ではありません。`,
+    failed: (message) => `調べられませんでした: ${message}`,
     candidate:
-      "確実ではありません。フィードはクエリの値を公開せず、認証情報に見えるパスの区間は … に置き換えます({変数}を含む場合もあります)。そのため、お手元のものとは別のリモートかもしれません。",
-    more: (shown, total) => `この URL を公開しているサーバーは ${total.toLocaleString("ja")} 件あり、最初の ${shown} 件を表示しています。残りは下の一覧で検索してください。`,
-    fromPublication: (time) => `${time} の公開から。`,
+      "一致したとは言い切れません。フィードはクエリの値を公開せず、認証情報らしいパスの一部を … に置き換えている（または {変数} を含む）ため、手元の URL とは別のリモートの可能性があります。",
+    more: (shown, total) => `この URL を公開しているサーバーは ${total.toLocaleString("ja")} 件あります。最初の ${shown} 件だけを表示しているので、残りは下のカタログで検索してください。`,
+    fromPublication: (time) => `${time} 時点のデータです。`,
   },
 
   lookup: {
-    notName: "com.notion/mcp のようなサーバー名ではありません。",
-    notURL: "ホスト名が通常の形をした http または https の URL ではありません。",
-    onlyHttp: "公開されているのは http と https の URL だけです。",
-    neither: "com.notion/mcp のようなサーバー名でも、https://mcp.notion.com/mcp のようなアドレスでもありません。",
-    nothingPublished: "この名前で公開されたものはなく、このアドレスをリモート URL とするサーバーもありません。",
+    notName: "com.notion/mcp のようなサーバー名の形式ではありません。",
+    notURL: "通常のホスト名を持つ http / https の URL ではありません。",
+    onlyHttp: "公開しているのは http / https の URL だけです。",
+    neither: "com.notion/mcp のようなサーバー名でも、https://mcp.notion.com/mcp のような URL でもありません。",
+    nothingPublished: "この名前で公開されたサーバーはなく、この URL をリモートとして公開しているサーバーもありません。",
   },
 
   snippets: {
-    heading: "このサーバーをクライアントに追加する",
+    heading: "クライアントに追加する",
     clientsLabel: "クライアント",
     copy: "コピー",
     copyTemplate: "テンプレートをコピー",
     copied: "コピーしました",
-    copiedAnnounce: (label) => `${label} のスニペットをクリップボードにコピーしました。`,
-    copyFailedAnnounce: "自動ではコピーできませんでした。テキストを選択したので、Ctrl+C または Cmd+C を押してください。",
+    copiedAnnounce: (label) => `${label} の設定をクリップボードにコピーしました。`,
+    copyFailedAnnounce: "自動でコピーできませんでした。テキストを選択してあるので、Ctrl+C または Cmd+C でコピーしてください。",
     showAnyway: "それでも表示する",
-    unknownTitle: "mcporigin はこのリモートが何か判断できません",
+    unknownTitle: "このリモートは mcporigin で判定できていません",
     unknownBody:
-      "区分がない、またはこのページが知らない区分なので、追加して安全だと言える根拠がありません。設定をコピーする前に、上に表示したホストと下のファクトを確認してください。",
-    warningTitle: "mcporigin はこのリモートについて警告しています",
+      "分類がないか、このページが知らない分類なので、追加しても大丈夫だと言える材料がありません。設定をコピーする前に、上のホストと下の判定項目を確認してください。",
+    warningTitle: "このリモートには mcporigin の警告が出ています",
     warningBody:
-      "追加すると、リクエストと、それが始める OAuth サインインが、上に表示したホストへ送られます。設定をコピーする前に、理由を読んでください。",
+      "追加すると、リクエストと、そこから始まる OAuth のサインインが、上に表示したホストに送られます。設定をコピーする前に、警告の理由を確認してください。",
     warningReasons: "警告の理由",
     tierLine: {
-      "first-party": "名前・ホスト・OAuth の発行者が 1 つの者のものです。推奨ではありません。",
-      "third-party": "ホストが公開者のドメインの配下にありません。公開者ではなく、第三者のサーバーかもしれません。",
-      warning: "名前・ホスト・発行者が別々の者を指している、または既知の者に似せています。",
-      unconfirmed: "mcporigin は誰が運営しているか確認できませんでした。理由は区分の横に表示しています。",
+      "first-party": "名前・ホスト・OAuth の認可サーバーが同じ運営元のものです。おすすめという意味ではありません。",
+      "third-party": "ホストが公開者のドメイン配下にありません。公開者ではなく第三者のサーバーかもしれません。",
+      warning: "名前・ホスト・認可サーバーの運営元が食い違っているか、既知の組織に似ています。",
+      unconfirmed: "mcporigin では運営元を確認できませんでした。理由は分類の横に表示しています。",
     },
     redactedNote: (placeholder) =>
-      `公開者の URL には、フィードが再公開しない部分(パスの区間、クエリのキーや値。… と表示)があります。スニペットではその部分がプレースホルダー ${placeholder} になっています。設定を使う前に、公開者から受け取った値に置き換えてください。その値を持っているのはあなただけです。`,
+      `公開者の URL には、フィードが再公開しない部分（パスの一部、クエリのキーや値。… と表示）があります。スニペットではその部分をプレースホルダー ${placeholder} にしているので、使う前に公開者から受け取った値に置き換えてください。その値はあなたしか持っていません。`,
     blockedPrefix: "このクライアントでは使えません:",
     unusableNote: "このリモートの URL は使える形で公開されていないため、スニペットはありません。",
-    noCredentials: "スニペットには URL しか入っていません。公開者から受け取った認証情報は自分で追加し、共有するファイルには書かないでください。",
-    posixShell: "POSIX シェル(bash、zsh)向けです。",
+    noCredentials: "スニペットに入っているのは URL だけです。公開者から受け取った認証情報は自分で追加し、共有するファイルには書かないでください。",
+    posixShell: "POSIX シェル（bash、zsh）用です。",
     where: {
       "claude-code": (posix) => `ターミナルで実行します。${posix}`,
       "claude-desktop":
-        "編集するファイルはありません。Claude で「Customize > Connectors > + Add > Add custom connector」を開き、この URL を貼り付けます。接続は Anthropic のサーバーが行うため、サーバーはポート 443 でインターネットから到達できる必要があります。",
-      vscode: "ワークスペースの .vscode/mcp.json として保存します(またはユーザーの mcp.json にエントリを追加します)。",
-      cursor: "プロジェクトの .cursor/mcp.json として保存します。すべてのプロジェクトで使うなら ~/.cursor/mcp.json です。",
-      codex: "~/.codex/config.toml に追加します。信頼するプロジェクトなら .codex/config.toml でも構いません。",
-      gemini: "プロジェクトの .gemini/settings.json か ~/.gemini/settings.json にマージします。httpUrl が Streamable HTTP 用のフィールドです。",
+        "ファイルの編集は不要です。Claude で「Customize > Connectors > + Add > Add custom connector」を開き、この URL を貼り付けます。接続は Anthropic のサーバーから行われるので、サーバーにはインターネットからポート 443 で接続できる必要があります。",
+      vscode: "ワークスペースの .vscode/mcp.json に保存します（ユーザー設定の mcp.json にエントリを追加しても構いません）。",
+      cursor: "プロジェクトの .cursor/mcp.json に保存します。すべてのプロジェクトで使う場合は ~/.cursor/mcp.json です。",
+      codex: "~/.codex/config.toml に追加します。信頼済みのプロジェクトなら .codex/config.toml でも構いません。",
+      gemini: "プロジェクトの .gemini/settings.json か ~/.gemini/settings.json にマージします。Streamable HTTP 用のフィールドは httpUrl です。",
     },
     refuse: {
-      needsHttps: "Claude のカスタムコネクタには https の URL が必要なので、ここに貼り付けるものはありません。",
+      needsHttps: "Claude のカスタムコネクタには https の URL が必要なので、貼り付けられるものはありません。",
       port: (port) => `Claude のカスタムコネクタが接続できるのは標準の HTTPS ポート 443 だけですが、この URL はポート ${port} を指定しています。`,
-      envVar: "Gemini CLI はこの URL の $NAME を環境変数の値に置き換えてしまうため、この URL のスニペットは出しません。",
+      envVar: "Gemini CLI はこの URL の $NAME を環境変数の値に置き換えてしまうので、この URL のスニペットは出していません。",
     },
   },
 

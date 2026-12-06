@@ -14,20 +14,20 @@
 <script type="module" src="/assets/server.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">サーバーへ移動</a>
+<a class="skip" href="#main">本文へ移動</a>
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
-  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">ファクトの意味</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/server/" hreflang="en" lang="en">English</a></nav>
+  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/server/" hreflang="en" lang="en">English</a></nav>
 </header>
 <main id="main">
   <div id="server" aria-live="polite"><p class="status">読み込み中…</p></div>
-  <aside class="notice" aria-label="ファーストパーティの意味">
-    <p><strong>ファーストパーティは推奨ではありません。</strong>公開名・ホスト・OAuth の発行者が 1 つの者のものだという意味で、サーバーが安全である、あるいは誰かが保証しているという意味ではありません。トークンの送り先を決めるクライアントは、サインインのときにもう一度確認してください。</p>
+  <aside class="notice" aria-label="ファーストパーティと判定されたサーバーについて">
+    <p><strong>ファーストパーティと判定された MCP サーバーでも、おすすめという意味ではありません。</strong>判定が示すのは公開名・ホスト・OAuth の認可サーバーが同じ運営元のものだということだけで、サーバーが安全だとか、誰かが保証しているという意味ではありません。トークンの送り先を決めるクライアントは、サインインの時点でもう一度確認してください。</p>
   </aside>
 </main>
 <footer class="site">
   <p id="pub-info"></p>
-  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP レジストリ</a>から取得し、mcporigin が補っています。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトやレジストリとは提携しておらず、承認も後援も受けていません。<a href="/ja/facts/">ファクトの意味</a>。<a href="/ja/docs/">JSON の使い方</a>。</p>
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="/ja/facts/">判定の仕組み</a> / <a href="/ja/docs/">JSON の使い方</a></p>
 </footer>
 </body>
 </html>
