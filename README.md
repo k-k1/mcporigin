@@ -96,6 +96,8 @@ none (one file serves every `?name=`, so a static canonical would call every ser
 `404.html` is `noindex` and not in the sitemap; the files under `/v0/` and `/schema/` and every
 answer of the Functions carry `X-Robots-Tag: noindex`; and `site/robots.txt` allows everything and
 announces the sitemap (it must not `Disallow` the data, or a crawler could never see the header).
+Every response, files and Functions alike, carries `Strict-Transport-Security: max-age=2592000` (30 days,
+no `includeSubDomains`, no `preload`).
 Serve it locally with the Function, as the host will:
 
 ```sh

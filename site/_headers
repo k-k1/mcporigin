@@ -1,11 +1,14 @@
 # Cloudflare Pages response headers. A header set by two matching rules is joined with a comma, so
 # Cache-Control is set by exactly one rule per path. The Functions (/v0/servers, /v0/lookup) set their own.
 
+# Strict-Transport-Security: 30 days, no includeSubDomains, no preload; raise it once nothing breaks.
+# Set in this rule only (rules that match twice are comma-joined).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=2592000
 
 # Pages: short-lived, so a new deploy shows at once; the host revalidates with ETag.
 /

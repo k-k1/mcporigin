@@ -6,6 +6,8 @@ export const HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Cache-Control": "public, max-age=300",
   "X-Content-Type-Options": "nosniff",
+  // As in _headers: 30 days, no includeSubDomains, no preload.
+  "Strict-Transport-Security": "max-age=2592000",
   // The JSON is data for clients, not pages for a search engine to list; this is what _headers
   // gives the files under /v0/ too.
   "X-Robots-Tag": "noindex",
