@@ -107,8 +107,9 @@ npx wrangler pages dev dist --port 8788
 
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
 root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small
-feed and runs them. The daily run deploys `dist/` with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-secrets.
+feed and runs them. The daily (or manually dispatched) run on the default branch deploys `dist/` to the `mcporigin`
+Pages project with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; where they are
+not set (a fork, say), it builds but does not deploy.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`
