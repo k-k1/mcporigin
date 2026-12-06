@@ -34,6 +34,39 @@ export default {
     warning: "Warning",
     unconfirmed: "Unconfirmed (all servers only)",
   },
+  // Why a remote is unconfirmed: the feed's `unconfirmedBy` values (SPEC.md, Tiers), in the spec's
+  // order. A label is short enough for a badge and a filter, a meaning is one sentence for the
+  // why block and the facts page. A value this catalogue does not know shows as it is.
+  unconfirmedBy: {
+    "status-not-active": {
+      label: "Not active",
+      meaning: "Its name and host would bind it, but the Registry lists it as deprecated (or gives no status).",
+    },
+    "github-namespace": {
+      label: "GitHub account namespace",
+      meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with.",
+    },
+    "not-read": {
+      label: "Not read yet",
+      meaning: "Its host fits the name, but mcporigin has not read the remote yet, so its OAuth issuer is not known.",
+    },
+    "issuer-unknown": {
+      label: "Issuer unknown",
+      meaning: "It was read, but no issuer could be told: it was not reached, answered with an error or a refusal without an OAuth challenge, or its OAuth metadata was not valid.",
+    },
+    "host-not-in-namespace": {
+      label: "Host outside the name's domain",
+      meaning: "Its host is not under the name's domain (or has a variable in it) and no known organisation ties them. That is not a warning: many servers run on a platform's domain.",
+    },
+  },
+  whyOptions: {
+    "": "Any reason",
+    "status-not-active": "Not active",
+    "github-namespace": "GitHub account namespace",
+    "not-read": "Not read yet",
+    "issuer-unknown": "Issuer unknown",
+    "host-not-in-namespace": "Host outside the name's domain",
+  },
   authOptions: {
     "": "Any auth",
     oauth: "OAuth",
@@ -99,6 +132,7 @@ export default {
     summary: "Why",
     factsHint: "(facts N H R O C L S)",
     notFirstParty: "Why it is not first-party",
+    unconfirmedBy: "Why it is unconfirmed",
     // Reasons and details are the feed's own words, which are English.
     dataNote: "",
   },
@@ -121,6 +155,8 @@ export default {
     published: (time, servers, remotes) =>
       `Published ${time} from ${servers.toLocaleString("en")} servers and ${remotes.toLocaleString("en")} remotes in the Registry.`,
     pendingTier: "This link filters unconfirmed remotes, which only the full catalog has: search all servers to see them.",
+    whyBreakdown: "Unconfirmed remotes by reason (all servers)",
+    whyCount: (label, n) => `${label}: ${n.toLocaleString("en")}`,
     searchingAll: (n, time) => `Searching all ${n.toLocaleString("en")} servers, published ${time}.`,
     couldNotLoadAll: (message) => `Could not load every server: ${message}`,
     couldNotLoad: (message) => `Could not load the catalog: ${message}`,
@@ -200,7 +236,7 @@ export default {
       "first-party": "Its name, host and OAuth issuer belong to one party. That is not an endorsement.",
       "third-party": "The host is not under the publisher's domain: it may be a third party's server, not the publisher's.",
       warning: "Its name, host or issuer point at different parties, or imitate a known one.",
-      unconfirmed: "mcporigin could not confirm who runs it (not read, or a reading failed).",
+      unconfirmed: "mcporigin could not confirm who runs it. The reason is shown beside the tier.",
     },
     redactedNote: (placeholder) =>
       `The publisher's URL has a part the feed does not republish (a path segment, a query key or value, shown as …). In the snippet it is the placeholder ${placeholder}: replace it with what the publisher gives you before you use the configuration. Only you have it.`,

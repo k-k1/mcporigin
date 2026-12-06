@@ -1,7 +1,7 @@
 // The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them.
-import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, TIERS, AUTH_KINDS } from "./common.js";
+import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, TIERS, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -14,6 +14,8 @@ const form = document.getElementById("filters");
 const qInput = document.getElementById("q");
 const tierSel = document.getElementById("tier");
 const authSel = document.getElementById("auth");
+const whySel = document.getElementById("why");
+const breakdown = document.getElementById("why-breakdown");
 const list = document.getElementById("results");
 const status = document.getElementById("status");
 const more = document.getElementById("more");
@@ -27,6 +29,7 @@ const state = {
   notable: new Map(), // "name#index" -> notable remote, to show its reasons and reading once the catalog replaces the list
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   pendingTier: "", // a linked tier that needs every server, until the reader loads them
+  pendingWhy: "", // the same for a linked reason (unconfirmedBy), which only the catalog's remotes carry
   all: false,
   matches: [],
   shown: 0,
@@ -58,6 +61,7 @@ function readParams() {
   if (tier === "unconfirmed") state.pendingTier = tier;
   else if (TIERS.includes(tier)) tierSel.value = tier;
   if (AUTH_KINDS.includes(p.get("auth"))) authSel.value = p.get("auth");
+  if (UNCONFIRMED_BY.includes(p.get("why"))) state.pendingWhy = p.get("why");
 }
 
 function writeParams() {
@@ -66,13 +70,16 @@ function writeParams() {
   const tier = tierSel.value || state.pendingTier;
   if (tier) p.set("tier", tier);
   if (authSel.value) p.set("auth", authSel.value);
+  const why = whySel.value || state.pendingWhy;
+  if (why) p.set("why", why);
   const qs = p.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
   refreshSwitch();
 }
 
-function remoteMatches(r, tier, auth) {
+function remoteMatches(r, tier, auth, why) {
   if (tier && r.tier !== tier) return false;
+  if (why && r.unconfirmedBy !== why) return false;
   if (auth && (r.auth?.kind || "unknown") !== auth) return false;
   return true;
 }
@@ -81,10 +88,11 @@ function apply() {
   const terms = qInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tier = tierSel.value;
   const auth = authSel.value;
+  const why = whySel.value;
   state.matches = [];
   for (const s of state.servers) {
     if (!terms.every((t) => s.haystack.includes(t))) continue;
-    const remotes = s.remotes.filter((r) => remoteMatches(r, tier, auth));
+    const remotes = s.remotes.filter((r) => remoteMatches(r, tier, auth, why));
     if (remotes.length) state.matches.push({ s, remotes });
   }
   state.shown = 0;
@@ -183,17 +191,44 @@ async function loadAll() {
     state.all = true;
     const opt = tierSel.querySelector('option[value="unconfirmed"]');
     opt.disabled = false;
+    whySel.disabled = false;
+    showBreakdown();
     allBtn.hidden = true;
     allNote.textContent = T.catalog.searchingAll(dump.info.servers, formatTime(at));
     if (state.pendingTier) {
       tierSel.value = state.pendingTier;
       state.pendingTier = "";
     }
+    if (state.pendingWhy) {
+      whySel.value = state.pendingWhy;
+      state.pendingWhy = "";
+    }
     apply();
   } catch (e) {
     allBtn.disabled = false;
     allNote.textContent = T.catalog.couldNotLoadAll(e.message);
   }
+}
+
+// showBreakdown counts the unconfirmed remotes of the whole catalog by reason and lists them, each
+// a button that sets the reason filter. A value the page does not know is counted and shown as it is.
+function showBreakdown() {
+  const counts = new Map(UNCONFIRMED_BY.map((v) => [v, 0]));
+  for (const s of state.servers) {
+    for (const r of s.remotes) {
+      if (r.tier === "unconfirmed" && r.unconfirmedBy) counts.set(r.unconfirmedBy, (counts.get(r.unconfirmedBy) || 0) + 1);
+    }
+  }
+  breakdown.replaceChildren(h("p", { class: "muted", text: T.catalog.whyBreakdown }),
+    h("ul", { class: "why-counts" }, [...counts].map(([v, n]) =>
+      h("li", {}, h("button", { type: "button", class: "link", onclick: () => {
+        state.pendingTier = "";
+        state.pendingWhy = "";
+        if (![...whySel.options].some((o) => o.value === v)) whySel.append(h("option", { value: v, text: unconfirmedLabel(v) }));
+        whySel.value = v;
+        apply();
+      }, text: T.catalog.whyCount(unconfirmedLabel(v), n) })))));
+  breakdown.hidden = false;
 }
 
 // The size of "search all" is the catalog's, from origin.json, never written into the page.
@@ -220,6 +255,10 @@ async function main() {
     apply();
   });
   authSel.addEventListener("change", apply);
+  whySel.addEventListener("change", () => {
+    state.pendingWhy = "";
+    apply();
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     apply();
@@ -236,7 +275,7 @@ async function main() {
     state.servers = nd.servers.map(indexServer).sort(byRank);
     const i = nd.info;
     pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
-    if (state.pendingTier) {
+    if (state.pendingTier || state.pendingWhy) {
       allNote.textContent = T.catalog.pendingTier;
     }
     apply();

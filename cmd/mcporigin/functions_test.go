@@ -48,6 +48,9 @@ func TestFunctions(t *testing.T) {
 		registry.Entry{Name: "com.wild/a", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
 		registry.Entry{Name: "com.wild/b", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/acme/mcp")},
 		registry.Entry{Name: "com.lit/x", Version: "1", Status: "active", Remotes: remote("https://lit.example/%7Btenant%7D/mcp")},
+		// Unconfirmed, each for its own reason: the Functions return the reason as stored.
+		registry.Entry{Name: "com.unread/mcp", Version: "1", Status: "active", Remotes: remote("https://mcp.unread.com/mcp")},
+		registry.Entry{Name: "io.github.someone/gh", Version: "1", Status: "active", Remotes: remote("https://gh.example.org/mcp")},
 		registry.Entry{Name: "com.q1/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=1")},
 		registry.Entry{Name: "com.q2/x", Version: "1", Status: "active", Remotes: remote("https://q.example/mcp?a=2")},
 	)

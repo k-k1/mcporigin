@@ -132,8 +132,10 @@ type RemoteOrigin struct {
 	Auth       judge.Auth  `json:"auth"`
 	Facts      judge.Facts `json:"facts"`
 	Reasons    []string    `json:"reasons,omitempty"`
-	ReadAt     string      `json:"readAt,omitempty"`
-	Reading    *Outcome    `json:"reading,omitempty"`
+	// UnconfirmedBy is present exactly when Tier is unconfirmed (SPEC.md, Tiers).
+	UnconfirmedBy string   `json:"unconfirmedBy,omitempty"`
+	ReadAt        string   `json:"readAt,omitempty"`
+	Reading       *Outcome `json:"reading,omitempty"`
 }
 
 // RelativeTo is what a first-party tier is relative to: an overlay organisation or a namespace
@@ -208,7 +210,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 	res := judge.Judge(e, rem, ov, safe)
 	ro := RemoteOrigin{
 		Index: index, URL: RedactURL(rem.URL), Tier: res.Tier, Auth: res.Auth,
-		Facts: res.Facts, Reasons: res.Reasons, ReadAt: res.ReadAt, Reading: outcome,
+		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, ReadAt: res.ReadAt, Reading: outcome,
 	}
 	if res.Tier == judge.TierFirstParty {
 		if res.Facts.O.Result == judge.Pass {
@@ -234,13 +236,15 @@ type CatalogServer struct {
 // CatalogRemote is one remote in a catalog part: the facts are reduced to their results, and auth is
 // left out when its kind is unknown.
 type CatalogRemote struct {
-	Index      int            `json:"index"`
-	URL        string         `json:"url"`
-	Tier       string         `json:"tier"`
-	RelativeTo *RelativeTo    `json:"relativeTo,omitempty"`
-	Auth       *judge.Auth    `json:"auth,omitempty"`
-	Facts      CatalogResults `json:"facts"`
-	ReadAt     string         `json:"readAt,omitempty"`
+	Index      int         `json:"index"`
+	URL        string      `json:"url"`
+	Tier       string      `json:"tier"`
+	RelativeTo *RelativeTo `json:"relativeTo,omitempty"`
+	Auth       *judge.Auth `json:"auth,omitempty"`
+	// UnconfirmedBy is why an unconfirmed remote is unconfirmed (SPEC.md, Tiers).
+	UnconfirmedBy string         `json:"unconfirmedBy,omitempty"`
+	Facts         CatalogResults `json:"facts"`
+	ReadAt        string         `json:"readAt,omitempty"`
 }
 
 // CatalogResults are the seven facts' results, keyed by SPEC.md's letters.
@@ -269,7 +273,7 @@ func Catalog(s Server) CatalogServer {
 func catalogRemote(r RemoteOrigin) CatalogRemote {
 	f := r.Facts
 	c := CatalogRemote{
-		Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, ReadAt: r.ReadAt,
+		Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, UnconfirmedBy: r.UnconfirmedBy, ReadAt: r.ReadAt,
 		Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
 	}
 	if r.Auth.Kind != judge.AuthUnknown {

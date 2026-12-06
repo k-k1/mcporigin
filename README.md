@@ -59,6 +59,7 @@ first-party, or why it is not.
   the fields a list shows (facts reduced to their results, the reasons, the reading);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
   parts of 10,000 servers so that no file nears the host's 25 MiB cap (this replaces `api.json`: read `catalog` in `origin.json`, then each part);
+  an `unconfirmed` remote also says why (`unconfirmedBy`: `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`, `status-not-active`);
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
   parts and sizes `notable.json`, and the schema.
 

@@ -6,6 +6,8 @@ import { strings, pageLang, pathFor } from "./i18n/index.js";
 
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
+// The values of `unconfirmedBy`, in SPEC.md's order (the schema's enum; tests/js/i18n.test.mjs keeps them equal).
+export const UNCONFIRMED_BY = ["status-not-active", "github-namespace", "not-read", "issuer-unknown", "host-not-in-namespace"];
 
 // Letters and keys follow SPEC.md (Facts), in the spec's order; their names and one-line meanings
 // are the page language's catalogue (strings().facts).
@@ -93,8 +95,26 @@ export function timeEl(iso) {
   return h("time", { datetime: iso, text: formatTime(iso) });
 }
 
+/** unconfirmedLabel is the short label of an `unconfirmedBy` value in the page's language; a value
+ * this page does not know shows as it is. */
+export function unconfirmedLabel(why) {
+  const known = strings().unconfirmedBy;
+  return Object.hasOwn(known, why) ? known[why].label : String(why);
+}
+
+/** unconfirmedMeaning is the sentence behind a label, or "" for a value this page does not know. */
+export function unconfirmedMeaning(why) {
+  const known = strings().unconfirmedBy;
+  return Object.hasOwn(known, why) ? known[why].meaning : "";
+}
+
 export function tierBadge(remote) {
   const badge = h("span", { class: `badge tier-${remote.tier}`, text: tierLabel(remote.tier) });
+  // An unconfirmed remote says why, beside its tier (SPEC.md, Tiers).
+  if (remote.tier === "unconfirmed" && remote.unconfirmedBy) {
+    return h("span", { class: "tier" }, badge,
+      h("span", { class: "relative", title: unconfirmedMeaning(remote.unconfirmedBy) || null }, unconfirmedLabel(remote.unconfirmedBy)));
+  }
   const rel = remote.relativeTo;
   if (!rel) return badge;
   // SPEC.md: a client must show what a first-party tier is relative to.
@@ -187,9 +207,14 @@ export function whyBlock(remote, { open = false, note = null } = {}) {
     ? h("div", {}, h("h4", { text: t.notFirstParty }), h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))),
         t.dataNote ? h("p", { class: "muted small", text: t.dataNote }) : null)
     : null;
+  // The stable reason of an unconfirmed remote, in the page's language, before the feed's own words.
+  const why = remote.tier === "unconfirmed" && remote.unconfirmedBy
+    ? h("div", {}, h("h4", { text: t.unconfirmedBy }),
+        h("p", {}, h("strong", { text: unconfirmedLabel(remote.unconfirmedBy) }), unconfirmedMeaning(remote.unconfirmedBy) ? ": " + unconfirmedMeaning(remote.unconfirmedBy) : ""))
+    : null;
   return h("details", { class: "why", open },
     h("summary", {}, t.summary + " ", h("span", { class: "muted", text: t.factsHint })),
-    factsTable(remote.facts || {}), reasons, note);
+    factsTable(remote.facts || {}), why, reasons, note);
 }
 
 /** remoteBlock renders one remote with its badges and its why disclosure. */

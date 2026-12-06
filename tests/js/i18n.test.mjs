@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATALOGUES, langOf, langOfPath, pathFor, strings } from "../../site/assets/i18n/index.js";
 import { PLACEHOLDER, buildSnippets } from "../../site/assets/snippets.js";
-import { authLabel, factsTable, formatBytes, remoteBlock, serverHref, tierLabel } from "../../site/assets/common.js";
+import { readFileSync } from "node:fs";
+import { authLabel, factsTable, formatBytes, remoteBlock, serverHref, tierBadge, tierLabel, unconfirmedLabel, UNCONFIRMED_BY } from "../../site/assets/common.js";
 import { snippetPanel } from "../../site/assets/snippet-panel.js";
 import { liveText } from "../../site/assets/live.js";
 import { preferredLang } from "../../site/assets/lang.js";
@@ -114,7 +115,7 @@ test("the Japanese catalogue has exactly the keys of the English one", () => {
 });
 
 // Entries that are the same in both languages on purpose: product names and feed vocabulary.
-const SAME = new Set(["auth.oauth", "auth.oauthDetail", "authOptions.oauth", "server.title", "reading.http", "catalog.count"]);
+const SAME = new Set(["auth.oauth", "auth.oauthDetail", "authOptions.oauth", "server.title", "reading.http", "catalog.count", "catalog.whyCount"]);
 
 /** sample returns a leaf as text: a function is called with placeholders. */
 function sample(key, v) {
@@ -284,4 +285,55 @@ test("a fact's value labels are translated, and the feed's own prose is marked a
   const r = remote({ tier: "warning", reasons: ["a reason"] });
   assert.ok(render("ja", () => shown(remoteBlock(r, { open: true }))).langs.includes("li:en"));
   assert.ok(render("ja", () => shown(snippetPanel("a/b", r))).langs.includes("li:en"));
+});
+
+// ---- why a remote is unconfirmed (SPEC.md, Tiers) ---------------------------------------------
+
+// The schema's list is the contract: the scripts' list, both catalogues and the filter's options
+// follow it, in its order.
+const SCHEMA_WHYS = JSON.parse(readFileSync(new URL("../../schema/feed.schema.json", import.meta.url), "utf8")).$defs.unconfirmedBy.enum;
+
+test("the catalogues and the scripts know exactly the schema's unconfirmedBy values", () => {
+  assert.equal(SCHEMA_WHYS.length, 5);
+  assert.deepEqual(UNCONFIRMED_BY, SCHEMA_WHYS);
+  for (const lang of Object.keys(CATALOGUES)) {
+    const c = CATALOGUES[lang];
+    assert.deepEqual(Object.keys(c.unconfirmedBy), SCHEMA_WHYS, lang);
+    assert.deepEqual(Object.keys(c.whyOptions), ["", ...SCHEMA_WHYS], lang);
+    for (const v of SCHEMA_WHYS) {
+      assert.deepEqual(Object.keys(c.unconfirmedBy[v]), ["label", "meaning"], `${lang} ${v}`);
+      assert.equal(c.whyOptions[v], c.unconfirmedBy[v].label, `${lang} ${v}: the filter says what the badge says`);
+    }
+  }
+  for (const v of SCHEMA_WHYS) {
+    assert.notEqual(CATALOGUES.ja.unconfirmedBy[v].label, CATALOGUES.en.unconfirmedBy[v].label, v);
+    assert.match(CATALOGUES.ja.unconfirmedBy[v].label + CATALOGUES.ja.unconfirmedBy[v].meaning, /[\u3040-\u30ff\u4e00-\u9fff]/, v);
+  }
+});
+
+test("an unconfirmed remote says why, in the page's language, and nothing else does", () => {
+  const unconfirmed = (by) => remote({ tier: "unconfirmed", relativeTo: undefined, unconfirmedBy: by });
+  for (const lang of ["en", "ja"]) {
+    const c = CATALOGUES[lang];
+    for (const v of SCHEMA_WHYS) {
+      const badge = render(lang, () => shown(tierBadge(unconfirmed(v))));
+      assert.ok(badge.text.includes(c.unconfirmedBy[v].label), `${lang} ${v}: the badge names the reason`);
+      assert.deepEqual(badge.attrs, [c.unconfirmedBy[v].meaning], `${lang} ${v}: its meaning is the tooltip`);
+      const block = render(lang, () => shown(remoteBlock(unconfirmed(v), { open: true })));
+      assert.ok(block.text.includes(c.why.unconfirmedBy), `${lang} ${v}: the why block has its heading`);
+      assert.ok(block.text.some((t) => t.includes(c.unconfirmedBy[v].meaning)), `${lang} ${v}: and the sentence`);
+    }
+    // Another tier shows no reason, even if the data had one.
+    const other = render(lang, () => shown(tierBadge(remote({ tier: "warning", relativeTo: undefined, unconfirmedBy: "not-read" }))));
+    assert.deepEqual(other.text, [c.tiers.warning], lang);
+    assert.ok(!render(lang, () => shown(remoteBlock(remote({ tier: "warning", relativeTo: undefined }), { open: true }))).text.includes(c.why.unconfirmedBy));
+    // An unconfirmed remote from a feed without the field (or with a newer value) still renders.
+    assert.deepEqual(render(lang, () => shown(tierBadge(unconfirmed(undefined)))).text, [c.tiers.unconfirmed], lang);
+    assert.ok(render(lang, () => shown(tierBadge(unconfirmed("something-new")))).text.includes("something-new"), lang);
+    assert.equal(render(lang, () => unconfirmedLabel("something-new")), "something-new");
+  }
+  // Nothing English is left on the Japanese page.
+  const ja = render("ja", () => shown(remoteBlock(unconfirmed("github-namespace"), { open: true })));
+  const all = [...ja.text, ...ja.attrs].join("|");
+  for (const w of ["GitHub account namespace", "Why it is unconfirmed", "proves which GitHub account"]) assert.ok(!all.includes(w), `ja leaks "${w}"`);
 });

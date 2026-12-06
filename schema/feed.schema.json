@@ -68,6 +68,10 @@
         "relativeTo": {
           "$ref": "#/$defs/relativeTo"
         },
+        "unconfirmedBy": {
+          "description": "Why the tier is unconfirmed. Present exactly when tier is unconfirmed.",
+          "$ref": "#/$defs/unconfirmedBy"
+        },
         "auth": {
           "$ref": "#/$defs/auth"
         },
@@ -107,7 +111,30 @@
             "relativeTo"
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "unconfirmed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "unconfirmedBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "unconfirmedBy"
+              ]
+            }
+          }
+        }
+      ]
     },
     "redactedUrl": {
       "description": "A URL as published: no userinfo, no fragment, no backslash, and every query value replaced by \"…\" (an item without \"=\" is replaced whole). A path segment or query key that may be a credential is replaced by \"…\" (SPEC.md, Redaction). A URL that cannot be brought to this shape is published as \"…\".",
@@ -847,6 +874,10 @@
         "relativeTo": {
           "$ref": "#/$defs/relativeTo"
         },
+        "unconfirmedBy": {
+          "description": "Why the tier is unconfirmed. Present exactly when tier is unconfirmed.",
+          "$ref": "#/$defs/unconfirmedBy"
+        },
         "auth": {
           "description": "Absent when the kind is unknown.",
           "$ref": "#/$defs/auth"
@@ -945,7 +976,30 @@
             "relativeTo"
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "unconfirmed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "unconfirmedBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "unconfirmedBy"
+              ]
+            }
+          }
+        }
+      ]
     },
     "notableRemote": {
       "description": "One remote in notable.json: as a catalog remote, whose tier is first-party, third-party or warning, with the reasons and the reading outcome a list shows beside it.",
@@ -1217,6 +1271,16 @@
           }
         }
       }
+    },
+    "unconfirmedBy": {
+      "description": "Why a remote's tier is unconfirmed (SPEC.md, Tiers): the first that holds, in this order. A stable interface, unlike `reasons`. status-not-active: bound to its namespace or an organisation, but the Registry status is not active. github-namespace: the namespace is io.github.<account>, which names a GitHub account and has no domain to bind the host. not-read: not read yet, and an issuer would bind it. issuer-unknown: read, but no issuer could be told (not reached, a refusal without an OAuth challenge, no valid metadata). host-not-in-namespace: the host is outside the namespace's domain, or has a variable.",
+      "enum": [
+        "status-not-active",
+        "github-namespace",
+        "not-read",
+        "issuer-unknown",
+        "host-not-in-namespace"
+      ]
     }
   }
 }

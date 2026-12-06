@@ -115,6 +115,10 @@ button:hover:not(:disabled) { border-color: var(--focus); }
 button:disabled { opacity: 0.6; cursor: progress; }
 .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; font-size: 0.92rem; }
 .scope p { margin: 0.25rem 0; }
+.why-breakdown { margin: 0.5rem 0; font-size: 0.92rem; }
+.why-breakdown p { margin: 0.25rem 0; }
+.why-counts { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; list-style: none; padding: 0; margin: 0.25rem 0; }
+.why-counts button { font-weight: 400; font-size: 0.88rem; padding: 0.15rem 0.6rem; }
 .status { color: var(--muted); margin: 1rem 0 0.5rem; }
 #more { display: block; margin: 1rem auto; }
 
@@ -198,6 +202,8 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .fact-lines dt { color: var(--muted); }
 .fact-lines dd { margin: 0; }
 .outcomes th[scope="row"] { white-space: nowrap; }
+.unconfirmed-by th[scope="row"] { white-space: nowrap; }
+.unconfirmed-by td:last-child { overflow-wrap: anywhere; }
 .not-prove, .spec-link { margin: 0.75rem 0 0; }
 .spec-link { font-size: 0.9rem; }
 .prose caption { text-align: left; }

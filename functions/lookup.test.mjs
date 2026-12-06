@@ -131,6 +131,17 @@ test("the Function reads only shards, whatever the query says", { skip }, async 
   }
 });
 
+test("lookup returns an unconfirmed remote's reason as stored, and none for another tier", { skip }, async () => {
+  const reason = async (path) => (await call(lookup, path)).body.servers[0]._meta["dev.mcporigin/origin"].remotes[0].unconfirmedBy;
+  assert.equal(await reason("/v0/lookup?name=com.unread%2Fmcp"), "not-read");
+  assert.equal(await reason("/v0/lookup?name=io.github.someone%2Fgh"), "github-namespace");
+  assert.equal(await reason("/v0/lookup?url=" + encodeURIComponent("https://gh.example.org/mcp")), "github-namespace");
+  assert.equal(await reason("/v0/lookup?name=com.notion%2Fmcp"), undefined);
+  const latest = await call(registry, "/v0/servers/io.github.someone%2Fgh/versions/latest");
+  assert.equal(latest.res.status, 200);
+  assert.equal(latest.body._meta["dev.mcporigin/origin"].remotes[0].unconfirmedBy, "github-namespace");
+});
+
 test("lookup by URL", { skip }, async () => {
   const want = "https://mcp.notion.com/mcp";
   for (const input of [

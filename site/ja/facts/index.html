@@ -29,6 +29,7 @@
     <ol>
       <li><a href="#facts">7 つのファクト</a></li>
       <li><a href="#tiers">ファクトから区分が決まるまで</a></li>
+      <li><a href="#unconfirmed">リモートが未確認になる理由(<code>unconfirmedBy</code>)</a></li>
       <li><a href="#auth">クライアントのサインイン方式(<code>auth.kind</code>)</a></li>
     </ol>
   </nav>
@@ -220,6 +221,23 @@
     </table>
   </div>
   <p>ファーストパーティの区分は、必ず何かを<em>基準にした</em>ものです。O が pass なら組織、そうでなければ名前空間のドメインです。どちらを基準にしたかを必ず表示してください。区分が表すのは観察された結びつきであって、評判や誰が運営しているかではありません。ファーストパーティは、提供元や MCP プロジェクトがサーバーを保証するという意味でも、安全だという意味でもありません。たいていの公開者は自分のサーバーを自分のドメインに置くので、ファーストパーティというだけでは有名なサービスを見分けられません。それを見分けるのは O とオーバーレイの組織です。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers">SPEC.md, Tiers</a>。</p>
+
+  <h2 id="unconfirmed">リモートが未確認になる理由(<code>unconfirmedBy</code>)</h2>
+  <p>未確認は、ファクトで決められないものがすべて入る区分で、レジストリの大半がここに入ります。そのため、未確認のリモートにはそれぞれ <code>unconfirmedBy</code> で理由を付けています。理由は重なりません。この表で最初に成り立った行が、そのリモートの理由です。他の区分にはこのフィールドがありません。クライアントが数えたり絞り込んだりできる固定の一覧で、<code>reasons</code> の文章は人が読むためだけのものです。</p>
+  <div class="table-wrap">
+    <table class="unconfirmed-by">
+      <caption class="visually-hidden">リモートが未確認になる 5 つの理由と、それぞれの条件、例</caption>
+      <thead><tr><th scope="col"><code>unconfirmedBy</code></th><th scope="col">ラベル</th><th scope="col">条件(最初に成り立ったものが理由)</th><th scope="col">カタログにある例</th></tr></thead>
+      <tbody>
+        <tr data-unconfirmed-by="status-not-active"><th scope="row"><code>status-not-active</code></th><td>有効ではない</td><td>名前とホスト(または組織)からはファーストパーティになるはずですが、S が <code>pass</code> ではありません。エントリが <code>deprecated</code> です。</td><td><a href="/ja/server/?name=ai.datasnack%2Fdatasnack"><code>ai.datasnack/datasnack</code></a>(1 つ目のリモート)</td></tr>
+        <tr data-unconfirmed-by="github-namespace"><th scope="row"><code>github-namespace</code></th><td>GitHub アカウントの名前空間</td><td>N が fail です。名前が <code>io.github.&lt;account&gt;</code> で、エントリを公開した GitHub アカウントは分かりますが、ドメインは分からないので、ホストを結びつけられません。読み取りの有無にかかわらずこの理由になります。GitHub アカウントは結びつきとは見なしません。分かるのは公開した者であって、ホストを運営する者ではなく、誰でもサブドメインを選べる共用プラットフォーム上のサーバーが多いためです。</td><td><a href="/ja/server/?name=io.github.0xDanielLopez%2Fphishunt"><code>io.github.0xDanielLopez/phishunt</code></a></td></tr>
+        <tr data-unconfirmed-by="not-read"><th scope="row"><code>not-read</code></th><td>未読み取り</td><td>N と H が pass(または 1 つの組織が名前とホストを持っている)ですが、このリモートにまだ読み取りがないので、R が <code>unknown</code> です。読み取れば、ファーストパーティか警告になりえます。</td><td><a href="/ja/server/?name=ai.atlaso%2Fmcp"><code>ai.atlaso/mcp</code></a></td></tr>
+        <tr data-unconfirmed-by="issuer-unknown"><th scope="row"><code>issuer-unknown</code></th><td>発行者が不明</td><td>同じ条件で、読み取りでも発行者が見つからなかった場合です。リモートに到達できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth を名乗りながら有効なメタデータがなかったためです。R は <code>unknown</code> のままです。</td><td><a href="/ja/server/?name=ai.admux%2Fadmux"><code>ai.admux/admux</code></a>(チャレンジなしの 401)</td></tr>
+        <tr data-unconfirmed-by="host-not-in-namespace"><th scope="row"><code>host-not-in-namespace</code></th><td>ホストが名前のドメイン外</td><td>H が pass ではなく、リモートを結びつける組織もありません。ホストが名前のドメインの外にあるか、ホストに変数があります(そのような URL は読み取りません)。読み取っても変わらず、警告でもありません。</td><td><a href="/ja/server/?name=com.postlaunchseo%2Fmcp"><code>com.postlaunchseo/mcp</code></a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>カタログでは、理由を区分の横に表示し、理由で絞り込めます。全サーバーを読み込むと、理由ごとの件数も表示します。<code>io.github.*</code> の名前についての決定とその根拠の数値は、<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#why-a-remote-is-unconfirmed">SPEC.md, Tiers</a> にあります。</p>
 
   <h2 id="auth">クライアントのサインイン方式(<code>auth.kind</code>)</h2>
   <p>区分とは別に、読み取ったリモートには、認証なしの読み取りで分かる範囲で、クライアントがどう認証するかが付きます。これはサーバーの性質であって、誰が運営しているかではありません。<code>oauth</code> のサーバーは、どの区分にもなりえます。</p>

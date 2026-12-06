@@ -26,6 +26,37 @@ export default {
     warning: "警告",
     unconfirmed: "未確認(全サーバー検索のみ)",
   },
+  // 未確認の理由。フィードの unconfirmedBy の値(SPEC.md の Tiers)で、仕様の順に並べています。
+  unconfirmedBy: {
+    "status-not-active": {
+      label: "有効ではない",
+      meaning: "名前とホストは結びついていますが、レジストリでは deprecated(または状態なし)になっています。",
+    },
+    "github-namespace": {
+      label: "GitHub アカウントの名前空間",
+      meaning: "名前が io.github.<account> です。公開した GitHub アカウントは分かりますが、ホストを運営する者は分からず、ホストと比べるドメインもありません。",
+    },
+    "not-read": {
+      label: "未読み取り",
+      meaning: "ホストは名前に合っていますが、このリモートをまだ読み取っていないため、OAuth の発行者が分かっていません。",
+    },
+    "issuer-unknown": {
+      label: "発行者が不明",
+      meaning: "読み取りましたが、発行者を特定できませんでした。到達できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが有効ではなかったためです。",
+    },
+    "host-not-in-namespace": {
+      label: "ホストが名前のドメイン外",
+      meaning: "ホストが名前のドメインの配下にない(またはホストに変数がある)うえ、両者を結びつける既知の組織もありません。警告ではありません。プラットフォームのドメインで動くサーバーは多くあります。",
+    },
+  },
+  whyOptions: {
+    "": "すべての理由",
+    "status-not-active": "有効ではない",
+    "github-namespace": "GitHub アカウントの名前空間",
+    "not-read": "未読み取り",
+    "issuer-unknown": "発行者が不明",
+    "host-not-in-namespace": "ホストが名前のドメイン外",
+  },
   authOptions: {
     "": "すべての認証",
     oauth: "OAuth",
@@ -88,6 +119,7 @@ export default {
     summary: "理由",
     factsHint: "(ファクト N H R O C L S)",
     notFirstParty: "ファーストパーティではない理由",
+    unconfirmedBy: "未確認になっている理由",
     dataNote: "理由と詳細はフィードの文言のまま(英語)表示しています。",
   },
   endorsement:
@@ -109,6 +141,8 @@ export default {
     published: (time, servers, remotes) =>
       `${time} 公開。レジストリのサーバー ${servers.toLocaleString("ja")} 件、リモート ${remotes.toLocaleString("ja")} 件から作成しています。`,
     pendingTier: "このリンクは未確認のリモートで絞り込みます。未確認は全カタログにしかないので、「全サーバーを検索」を押してください。",
+    whyBreakdown: "未確認のリモートの理由別の件数(全サーバー)",
+    whyCount: (label, n) => `${label}: ${n.toLocaleString("ja")}`,
     searchingAll: (n, time) => `全 ${n.toLocaleString("ja")} 件のサーバーを検索中です(${time} 公開)。`,
     couldNotLoadAll: (message) => `全サーバーを読み込めませんでした: ${message}`,
     couldNotLoad: (message) => `カタログを読み込めませんでした: ${message}`,
@@ -185,7 +219,7 @@ export default {
       "first-party": "名前・ホスト・OAuth の発行者が 1 つの者のものです。推奨ではありません。",
       "third-party": "ホストが公開者のドメインの配下にありません。公開者ではなく、第三者のサーバーかもしれません。",
       warning: "名前・ホスト・発行者が別々の者を指している、または既知の者に似せています。",
-      unconfirmed: "mcporigin は誰が運営しているか確認できませんでした(未読み取り、または読み取りの失敗)。",
+      unconfirmed: "mcporigin は誰が運営しているか確認できませんでした。理由は区分の横に表示しています。",
     },
     redactedNote: (placeholder) =>
       `公開者の URL には、フィードが再公開しない部分(パスの区間、クエリのキーや値。… と表示)があります。スニペットではその部分がプレースホルダー ${placeholder} になっています。設定を使う前に、公開者から受け取った値に置き換えてください。その値を持っているのはあなただけです。`,

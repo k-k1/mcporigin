@@ -368,7 +368,7 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 						}
 					}
 				case n.Data == "option" && n.Parent != nil && n.Parent.Data == "select":
-					group := map[string]string{"tier": "tierOptions", "auth": "authOptions"}[mustAttr(n.Parent, "id")]
+					group := map[string]string{"tier": "tierOptions", "auth": "authOptions", "why": "whyOptions"}[mustAttr(n.Parent, "id")]
 					options++
 					if got, want := textOf(n), cat.str(t, group, mustAttr(n, "value")); got != want {
 						t.Errorf("%s option %q reads %q, the catalogue %q", group, mustAttr(n, "value"), got, want)
@@ -382,8 +382,8 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					}
 				}
 			})
-			if badges != 4 || options != 10 || legends != 4 {
-				t.Errorf("found %d tier badges, %d filter options, %d legend rows; want 4, 10, 4", badges, options, legends)
+			if badges != 4 || options != 16 || legends != 4 {
+				t.Errorf("found %d tier badges, %d filter options, %d legend rows; want 4, 16, 4", badges, options, legends)
 			}
 		})
 	}

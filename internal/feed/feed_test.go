@@ -1113,3 +1113,142 @@ func TestNotableInfo(t *testing.T) {
 		t.Error("notable.json carries its own size")
 	}
 }
+
+// unconfirmedByEnum reads the schema's list of reasons.
+func unconfirmedByEnum(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "schema", "feed.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Defs struct {
+			UnconfirmedBy struct {
+				Enum []string `json:"enum"`
+			} `json:"unconfirmedBy"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s.Defs.UnconfirmedBy.Enum
+}
+
+// The schema's reasons are exactly the ones judge can give, and unconfirmedBy is on a remote
+// exactly when its tier is unconfirmed: on pages, in shards and in the catalog, not in
+// notable.json (which holds no unconfirmed remote).
+func TestUnconfirmedBy(t *testing.T) {
+	got := unconfirmedByEnum(t)
+	want := []string{judge.UnconfirmedStatus, judge.UnconfirmedGitHub, judge.UnconfirmedNotRead, judge.UnconfirmedIssuerUnknown, judge.UnconfirmedHost}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("schema reasons %v, judge reasons %v", got, want)
+	}
+
+	withPartSize(t, 5)
+	dir := publish(t, 12, 5)
+	es, rs := fixture(12)
+	built := Build(es, loadOverlay(t), rs)
+	type key struct {
+		name  string
+		index int
+	}
+	by := map[key]string{}
+	n := 0
+	for _, s := range built {
+		for _, r := range s.Meta.Origin.Remotes {
+			if (r.Tier == judge.TierUnconfirmed) != (r.UnconfirmedBy != "") {
+				t.Errorf("%s %d: tier %s, unconfirmedBy %q", s.Server.Name, r.Index, r.Tier, r.UnconfirmedBy)
+			}
+			if r.UnconfirmedBy != "" {
+				by[key{s.Server.Name, r.Index}] = r.UnconfirmedBy
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("the fixture has no unconfirmed remote")
+	}
+
+	// Catalog parts carry it.
+	_, parts := readCatalog(t, dir)
+	seen := 0
+	for _, d := range parts {
+		for _, s := range d.Servers {
+			for _, r := range s.Remotes {
+				if r.UnconfirmedBy != by[key{s.Name, r.Index}] {
+					t.Errorf("catalog %s %d: %q, want %q", s.Name, r.Index, r.UnconfirmedBy, by[key{s.Name, r.Index}])
+				}
+				if r.UnconfirmedBy != "" {
+					seen++
+				}
+			}
+		}
+	}
+	if seen != n {
+		t.Errorf("catalog has %d reasons, want %d", seen, n)
+	}
+
+	// By-name shards carry it, as the pages do.
+	for name := range map[string]bool{"com.example000/x": true, "com.example001/x": true, "com.example002/x": true} {
+		b, err := os.ReadFile(filepath.Join(dir, ByNameDir, Shard(name)+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sf ShardFile
+		if err := json.Unmarshal(b, &sf); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range sf.Servers[name].Meta.Origin.Remotes {
+			if r.UnconfirmedBy != by[key{name, r.Index}] {
+				t.Errorf("shard %s %d: %q, want %q", name, r.Index, r.UnconfirmedBy, by[key{name, r.Index}])
+			}
+		}
+	}
+	for c := "0"; ; {
+		p := readPage(t, dir, c)
+		for _, s := range p.Servers {
+			for _, r := range s.Meta.Origin.Remotes {
+				if r.UnconfirmedBy != by[key{s.Server.Name, r.Index}] {
+					t.Errorf("page %s %s %d: %q", c, s.Server.Name, r.Index, r.UnconfirmedBy)
+				}
+			}
+		}
+		if p.Metadata.NextCursor == "" {
+			break
+		}
+		c = p.Metadata.NextCursor
+	}
+	nb, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(nb), "unconfirmedBy") {
+		t.Error("notable.json has an unconfirmedBy")
+	}
+
+	// The schema holds a remote to it: required when unconfirmed, refused otherwise, and only the
+	// listed values.
+	schema := compileSchema(t)
+	for _, c := range []struct {
+		def, tier, extra string
+		ok               bool
+	}{
+		{"catalogRemote", "unconfirmed", `,"unconfirmedBy":"not-read"`, true},
+		{"catalogRemote", "unconfirmed", ``, false},
+		{"catalogRemote", "unconfirmed", `,"unconfirmedBy":"mystery"`, false},
+		{"catalogRemote", "first-party", `,"unconfirmedBy":"not-read","relativeTo":{"domain":"a.example"}`, false},
+		{"catalogRemote", "warning", ``, true},
+		{"catalogRemote", "warning", `,"unconfirmedBy":"not-read"`, false},
+	} {
+		doc := `{"index":0,"url":"https://a.example/mcp","tier":"` + c.tier + `","facts":{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}` + c.extra + `}`
+		inst, err := jsonschema.UnmarshalJSON(strings.NewReader(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok := schema(c.def).Validate(inst) == nil; ok != c.ok {
+			t.Errorf("%s %s%s: valid %v, want %v", c.def, c.tier, c.extra, ok, c.ok)
+		}
+	}
+}

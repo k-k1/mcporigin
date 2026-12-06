@@ -67,6 +67,17 @@
       </select>
     </div>
     <div class="field">
+      <label for="why">Why unconfirmed</label>
+      <select id="why" disabled>
+        <option value="">Any reason</option>
+        <option value="status-not-active">Not active</option>
+        <option value="github-namespace">GitHub account namespace</option>
+        <option value="not-read">Not read yet</option>
+        <option value="issuer-unknown">Issuer unknown</option>
+        <option value="host-not-in-namespace">Host outside the name's domain</option>
+      </select>
+    </div>
+    <div class="field">
       <label for="auth">Auth</label>
       <select id="auth">
         <option value="">Any auth</option>
@@ -82,6 +93,7 @@
     <button id="load-all" type="button" disabled>Search all servers <span id="all-size" class="muted"></span></button>
     <p id="all-note" class="muted" aria-live="polite"></p>
   </div>
+  <div id="why-breakdown" class="why-breakdown" hidden></div>
 
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <ol id="results" class="servers"></ol>
