@@ -9,7 +9,12 @@ import (
 
 func TestRedactURL(t *testing.T) {
 	cases := map[string]string{
-		"https://h.example/mcp":                          "https://h.example/mcp",
+		"https://h.example/mcp": "https://h.example/mcp",
+		// A browser reads "\\" in an authority as the path's start: the userinfo is not dropped to
+		// publish another host.
+		"https://good.example\\@other.example/mcp":       "…",
+		"//good.example\\@other.example/mcp":             "…",
+		"https://good.example/a%5C@b":                    "https://good.example/a%5C@b",
 		"https://h.example/mcp?token=secret":             "https://h.example/mcp?token=…",
 		"https://h.example/mcp?token=secret&x=1":         "https://h.example/mcp?token=…&x=…",
 		"https://h.example/mcp?secret":                   "https://h.example/mcp?…",

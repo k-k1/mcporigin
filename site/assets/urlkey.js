@@ -36,27 +36,39 @@ function escapePart(s) {
   return out;
 }
 
+/** The longest key the index holds or a lookup accepts, in characters: the same for what publish
+ * writes (internal/feed/urlindex.go), what the website sends and what the Function reads. */
+export const MAX_KEY_LENGTH = 2048;
+
 // A last label that starts with a digit is an IP address in some spelling (0x7f.1, 127.1) to a URL
-// parser: accepted only as a dotted quad of canonical octets. Checked before and after URL's repairs.
-function ipSpellingOK(host) {
-  const h = host.replace(/\.$/, "");
+// parser: accepted only as a dotted quad of canonical octets.
+function ipSpellingOK(h) {
   const last = h.slice(h.lastIndexOf(".") + 1);
   if (!/^[0-9]/.test(last)) return true;
   const o = h.split(".");
   return o.length === 4 && o.every((x) => /^[0-9]+$/.test(x) && Number(x) <= 255 && String(Number(x)) === x);
 }
 
-function normaliseHost(h) {
-  if (!h || /[{}%[\]\\\s]/.test(h) || !ipSpellingOK(h.toLowerCase())) return null;
-  let a;
-  try {
-    a = new URL("http://" + h.toLowerCase() + "/").hostname;
-  } catch {
-    return null;
+/** normaliseHost does what normalizeHost in internal/feed/urlindex.go does, step for step: full
+ * stops mapped, NFKC and lower case, IDNA only for a host that is not ASCII or has an "xn--"
+ * label (through URL, whose own IPv4 repairs are therefore never reached with a digit label),
+ * one trailing dot dropped, label and length rules, the IP spelling rule before and after. */
+function normaliseHost(raw) {
+  if (!raw || /[{}%[\]\\\s]/.test(raw)) return null;
+  let h = raw.replace(/[\u3002\uff0e\uff61]/g, ".").normalize("NFKC").toLowerCase().replace(/\.$/, "");
+  if (!ipSpellingOK(h)) return null;
+  if (/[^\x00-\x7f]/.test(h) || /(^|\.)xn--/.test(h)) {
+    try {
+      h = new URL("http://" + h + "/").hostname.replace(/\.$/, "");
+    } catch {
+      return null;
+    }
   }
-  a = a.replace(/\.$/, "");
-  if (!/^([a-z0-9-]+\.)*[a-z0-9-]+$/.test(a) || !ipSpellingOK(a)) return null;
-  return a;
+  if (h.length > 253 || !ipSpellingOK(h)) return null;
+  for (const l of h.split(".")) {
+    if (l.length > 63 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l) || (l.length > 3 && l.slice(2, 4) === "--" && !l.startsWith("xn--"))) return null;
+  }
+  return h;
 }
 
 /**
@@ -64,8 +76,9 @@ function normaliseHost(h) {
  * as written, not through URL (whose repairs differ from the publishing side's), and the key is
  * its own normal form: normalising a key gives the key.
  * - scheme "http" or "https", case-insensitive; userinfo and fragment dropped;
- * - the host lower case, in its ASCII form, without one trailing dot, only letters, digits, "-" and
- *   "."; an all-digit last label only in a dotted quad of canonical octets;
+ * - the host as normaliseHost writes it: ASCII (IDNA), lower case, without one trailing dot, labels of
+ *   letters, digits and inner hyphens, no IP address but a dotted quad of canonical octets; a
+ *   backslash in the authority has no key;
  * - the port decimal, 0 to 65535, leading zeros dropped, left out when it is the scheme's default;
  * - the path split at "/", trailing empty segments dropped; dot segments are not resolved;
  * - each path segment and query key written by escapePart;
@@ -81,6 +94,9 @@ export function normaliseURL(input) {
   let auth = text.slice(m[0].length), tail = "";
   const cut = auth.search(/[/?]/);
   if (cut >= 0) [auth, tail] = [auth.slice(0, cut), auth.slice(cut)];
+  // A browser reads "\\" in an authority as the start of the path, so "good.example\\@other.example"
+  // is good.example's: refused before the userinfo is dropped.
+  if (auth.includes("\\")) return null;
   auth = auth.slice(auth.lastIndexOf("@") + 1);
   const colon = auth.indexOf(":");
   const hostText = colon < 0 ? auth : auth.slice(0, colon);
@@ -118,6 +134,7 @@ export function normaliseURL(input) {
     items.push(e + "=" + ELLIPSIS);
   }
   if (items.length) key += "?" + items.join("&");
+  if (key.length > MAX_KEY_LENGTH) return null;
   return { host, key };
 }
 
@@ -163,24 +180,37 @@ export function keyMatches(candidate, key) {
   );
 }
 
+// A key that lost nothing to redaction: no query (every value is published as "…") and no segment
+// that is "…" or a template variable. Only such a key says the URL is the indexed one.
+function lossless(key) {
+  const p = parts(key);
+  return p.items.length === 0 && p.segs.every((s) => !isSegmentWildcard(s));
+}
+
+const validRef = (r) =>
+  r !== null && typeof r === "object" && typeof r.name === "string" && r.name !== "" && r.name.length <= 256 && !/[\u0000-\u001f\u007f]/.test(r.name) && Number.isInteger(r.index) && r.index >= 0;
+
 /** refsFor returns the remotes a by-url shard holds for a normalised URL, each once, as
- * {name, index, key, match}: match is "exact" where the indexed key is the URL's own, and
- * "candidate" where the index has lost information (a "…" or a template variable stands for what
- * the URL has), so that it may be another remote than the user's. Exact ones come first; each
- * group is ordered by name, then index. */
+ * {name, index, key, match}. match is "exact" only where the indexed key is the URL's own and
+ * lost nothing to redaction (see lossless); otherwise it is "candidate": the indexed key equals the
+ * URL's but holds a redacted query or segment, or a "…" or a template variable stands for what the
+ * URL has, so it may be another remote than the user's. Ordered: exact, then candidates whose key
+ * is the URL's own, then the rest; each group by name, then index. Throws an Error where the shard
+ * holds something that is not a list of {name, index} at a matching key (a broken publication). */
 export function refsFor(urls, key) {
   const seen = new Set();
   const out = [];
   for (const [candidate, refs] of Object.entries(urls)) {
     if (!keyMatches(candidate, key)) continue;
-    const match = candidate === key ? "exact" : "candidate";
+    if (!Array.isArray(refs) || !refs.length || !refs.every(validRef)) throw new Error("invalid index entry");
+    const same = candidate === key;
+    const match = same && lossless(candidate) ? "exact" : "candidate";
     for (const r of refs) {
       const id = `${r.name}\u0000${r.index}`;
       if (seen.has(id)) continue;
       seen.add(id);
-      out.push({ name: r.name, index: r.index, key: candidate, match });
+      out.push({ name: r.name, index: r.index, key: candidate, match, rank: match === "exact" ? 0 : same ? 1 : 2 });
     }
   }
-  const rank = (r) => (r.match === "exact" ? 0 : 1);
-  return out.sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.index - b.index));
+  return out.sort((a, b) => a.rank - b.rank || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.index - b.index));
 }

@@ -64,6 +64,12 @@ test("a bare address is tried as a name, then as an https URL", async () => {
   assert.equal(error.status, 404);
 });
 
+test("a URL whose key is over the limit is refused here, as the Function would", async () => {
+  const { sent, error } = await run("https://example.test/" + "書".repeat(500));
+  assert.deepEqual(sent, []);
+  assert.equal(error.status, 400);
+});
+
 test("only the latest task is current", () => {
   const next = latest();
   const a = next(), b = next();

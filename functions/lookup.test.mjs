@@ -184,9 +184,13 @@ test("lookup by URL: an exact match comes before one the index lost information 
   assert.equal(r.res.status, 404);
   r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://lit.example/%7Btenant%7D/mcp"));
   assert.deepEqual(r.body.matches, [{ name: "com.lit/x", index: 0, match: "exact" }]);
-  // Two servers whose URLs differ in a query value only share one key: both exact.
+  // Two servers whose URLs differ in a query value only share one key, but a query value is never
+  // published, so neither is an exact match for a URL with another value: both are candidates.
   r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://q.example/mcp?a=3"));
-  assert.deepEqual(r.body.matches.map((m) => [m.name, m.match]), [["com.q1/x", "exact"], ["com.q2/x", "exact"]]);
+  assert.deepEqual(r.body.matches.map((m) => [m.name, m.match]), [["com.q1/x", "candidate"], ["com.q2/x", "candidate"]]);
+  // A single candidate is a candidate too: the redacted path of com.coreplex stands for any segment.
+  r = await call(lookup, "/v0/lookup?url=" + encodeURIComponent("https://mcp.pathleak.example/s/6ad23d0865b8be2f3839b7cd/mcp"));
+  assert.deepEqual(r.body.matches, [{ name: "com.pathleak/mcp", index: 0, match: "candidate" }]);
 });
 
 test("lookup by URL: a URL many servers publish is cut, and says so", { skip }, async () => {
@@ -331,4 +335,37 @@ test("405 is JSON, not cached, and says what is allowed", { skip }, async () => 
     assert.match(res.headers.get("Content-Type"), /json/);
     assert.equal(body.status, 405);
   }
+});
+
+test("a URL longer than the key limit is refused the same way whether sent raw or as a key", { skip }, async () => {
+  const long = "https://example.test/" + "書".repeat(500); // 521 characters raw, a 4,500-character key
+  for (const u of [long, normaliseURL("https://example.test/" + "a".repeat(2100))?.key ?? "https://example.test/" + "a".repeat(2100)]) {
+    const { res } = await call(lookup, "/v0/lookup?url=" + encodeURIComponent(u));
+    assert.equal(res.status, 400, u.length);
+  }
+  assert.equal(normaliseURL(long), null);
+  assert.ok(normaliseURL("https://example.test/" + "a".repeat(1900)));
+});
+
+test("a publication whose index or entries are not what the contract says is a 502, never a 400/404/200", async () => {
+  const host = "https://bad.example";
+  const idx = async (refs) => ({ [`/v0/by-url/${await shardOf("bad.example")}.json`]: { info: { generatedAt: "g" }, urls: { [host + "/mcp"]: refs } } });
+  const shardFor = async (name, e) => ({ [`/v0/by-name/${await shardOf(name)}.json`]: { info: { generatedAt: "g" }, servers: { [name]: e } } });
+  const call1 = async (files) => {
+    const res = await lookup({ request: new Request(ORIGIN + "/v0/lookup?url=" + encodeURIComponent(host + "/mcp")), env: memEnv(files) });
+    return res.status;
+  };
+  assert.equal(await call1(await idx([])), 502);
+  assert.equal(await call1(await idx([{ name: "", index: 0 }])), 502);
+  assert.equal(await call1(await idx([{ name: "a", index: -1 }])), 502);
+  assert.equal(await call1(await idx("x")), 502);
+  const emptyRemotes = { server: { name: "a", version: "1" }, _meta: { "dev.mcporigin/origin": { remotes: [] } } };
+  assert.equal(await call1({ ...(await idx([{ name: "a", index: 0 }])), ...(await shardFor("a", emptyRemotes)) }), 502);
+  const wrongName = entry("zzz", host + "/mcp");
+  assert.equal(await call1({ ...(await idx([{ name: "a", index: 0 }])), ...(await shardFor("a", wrongName)) }), 502);
+  assert.equal(await call1({ ...(await idx([{ name: "a", index: 0 }])), ...(await shardFor("a", entry("a", host + "/mcp"))) }), 200);
+  // the same shape of entry by name
+  const files = await shardFor("com.notion/mcp", emptyRemotes);
+  const res = await lookup({ request: new Request(ORIGIN + "/v0/lookup?name=com.notion%2Fmcp"), env: memEnv(files) });
+  assert.equal(res.status, 502);
 });

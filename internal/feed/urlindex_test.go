@@ -52,6 +52,20 @@ func TestNormalizeURL(t *testing.T) {
 	}
 }
 
+// A key over MaxKeyLength is not indexed, and one at the limit is.
+func TestKeyLength(t *testing.T) {
+	prefix := "https://example.test/"
+	if _, key, ok := NormalizeURL(prefix + strings.Repeat("a", MaxKeyLength-len(prefix))); !ok || len([]rune(key)) != MaxKeyLength {
+		t.Errorf("a key of exactly %d characters: ok = %v", MaxKeyLength, ok)
+	}
+	if _, _, ok := NormalizeURL(prefix + strings.Repeat("a", MaxKeyLength-len(prefix)+1)); ok {
+		t.Error("a key over the limit is indexed")
+	}
+	if _, _, ok := NormalizeURL(prefix + strings.Repeat("書", 500)); ok {
+		t.Error("a key of 4,500 characters (escaped) is indexed")
+	}
+}
+
 // The by-url index holds every judged remote under its normalised, redacted URL, and nothing
 // that redaction removed.
 func TestURLIndex(t *testing.T) {

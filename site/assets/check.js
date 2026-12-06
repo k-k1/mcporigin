@@ -12,7 +12,7 @@ const TEXT = {
   checking: "Checking…",
   notFound: (e) => `${e.message.replace(/\.?$/, ".").replace(/^./, (c) => c.toUpperCase())} mcporigin judges only the servers of the Official MCP Registry that have a streamable-http remote, so a server missing here is not judged, which is not a verdict.`,
   failed: (e) => `Could not check: ${e.message}`,
-  candidate: "The published URL has … or a variable where yours has a value, so this may be another remote than yours.",
+  candidate: "Not certain: the feed publishes no query values, and replaces a credential-like path segment by … (or has a {variable}), so this may be another remote than yours.",
   more: (shown, total) => `${total.toLocaleString("en")} servers publish this URL; the first ${shown} are shown. Search the list below for the rest.`,
 };
 

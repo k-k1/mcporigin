@@ -199,10 +199,19 @@ is `scheme://host[:port]`, the path and the query, where
 
 - the scheme is `http` or `https` (any case); anything else has no key. The userinfo and the
   fragment are dropped;
-- the host is lower case, in its ASCII (IDNA) form, without one trailing dot, and only letters,
-  digits, `-` and `.`: an IPv6 literal, a variable, `_` or a `%` have no key. A last label that
-  starts with a digit is accepted only in a dotted quad of canonical octets (`1.2.3.4`: not
-  `0x7f.1`, `127.1`, `01.2.3.4`);
+- the host is built in this order, by hand in both implementations (a URL parser's repairs, such as
+  turning `127.1` into `127.0.0.1`, are never applied): the ideographic and fullwidth full stops
+  (U+3002, U+FF0E, U+FF61) become `.`; NFKC and lower case; one trailing dot is dropped; a host
+  that is not ASCII or has an `xn--` label goes through IDNA to its ASCII form. Every label is 1 to
+  63 letters, digits and hyphens, neither starting nor ending with a hyphen, with `--` at its third
+  and fourth places only in `xn--`; the host is at most 253 characters. An IPv6 literal, a variable,
+  `_` or a `%` have no key. A last label that starts with a digit is accepted only in a dotted quad
+  of canonical octets (`1.2.3.4`: not `0x7f.1`, `127.1`, `01.2.3.4`), checked after NFKC and again
+  after IDNA (so `１２７.１` and `127。0。0。1` are decided by what they say, not by a repair);
+- a backslash in the authority, which a browser reads as the start of the path
+  (`https://good.example\@other.example/` is good.example's), has no key, and `RedactURL`
+  publishes such a URL as `…` instead of dropping the "userinfo" and naming another host; a `%5C`
+  is an ordinary escape;
 - the port is decimal, 0 to 65535 with leading zeros dropped, and left out when it is the scheme's
   default (`443` for `https`, `80` for `http`) or empty;
 - the path is split at `/` and trailing empty segments are dropped, so `https://h.example/` is
@@ -218,19 +227,28 @@ is `scheme://host[:port]`, the path and the query, where
   separated by `&` or `;` and written with `&`, in the order given. That is the published form
   (Redaction), so the key of a user's real URL with its real token is the key of the redacted one.
 
+A key is at most 2,048 characters (`MaxKeyLength`); a URL whose key would be longer has none. The
+same limit applies to what publish indexes, what the website sends and what the function accepts, so
+a URL is refused or served alike by all three; the raw `url` parameter itself may be up to 8,192
+characters.
+
 `internal/feed/testdata/urlkeys.json` holds the cases; the publisher (`NormalizeURL`) and the
 website and function (`site/assets/urlkey.js`) are both tested against it, and for every case that
 the key normalises to itself.
 
-*Matching.* A key matches an indexed one when they are equal (`exact`), or when every difference is
-a wildcard in the indexed key standing for the key's own (`candidate`): a path segment `…` (the
+*Matching.* A key matches an indexed one when they are equal, or when every difference is a
+wildcard in the indexed key standing for the key's own: a path segment `…` (the
 feed replaced a segment that may be a credential, Redaction) or a segment that is a template
 variable written with literal braces (`{tenant}`, which the Registry allows in a remote's URL)
 matches any one segment; a query item `…` matches any one item, and `…=…` any item with a value. A
 literal `%7Btenant%7D` is not a variable. The scheme, the host and the port, the number of segments
-and the number of query items must be equal. A candidate is another remote that may look the same
-once information was lost, so a client shows it as "may be", and an exact match always outranks
-it. Matching stays within one host's keys.
+and the number of query items must be equal. Matching stays within one host's keys.
+
+A match is `exact` only when the keys are equal and the indexed key lost nothing to redaction: it
+has no query (a query's values are never published, so `?a=1` and `?a=2` have one key), no `…`
+segment and no template variable. Every other match is a `candidate`, equal keys included: the URL
+may be another remote than the user's, and a client shows it as "may be". Order: exact, then
+candidates whose key equals the URL's, then the wildcard ones; each by name, then index.
 
 **Lookup.** `GET /v0/lookup?name=<name>` and `GET /v0/lookup?url=<url>` (a function; `_routes.json`
 sends only `/v0/servers`, `/v0/servers/*` and `/v0/lookup` to it, and leaves `/v0/servers/pages/*`
@@ -245,7 +263,7 @@ headers: `{info, servers: [entry…]}`, `info` the publication's and each entry 
   each group by name. The answer adds `url` (the key it was matched as), `total` (every server
   that publishes a matching URL, which can be a thousand for a platform's own) and `matches`
   (`{name, index, match}` for the matched remotes of the servers shown, `match` being `exact` or
-  `candidate`). At most five servers are shown, so that an answer costs at most six reads of files
+  `candidate`, so a URL with a query is never better than a candidate). At most five servers are shown, so that an answer costs at most six reads of files
   of about 300 KiB.
 - The answer is trusted only when the files agree: every by-name shard read has the by-url shard's
   `info.generatedAt`, every server it names is there, and each matched remote is at its `index`
@@ -254,7 +272,10 @@ headers: `{info, servers: [entry…]}`, `info` the publication's and each entry 
 - `404` when no server has the name, or no remote matches the URL; `400` for a missing, repeated or
   malformed query, or a URL with no key; `405` for anything but `GET` and `HEAD` (with `Allow`);
   `502` when a file that should be there is not, is not the JSON it should be, or the files
-  disagree as above (a broken publication, never a missing server). Errors are
+  disagree as above, or the index or an entry lacks what an answer needs (a list of `{name,
+  index}` at the matched key; an entry with its server's name and version and remotes that each
+  have an `index`, a `url` and a `tier`): a broken publication, never a missing server and never
+  the client's fault. Errors are
   `{"status": …, "error": "…"}` with a fixed message for a 502, `Cache-Control: no-store`.
 - The paths the function reads are `/v0/by-name/<xx>.json` and `/v0/by-url/<xx>.json` with `<xx>`
   from a digest: nothing in the request is ever part of a path. A client that sends a URL sends it

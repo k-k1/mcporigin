@@ -7,8 +7,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
+	"golang.org/x/text/unicode/norm"
 )
 
 // URLRef points at one remote of one server: the by-url index maps a normalised URL to these.
@@ -56,6 +58,11 @@ func NormalizeURL(raw string) (host, key string, ok bool) {
 	auth, tail := s[i+3:], ""
 	if j := strings.IndexAny(auth, "/?"); j >= 0 {
 		auth, tail = auth[:j], auth[j:]
+	}
+	// A browser reads "\\" in an authority as the start of the path, so "good.example\\@other.example"
+	// is good.example's, not other.example's: refuse it before the userinfo is dropped.
+	if strings.Contains(auth, "\\") {
+		return "", "", false
 	}
 	if k := strings.LastIndexByte(auth, '@'); k >= 0 {
 		auth = auth[k+1:]
@@ -110,34 +117,70 @@ func NormalizeURL(raw string) (host, key string, ok bool) {
 	if len(items) > 0 {
 		b.WriteString("?" + strings.Join(items, "&"))
 	}
+	if utf8.RuneCountInString(b.String()) > MaxKeyLength {
+		return "", "", false
+	}
 	return host, b.String(), true
 }
 
-var ldh = regexp.MustCompile(`^([a-z0-9-]+\.)*[a-z0-9-]+$`)
+// MaxKeyLength is the longest key the index holds or a lookup accepts, in characters: the same
+// limit for what publish writes, what the website sends and what the Function reads.
+const MaxKeyLength = 2048
 
+var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+var dotMapper = strings.NewReplacer("\u3002", ".", "\uff0e", ".", "\uff61", ".")
+
+// normalizeHost applies, in this order: the ideographic and fullwidth full stops become ".", NFKC
+// and lower case; a host that is not ASCII, or has a label starting "xn--", goes through IDNA
+// (Lookup) to its ASCII form; one trailing dot is dropped; every label must be 1 to 63 letters,
+// digits and hyphens, not starting or ending with a hyphen, with "--" at its third and fourth
+// places only in "xn--"; the host is at most 253 characters; and a last label that starts with a
+// digit is an IP address in some spelling (0x7f.1, 127.1) to a URL parser, so such a host is
+// accepted only as a dotted quad of canonical octets, in the form after NFKC and in the ASCII form.
+// The URL parsers' own repairs are never applied: the website's urlkey.js does the same by hand.
 func normalizeHost(h string) (string, bool) {
 	if h == "" || strings.ContainsAny(h, "{}%[]\\ \t\r\n") {
 		return "", false
 	}
-	a, err := idna.Lookup.ToASCII(strings.ToLower(h))
-	if err != nil {
+	h = strings.TrimSuffix(strings.ToLower(norm.NFKC.String(dotMapper.Replace(h))), ".")
+	if !ipSpellingOK(h) {
 		return "", false
 	}
-	a = strings.TrimSuffix(a, ".")
-	if !ldh.MatchString(a) {
+	ascii := true
+	for i := range len(h) {
+		ascii = ascii && h[i] < 0x80
+	}
+	if !ascii || strings.HasPrefix(h, "xn--") || strings.Contains(h, ".xn--") {
+		a, err := idna.Lookup.ToASCII(h)
+		if err != nil {
+			return "", false
+		}
+		h = strings.TrimSuffix(a, ".")
+	}
+	if len(h) > 253 || !ipSpellingOK(h) {
 		return "", false
 	}
-	// A last label that starts with a digit is an IP address in some spelling (0x7f.1, 127.1) to
-	// a URL parser: accepted only as a dotted quad of canonical octets.
-	if last := a[strings.LastIndexByte(a, '.')+1:]; last[0] >= '0' && last[0] <= '9' {
-		o := strings.Split(a, ".")
-		for _, x := range o {
-			if n, err := strconv.Atoi(x); len(o) != 4 || err != nil || n > 255 || strconv.Itoa(n) != x {
-				return "", false
-			}
+	for _, l := range strings.Split(h, ".") {
+		if len(l) > 63 || !label.MatchString(l) || (len(l) > 3 && l[2:4] == "--" && !strings.HasPrefix(l, "xn--")) {
+			return "", false
 		}
 	}
-	return a, true
+	return h, true
+}
+
+func ipSpellingOK(h string) bool {
+	last := h[strings.LastIndexByte(h, '.')+1:]
+	if last == "" || last[0] < '0' || last[0] > '9' {
+		return true
+	}
+	o := strings.Split(h, ".")
+	for _, x := range o {
+		if n, err := strconv.Atoi(x); len(o) != 4 || err != nil || n > 255 || strconv.Itoa(n) != x {
+			return false
+		}
+	}
+	return true
 }
 
 func parsePort(p string) (int, bool) {
