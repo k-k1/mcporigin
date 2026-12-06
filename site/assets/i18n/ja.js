@@ -55,7 +55,7 @@ export default {
     },
     "issuer-unknown": {
       label: "認可サーバー不明",
-      meaning: "チェックはしましたが、認可サーバーを特定できませんでした。接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが正しくなかったためです。",
+      meaning: "チェックはしましたが、認可サーバーを特定できませんでした。接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが有効でなかったためです。",
     },
     "host-not-in-namespace": {
       label: "ホストが名前空間の外",
@@ -81,7 +81,7 @@ export default {
   auth: {
     tooltip: "認証情報なしのチェックで分かった、クライアントの認証方式",
     oauth: "OAuth",
-    oauthNoMetadata: "OAuth（メタデータが不正）",
+    oauthNoMetadata: "OAuth（有効なメタデータなし）",
     oauthDetail: (parts) => `OAuth · ${parts.join(" · ")}`,
     none: "認証なし",
     other: "その他の認証（API キーなど）",
