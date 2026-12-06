@@ -1,7 +1,7 @@
 // The "add to your client" panel of one remote on a server page. The text of every snippet comes
 // from snippets.js; this file only builds elements (never innerHTML) and handles the tabs, the copy
 // button and the warning gate.
-import { h, tierBadge } from "./common.js";
+import { h, tierBadge, feedText } from "./common.js";
 import { buildSnippets, PLACEHOLDER } from "./snippets.js";
 import { strings } from "./i18n/index.js";
 
@@ -119,7 +119,7 @@ export function snippetPanel(serverName, remote) {
 
   const unknown = built.gate === "unknown";
   root.classList.add("gated");
-  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => h("li", { text: r }))) : null;
+  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))) : null;
   const btn = h("button", { type: "button", class: "show-anyway", text: S().showAnyway });
   body.append(
     h("div", { class: "warning-box", role: "group", "aria-label": unknown ? S().unknownTitle : S().warningTitle },

@@ -71,6 +71,23 @@ export default {
     linkLabel: (letter, name) => `${letter} ${name}: what it means`,
   },
 
+  // Labels of the values a fact carries (the keys are the feed's; an unknown key shows as words).
+  factValues: {
+    domain: "domain",
+    githubAccount: "github account",
+    host: "host",
+    hostDomain: "host domain",
+    identityProvider: "identity provider",
+    issuer: "issuer",
+    issuerDomain: "issuer domain",
+    match: "match",
+    namespaceDomain: "namespace domain",
+    organisation: "organisation",
+    status: "status",
+    term: "term",
+    websiteDomain: "website domain",
+  },
+
   relativeTo: "relative to",
   reading: {
     notRead: "Not read yet",

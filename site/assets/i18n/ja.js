@@ -61,6 +61,22 @@ export default {
     linkLabel: (letter, name) => `${letter} ${name}: 意味を見る`,
   },
 
+  factValues: {
+    domain: "ドメイン",
+    githubAccount: "GitHub アカウント",
+    host: "ホスト",
+    hostDomain: "ホストのドメイン",
+    identityProvider: "ID プロバイダー",
+    issuer: "発行者",
+    issuerDomain: "発行者のドメイン",
+    match: "一致の種類",
+    namespaceDomain: "名前空間のドメイン",
+    organisation: "組織",
+    status: "状態",
+    term: "語",
+    websiteDomain: "ウェブサイトのドメイン",
+  },
+
   relativeTo: "基準:",
   reading: {
     notRead: "まだ読み取っていません",

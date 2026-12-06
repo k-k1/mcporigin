@@ -208,6 +208,7 @@ async function main() {
   initLanguage();
   readParams();
   initCheck();
+  refreshSwitch(); // initCheck removed its query and fragment from the address
   showCatalogSize();
   let timer;
   qInput.addEventListener("input", () => {

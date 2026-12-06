@@ -130,7 +130,14 @@ export function authBadge(auth) {
 }
 
 function words(key) {
-  return key.replace(/([A-Z])/g, " $1").toLowerCase();
+  const known = strings().factValues;
+  return Object.hasOwn(known, key) ? known[key] : key.replace(/([A-Z])/g, " $1").toLowerCase();
+}
+
+/** feedText marks text that is the feed's own words (a reason, a fact's detail): they are written
+ * in English whatever the page's language, so a screen reader must not read them in the page's. */
+export function feedText(tag, attrs, text) {
+  return h(tag, { ...attrs, lang: "en", text });
 }
 
 function resultCell(result) {
@@ -156,7 +163,7 @@ export function factsTable(facts) {
     return h("tr", {},
       h("th", { scope: "row" }, h("a", { href: `${pagePath("/facts/")}#${letter}`, title: t.factsTable.linkTitle(letter, meaning), "aria-label": t.factsTable.linkLabel(letter, name) }, h("abbr", { text: letter })), " ", name),
       h("td", {}, resultCell(result ?? "unknown")),
-      h("td", {}, values, full?.detail ? h("div", { class: "detail", text: full.detail }) : null));
+      h("td", {}, values, full?.detail ? feedText("div", { class: "detail" }, full.detail) : null));
   });
   return h("table", { class: "facts" },
     h("thead", {}, h("tr", {}, h("th", { scope: "col", text: t.factsTable.fact }), h("th", { scope: "col", text: t.factsTable.result }), h("th", { scope: "col", text: t.factsTable.values }))),
@@ -177,7 +184,7 @@ export function readingLine(remote) {
 export function whyBlock(remote, { open = false, note = null } = {}) {
   const t = strings().why;
   const reasons = remote.reasons?.length
-    ? h("div", {}, h("h4", { text: t.notFirstParty }), h("ul", { class: "reasons" }, remote.reasons.map((r) => h("li", { text: r }))),
+    ? h("div", {}, h("h4", { text: t.notFirstParty }), h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))),
         t.dataNote ? h("p", { class: "muted small", text: t.dataNote }) : null)
     : null;
   return h("details", { class: "why", open },

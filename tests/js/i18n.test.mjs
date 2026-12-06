@@ -75,13 +75,14 @@ function render(lang, build) {
 
 /** shown lists everything a reader or a screen reader gets from a tree: its text, and the
  * attributes that carry words (title, aria-label) or addresses (href). */
-function shown(node, out = { text: [], attrs: [], hrefs: [], code: [] }) {
+function shown(node, out = { text: [], attrs: [], hrefs: [], code: [], langs: [] }) {
   if (node instanceof FakeText) out.text.push(node.text);
   else if (node instanceof FakeElement) {
     for (const [k, v] of Object.entries(node.attrs)) {
       if (k === "title" || k === "aria-label") out.attrs.push(v);
       if (k === "href") out.hrefs.push(v);
     }
+    if (node.attrs.lang) out.langs.push(`${node.tag}:${node.attrs.lang}`);
     if (node.tag === "code" && node.attrs.class?.startsWith("lang-")) out.code.push(node.children.map((c) => c.text).join(""));
     for (const c of node.children) shown(c, out);
   }
@@ -263,4 +264,24 @@ test("the sizes and counts on the docs page follow the language, with the same n
     assert.deepEqual(figures(ja[k]), figures(en[k]), `${k}: the same figures`);
   }
   assert.equal(formatBytes(2048), "2 KiB");
+});
+
+test("a fact's value labels are translated, and the feed's own prose is marked as English", () => {
+  const facts = {
+    host: { result: "pass", host: "mcp.example.com", namespaceDomain: "example.com", detail: "mcp.example.com is within example.com" },
+    issuer: { result: "fail", issuerDomain: "other.example", unheardOf: "x", detail: "token issuer: other.example" },
+  };
+  const ja = render("ja", () => shown(factsTable(facts)));
+  const en = render("en", () => shown(factsTable(facts)));
+  const jaText = ja.text.join("|");
+  for (const [key, label] of Object.entries(CATALOGUES.ja.factValues)) assert.notEqual(label, CATALOGUES.en.factValues[key], key);
+  assert.ok(jaText.includes(CATALOGUES.ja.factValues.namespaceDomain) && jaText.includes(CATALOGUES.ja.factValues.issuerDomain));
+  assert.ok(!jaText.includes("namespace domain") && !jaText.includes("issuer domain"), "no English value label in ja");
+  assert.ok(jaText.includes("unheard of"), "an unknown key still shows, as words");
+  assert.ok(en.text.join("|").includes("namespace domain"));
+  assert.equal(ja.langs.filter((l) => l === "div:en").length, 2, "each detail is marked lang=en");
+  // The reasons of a remote, in the why block and in the snippet panel's warning box.
+  const r = remote({ tier: "warning", reasons: ["a reason"] });
+  assert.ok(render("ja", () => shown(remoteBlock(r, { open: true }))).langs.includes("li:en"));
+  assert.ok(render("ja", () => shown(snippetPanel("a/b", r))).langs.includes("li:en"));
 });

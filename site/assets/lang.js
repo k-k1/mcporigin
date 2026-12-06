@@ -11,12 +11,20 @@ import { CATALOGUES, LANGS, langOf, langOfPath, pageLang, pathFor } from "./i18n
 
 const STORE_KEY = "mcporigin.lang-banner";
 
-function store() {
+// Storage may be missing, blocked, or readable but not writable: every use is guarded, and a
+// failure only means the suggestion shows again on the next visit.
+function remembered() {
   try {
-    return globalThis.localStorage || null;
+    return globalThis.localStorage?.getItem(STORE_KEY) === "dismissed";
   } catch {
-    return null; // storage blocked: the suggestion then shows on each visit, which is harmless
+    return false;
   }
+}
+
+function remember() {
+  try {
+    globalThis.localStorage?.setItem(STORE_KEY, "dismissed");
+  } catch {}
 }
 
 /** preferredLang is the first of the browser's languages that the site has, or null. */
@@ -28,9 +36,13 @@ export function preferredLang(languages) {
   return null;
 }
 
-/** otherAddress is this page's address in another language, query and fragment kept. */
+// Where each language's version of this page is: the fixed path the header's static switch link
+// carries (so that nothing in the current address can lead off the site), plus the current query
+// and fragment. Until the switch is found, the path is derived from the current one.
+const targets = {};
+
 function otherAddress(lang) {
-  return pathFor(location.pathname, lang) + location.search + location.hash;
+  return (targets[lang] ?? pathFor(location.pathname, lang)) + location.search + location.hash;
 }
 
 const links = [];
@@ -52,11 +64,12 @@ function banner(lang) {
   const t = CATALOGUES[lang];
   const link = h("a", { href: otherAddress(lang), hreflang: lang, lang, text: t.banner.link });
   track(link, lang);
+  link.addEventListener("click", remember); // following it is an answer too
   const close = h("button", { type: "button", class: "lang-banner-close", lang, "aria-label": t.banner.dismiss, text: "×" });
   const box = h("aside", { class: "lang-banner", lang, "aria-label": t.switchLabel }, h("p", {}, t.banner.text, " ", link), close);
   close.addEventListener("click", () => {
-    store()?.setItem(STORE_KEY, "dismissed");
     box.remove();
+    remember();
   });
   return box;
 }
@@ -68,15 +81,16 @@ export function initLanguage() {
   const sw = document.querySelector("a.lang-switch");
   if (sw) {
     const lang = LANGS.find((l) => l !== here);
+    targets[lang] = new URL(sw.getAttribute("href"), location.href).pathname;
     track(sw, lang);
     refreshSwitch();
-    sw.addEventListener("click", () => store()?.setItem(STORE_KEY, "dismissed"));
+    sw.addEventListener("click", remember);
   }
   window.addEventListener("hashchange", refreshSwitch);
 
   // The page's address decides its language as much as <html lang> does: they must agree.
   if (langOfPath(location.pathname) !== here) return;
   const want = preferredLang(navigator.languages?.length ? navigator.languages : [navigator.language]);
-  if (!want || want === here || store()?.getItem(STORE_KEY) === "dismissed") return;
+  if (!want || want === here || remembered()) return;
   document.querySelector("header.site")?.before(banner(want));
 }

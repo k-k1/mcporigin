@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -545,4 +546,48 @@ func TestNoPageNeedsInlineScriptOrStyle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A paragraph left in English on a Japanese page would keep the structure, links and code the
+// comparison above checks. So every piece of prose of a /ja/ page, leaving its code out, must
+// contain Japanese, unless it is only names and code.
+func TestJapanesePagesHaveNoEnglishProse(t *testing.T) {
+	latinWord := regexp.MustCompile(`[A-Za-z]{4,}[^A-Za-z]+[A-Za-z]{2,}|[A-Za-z]{6,}`)
+	japanese := regexp.MustCompile(`[\x{3040}-\x{30ff}\x{4e00}-\x{9fff}]`)
+	keepEnglish := regexp.MustCompile(`\b(pass|fail|unknown|SPEC\.md|Facts|Tiers|Authentication)\b`)
+	prose := map[string]bool{"p": true, "li": true, "h1": true, "h2": true, "h3": true, "h4": true, "summary": true, "dd": true, "dt": true, "td": true, "th": true, "label": true, "caption": true, "button": true, "option": true}
+	for name := range languagePages {
+		rel := pagePathOf("ja", name)
+		walk(parseRepoHTML(t, rel), func(n *html.Node) {
+			if !prose[n.Data] || mustAttr(n, "lang") == "en" {
+				return
+			}
+			// Feed vocabulary (the results) and the names of SPEC.md's sections stay as they are.
+			text := keepEnglish.ReplaceAllString(proseText(n), " ")
+			if latinWord.MatchString(text) && !japanese.MatchString(text) {
+				t.Errorf("%s: <%s> has no Japanese: %q", rel, n.Data, strings.Join(strings.Fields(text), " "))
+			}
+		})
+	}
+}
+
+// proseText is an element's text without its code, its feed names (a link that holds only code)
+// and the parts marked as another language.
+func proseText(n *html.Node) string {
+	var sb strings.Builder
+	var collect func(*html.Node)
+	collect = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			sb.WriteString(n.Data)
+			return
+		}
+		if n.Type == html.ElementNode && (n.Data == "code" || n.Data == "pre" || mustAttr(n, "lang") == "en" || mustAttr(n, "aria-hidden") == "true") {
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			collect(c)
+		}
+	}
+	collect(n)
+	return sb.String()
 }
