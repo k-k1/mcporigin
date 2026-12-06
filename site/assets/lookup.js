@@ -3,6 +3,7 @@
 // later) can use it. A result is {kind, query, info, servers, matches?, total?}; a server that is
 // not published is a LookupError with status 404, not a result.
 import { normaliseURL } from "./urlkey.js";
+import { strings } from "./i18n/index.js";
 
 export class LookupError extends Error {
   constructor(status, message) {
@@ -30,7 +31,7 @@ export const isName = (text) => text.length <= 256 && NAME.test(text);
 
 /** lookupName looks a server up by the name the Registry lists it under. */
 export async function lookupName(name) {
-  if (!isName(name)) throw new LookupError(400, "That is not a server name such as com.notion/mcp.");
+  if (!isName(name)) throw new LookupError(400, strings().lookup.notName);
   return { kind: "name", query: name, ...(await ask("name", name)) };
 }
 
@@ -39,7 +40,7 @@ export async function lookupName(name) {
  * never leaves the browser. */
 export async function lookupURL(url) {
   const norm = normaliseURL(url);
-  if (!norm) throw new LookupError(400, "That is not an http or https URL with a plain host name.");
+  if (!norm) throw new LookupError(400, strings().lookup.notURL);
   return { kind: "url", query: url, ...(await ask("url", norm.key)) };
 }
 
@@ -65,7 +66,7 @@ export async function check(text) {
   const q = String(text ?? "").trim();
   if (!q) return null;
   if (SCHEME.test(q)) {
-    if (!/^https?:\/\//i.test(q)) throw new LookupError(400, "Only http and https URLs are published.");
+    if (!/^https?:\/\//i.test(q)) throw new LookupError(400, strings().lookup.onlyHttp);
     return lookupURL(q);
   }
   if (isName(q)) {
@@ -75,13 +76,13 @@ export async function check(text) {
       if (!(e instanceof LookupError) || e.status !== 404 || !HOSTLIKE.test(q)) throw e;
     }
   } else if (!HOSTLIKE.test(q)) {
-    throw new LookupError(400, "That is neither a server name such as com.notion/mcp nor an address such as https://mcp.notion.com/mcp.");
+    throw new LookupError(400, strings().lookup.neither);
   }
   try {
     return await lookupURL("https://" + q);
   } catch (e) {
     if (e instanceof LookupError && e.status === 404 && isName(q)) {
-      throw new LookupError(404, "Nothing is published under this name, and no server has this address as its remote URL.");
+      throw new LookupError(404, strings().lookup.nothingPublished);
     }
     throw e;
   }

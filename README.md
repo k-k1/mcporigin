@@ -38,7 +38,7 @@ first-party, or why it is not.
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
 | [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
-| [`site/`](site/) | The website: the catalog with a box to check a server by name or URL, a page per server and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
+| [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
 
@@ -67,6 +67,20 @@ credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
 and every field.
 
 ## The website
+
+The site is in English (at the root) and Japanese (under `/ja/`), both plain static files. The
+language switch in the header links the same page in the other language and keeps its query and
+fragment; every page lists both as `hreflang` alternates (`x-default` is English). The browser's
+language only ever produces a dismissible suggestion banner, never a redirect, so links stay
+shareable; a dismissal is remembered in `localStorage`, with no cookie. Every label the scripts
+print (tiers, facts, authentication kinds, the snippets panel, the check box) comes from one
+catalogue per language, [`site/assets/i18n/en.js`](site/assets/i18n/en.js) and
+[`ja.js`](site/assets/i18n/ja.js), chosen by `<html lang>`; the static pages repeat the same labels,
+and a test checks them against the catalogue. Only labels are translated: feed values
+(`first-party`, `pass`, `oauth`, …), URLs, JSON examples and the text a snippet copies are the same
+in both. The `/ja/` pages mirror the English ones (a test compares their structure, links and code),
+and `SPEC.md` stays English and normative. To add or change a label, edit both catalogues
+(`node --test tests/js/*.test.mjs` fails when their keys differ).
 
 The home page's "check a server" box and `/docs/` (a guide that starts from what you want to know:
 is this server first-party, who runs this URL, how to fetch everything, how to search) use the

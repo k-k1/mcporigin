@@ -1,0 +1,266 @@
+// The language catalogues (site/assets/i18n) and what the scripts build from them. Run with
+// `node --test tests/js/*.test.mjs`; no DOM is needed because a tiny stand-in for one is below.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CATALOGUES, langOf, langOfPath, pathFor, strings } from "../../site/assets/i18n/index.js";
+import { PLACEHOLDER, buildSnippets } from "../../site/assets/snippets.js";
+import { authLabel, factsTable, formatBytes, remoteBlock, serverHref, tierLabel } from "../../site/assets/common.js";
+import { snippetPanel } from "../../site/assets/snippet-panel.js";
+import { liveText } from "../../site/assets/live.js";
+import { preferredLang } from "../../site/assets/lang.js";
+
+// ---- a stand-in for the DOM: enough for h(), which builds every element of the site ----------
+
+class FakeNode {}
+class FakeText extends FakeNode {
+  constructor(text) {
+    super();
+    this.text = text;
+  }
+}
+class FakeElement extends FakeNode {
+  constructor(tag) {
+    super();
+    this.tag = tag;
+    this.attrs = {};
+    this.children = [];
+    this.classList = { add: (c) => (this.className += ` ${c}`) };
+    this.className = "";
+  }
+  set textContent(v) {
+    this.children = [new FakeText(v)];
+  }
+  setAttribute(k, v) {
+    this.attrs[k] = v;
+  }
+  addEventListener() {}
+  replaceChildren(...nodes) {
+    this.children = nodes;
+  }
+  append(...nodes) {
+    this.children.push(...nodes);
+  }
+  querySelector(sel) {
+    return this.find((e) => e.tag === sel.split(".")[0] && (!sel.includes(".") || e.className.split(" ").includes(sel.split(".")[1])));
+  }
+  insertBefore(node, ref) {
+    this.children.splice(this.children.indexOf(ref), 0, node);
+  }
+  find(pred) {
+    for (const c of this.children) {
+      if (c instanceof FakeElement) {
+        if (pred(c)) return c;
+        const r = c.find(pred);
+        if (r) return r;
+      }
+    }
+    return null;
+  }
+}
+
+function render(lang, build) {
+  globalThis.Node = FakeNode;
+  globalThis.document = {
+    documentElement: { lang },
+    createElement: (tag) => new FakeElement(tag),
+    createTextNode: (text) => new FakeText(text),
+  };
+  try {
+    return build();
+  } finally {
+    delete globalThis.document;
+    delete globalThis.Node;
+  }
+}
+
+/** shown lists everything a reader or a screen reader gets from a tree: its text, and the
+ * attributes that carry words (title, aria-label) or addresses (href). */
+function shown(node, out = { text: [], attrs: [], hrefs: [], code: [] }) {
+  if (node instanceof FakeText) out.text.push(node.text);
+  else if (node instanceof FakeElement) {
+    for (const [k, v] of Object.entries(node.attrs)) {
+      if (k === "title" || k === "aria-label") out.attrs.push(v);
+      if (k === "href") out.hrefs.push(v);
+    }
+    if (node.tag === "code" && node.attrs.class?.startsWith("lang-")) out.code.push(node.children.map((c) => c.text).join(""));
+    for (const c of node.children) shown(c, out);
+  }
+  return out;
+}
+
+// ---- the catalogues ---------------------------------------------------------------------------
+
+/** flatten lists every key of a catalogue by its path; a function or a string is a leaf. */
+function flatten(value, path = "", out = new Map()) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [k, v] of Object.entries(value)) flatten(v, path ? `${path}.${k}` : k, out);
+  } else {
+    out.set(path, value);
+  }
+  return out;
+}
+
+test("the Japanese catalogue has exactly the keys of the English one", () => {
+  const en = flatten(CATALOGUES.en);
+  const ja = flatten(CATALOGUES.ja);
+  assert.deepEqual([...ja.keys()].filter((k) => !en.has(k)), [], "keys only in ja");
+  assert.deepEqual([...en.keys()].filter((k) => !ja.has(k)), [], "keys only in en");
+  for (const [k, v] of en) {
+    assert.equal(typeof ja.get(k), typeof v, `${k}: same kind of value in both`);
+    if (typeof v === "function") assert.equal(ja.get(k).length, v.length, `${k}: same parameters`);
+    if (Array.isArray(v)) assert.equal(ja.get(k).length, v.length, `${k}: same length`);
+  }
+});
+
+// Entries that are the same in both languages on purpose: product names and feed vocabulary.
+const SAME = new Set(["auth.oauth", "auth.oauthDetail", "authOptions.oauth", "server.title", "reading.http", "catalog.count"]);
+
+/** sample returns a leaf as text: a function is called with placeholders. */
+function sample(key, v) {
+  if (typeof v !== "function") return v;
+  const args = key === "auth.oauthDetail" ? [["S256"]] : ["a", "b", "c", "d", "e"].slice(0, v.length);
+  return v(...args);
+}
+
+test("no English string is left in the Japanese catalogue", () => {
+  const en = flatten(CATALOGUES.en);
+  const ja = flatten(CATALOGUES.ja);
+  for (const [k, v] of en) {
+    // `lang`, `locale` and `name` name the language; an empty `dataNote` is English saying nothing,
+    // because the feed's own words (reasons, details) are already English.
+    if (SAME.has(k) || ["lang", "locale", "name"].includes(k)) continue;
+    assert.notDeepEqual(sample(k, ja.get(k)), sample(k, v), `${k} is the English text in ja`);
+  }
+  // Every Japanese label really is Japanese.
+  for (const tier of Object.keys(CATALOGUES.en.tiers)) assert.match(CATALOGUES.ja.tiers[tier], /[\u3040-\u30ff\u4e00-\u9fff]/, tier);
+});
+
+test("the catalogue knows every tier, fact and auth kind the site uses", () => {
+  for (const lang of Object.keys(CATALOGUES)) {
+    const c = CATALOGUES[lang];
+    assert.deepEqual(Object.keys(c.tiers), ["first-party", "third-party", "warning", "unconfirmed"], lang);
+    assert.deepEqual(Object.keys(c.tierMeaning), Object.keys(c.tiers), lang);
+    assert.deepEqual(Object.keys(c.facts), ["N", "H", "R", "O", "C", "L", "S"], lang);
+    assert.deepEqual(Object.keys(c.authOptions), ["", "oauth", "none", "other", "unknown"], lang);
+    assert.deepEqual(Object.keys(c.tierOptions), ["", ...Object.keys(c.tiers)], lang);
+    assert.deepEqual(Object.keys(c.snippets.where), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "gemini"], lang);
+    // A tier's label is the same wherever it is shown.
+    for (const t of Object.keys(c.tiers)) assert.equal(c.tierOptions[t].startsWith(c.tiers[t]), true, `${lang} ${t}`);
+  }
+});
+
+test("language helpers", () => {
+  assert.equal(langOf("ja-JP"), "ja");
+  assert.equal(langOf("EN-gb"), "en");
+  assert.equal(langOf("fr"), null);
+  assert.equal(langOf(undefined), null);
+  assert.equal(langOf("constructor"), null);
+  assert.deepEqual(["/", "/server/", "/ja/", "/ja/facts/", "/ja"].map((p) => pathFor(p, "ja")), ["/ja/", "/ja/server/", "/ja/", "/ja/facts/", "/ja/"]);
+  assert.deepEqual(["/", "/ja/", "/ja/server/", "/facts/", "/ja"].map((p) => pathFor(p, "en")), ["/", "/", "/server/", "/facts/", "/"]);
+  assert.equal(langOfPath("/ja/docs/"), "ja");
+  assert.equal(langOfPath("/jazz/"), "en");
+  assert.equal(strings("fr"), CATALOGUES.en);
+  assert.equal(preferredLang(["fr-FR", "ja-JP", "en"]), "ja");
+  assert.equal(preferredLang(["fr"]), null);
+  assert.equal(preferredLang(undefined), null);
+});
+
+// ---- what the scripts build -------------------------------------------------------------------
+
+const remote = (over = {}) => ({
+  index: 0,
+  url: "https://mcp.example.com/mcp",
+  tier: "first-party",
+  relativeTo: { organisation: "example", name: "Example" },
+  auth: { kind: "oauth", metadataValid: true, s256: true, registration: ["dcr"] },
+  facts: { N: "pass", H: "pass", R: "pass", O: "pass", C: "pass", L: "pass", S: "pass" },
+  readAt: "2026-12-05T15:10:08Z",
+  reading: { status: 401 },
+  reasons: [],
+  ...over,
+});
+
+test("tier and auth labels come from the catalogue of the page's language", () => {
+  for (const lang of ["en", "ja"]) {
+    const c = CATALOGUES[lang];
+    render(lang, () => {
+      for (const t of Object.keys(c.tiers)) assert.equal(tierLabel(t), c.tiers[t], `${lang} ${t}`);
+      assert.equal(tierLabel("mystery"), "mystery");
+      assert.equal(authLabel({ kind: "none" }), c.auth.none);
+      assert.equal(authLabel({ kind: "other" }), c.auth.other);
+      assert.equal(authLabel(undefined), c.auth.unknown);
+      assert.equal(authLabel({ kind: "oauth", metadataValid: false }), c.auth.oauthNoMetadata);
+      assert.equal(authLabel({ kind: "oauth", metadataValid: true }), c.auth.oauth);
+      assert.equal(authLabel({ kind: "oauth", metadataValid: true, s256: true, registration: ["dcr", "cimd"] }), c.auth.oauthDetail(["S256", "DCR", "CIMD"]));
+    });
+  }
+});
+
+test("a remote rendered in Japanese says nothing in English, and keeps the feed's values", () => {
+  const en = render("en", () => shown(remoteBlock(remote({ tier: "warning", relativeTo: undefined, reasons: ["r"] }), { open: true })));
+  const ja = render("ja", () => shown(remoteBlock(remote({ tier: "warning", relativeTo: undefined, reasons: ["r"] }), { open: true })));
+  const enText = en.text.join("|");
+  const jaText = ja.text.join("|");
+  const labels = [CATALOGUES.en.tiers.warning, CATALOGUES.en.auth.oauth, CATALOGUES.en.reading.read, CATALOGUES.en.why.summary];
+  for (const l of labels) assert.ok(enText.includes(l), `en shows ${l}`);
+  // The English fact names and meanings are nowhere on the Japanese page, in text or in attributes.
+  const jaAll = [...ja.text, ...ja.attrs].join("|");
+  for (const [letter, { name, meaning }] of Object.entries(CATALOGUES.en.facts)) {
+    assert.ok(!jaAll.includes(name), `ja leaks the English name of ${letter}: ${name}`);
+    assert.ok(!jaAll.includes(meaning), `ja leaks the English meaning of ${letter}`);
+  }
+  for (const w of ["Warning", "Third-party", "Not read yet", "Why it is not", "Values and detail", "Result", "Fact"]) assert.ok(!jaAll.includes(w), `ja leaks "${w}"`);
+  assert.ok(jaText.includes(CATALOGUES.ja.tiers.warning));
+  // Feed values (the results) are shown as they are in both languages.
+  assert.equal(jaText.split("pass").length, enText.split("pass").length, "the results are the feed's words in both");
+  // The URL the remote stands for is data, not text to translate.
+  assert.ok(ja.text.includes("https://mcp.example.com/mcp") && en.text.includes("https://mcp.example.com/mcp"));
+});
+
+test("links of a page stay in its language", () => {
+  const en = render("en", () => shown(factsTable(remote().facts)));
+  const ja = render("ja", () => shown(factsTable(remote().facts)));
+  assert.deepEqual(en.hrefs, ["N", "H", "R", "O", "C", "L", "S"].map((l) => `/facts/#${l}`));
+  assert.deepEqual(ja.hrefs, ["N", "H", "R", "O", "C", "L", "S"].map((l) => `/ja/facts/#${l}`));
+  assert.equal(render("en", () => serverHref("com.notion/mcp")), "/server/?name=com.notion%2Fmcp");
+  assert.equal(render("ja", () => serverHref("com.notion/mcp")), "/ja/server/?name=com.notion%2Fmcp");
+});
+
+test("the snippet panel is translated, and what it copies is byte-identical", () => {
+  const cases = [remote(), remote({ tier: "warning", reasons: ["a"] }), remote({ url: "https://h.example/s/…/mcp?k=…" }), remote({ url: "https://h.example:8443/mcp" }), remote({ url: "https://h.example/$HOME/mcp" })];
+  for (const r of cases) {
+    const en = render("en", () => buildSnippets("com.example/my-mcp", r));
+    const ja = render("ja", () => buildSnippets("com.example/my-mcp", r));
+    assert.deepEqual(ja.snippets.map((s) => [s.id, s.label, s.lang, s.text]), en.snippets.map((s) => [s.id, s.label, s.lang, s.text]), r.url);
+    assert.deepEqual(ja.snippets.map((s) => s.blocked === null), en.snippets.map((s) => s.blocked === null), "the same clients are blocked");
+    for (const [i, s] of ja.snippets.entries()) {
+      assert.notEqual(s.where, en.snippets[i].where, `${s.id} where`);
+      if (s.blocked) assert.notEqual(s.blocked, en.snippets[i].blocked, `${s.id} blocked`);
+    }
+    // The panel's copied text (<code>) is the same too, after the gate is passed.
+    const panel = (lang) => render(lang, () => {
+      const p = snippetPanel("com.example/my-mcp", r);
+      return shown(p);
+    });
+    if (r.tier !== "warning") assert.deepEqual(panel("ja").code, panel("en").code, r.url);
+  }
+  const ja = render("ja", () => shown(snippetPanel("com.example/my-mcp", remote({ url: "https://h.example/s/…/mcp" }))));
+  const text = [...ja.text, ...ja.attrs].join("|");
+  for (const w of ["Add this server", "Copy", "Client", "Snippets hold only", "placeholder"]) assert.ok(!text.includes(w), `ja leaks "${w}"`);
+  assert.ok(text.includes(PLACEHOLDER), "the placeholder the snippet holds is named in the note");
+  const warn = render("ja", () => shown(snippetPanel("com.example/my-mcp", remote({ tier: "warning", reasons: ["a"] }))));
+  assert.ok(warn.text.includes(CATALOGUES.ja.snippets.showAnyway));
+});
+
+test("the sizes and counts on the docs page follow the language, with the same numbers", () => {
+  const info = { servers: 12345, pages: 124, catalog: [{ bytes: 2048 }, { bytes: 1024 * 1024 }], notable: { bytes: 4096, remotes: 77, servers: 66 } };
+  const en = liveText(info, CATALOGUES.en);
+  const ja = liveText(info, CATALOGUES.ja);
+  assert.deepEqual(Object.keys(ja), Object.keys(en));
+  for (const k of Object.keys(en)) {
+    assert.notEqual(ja[k], en[k]);
+    const figures = (t) => t.match(/[\d.,]+ ?[KM]iB|\d[\d,]*/g).sort();
+    assert.deepEqual(figures(ja[k]), figures(en[k]), `${k}: the same figures`);
+  }
+  assert.equal(formatBytes(2048), "2 KiB");
+});

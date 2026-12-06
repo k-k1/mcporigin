@@ -1,0 +1,548 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"golang.org/x/net/html"
+)
+
+// The site is in two languages: English at the root and Japanese under /ja/, as static files. These
+// tests keep the two in step: the same structure, the same code and links, the labels of the
+// catalogue (site/assets/i18n, the one place the scripts and the pages take them from), and the
+// host's rules (_routes.json, _headers) that make /ja/ static, cached and script-safe.
+
+const siteURL = "https://mcporigin.dev"
+
+// pageNames are the pages of the site that exist in both languages, by path.
+var languagePages = map[string]string{"home": "/", "server": "/server/", "facts": "/facts/", "docs": "/docs/"}
+
+func pagePathOf(lang, name string) string {
+	p := languagePages[name]
+	if name == "home" {
+		p = "/"
+	}
+	rel := "site" + p + "index.html"
+	if lang == "ja" {
+		rel = "site/ja" + p + "index.html"
+	}
+	return rel
+}
+
+// ---- the catalogues, read from the scripts themselves ----------------------------------------
+
+type catalogue map[string]any
+
+var (
+	cataloguesOnce sync.Once
+	catalogues     map[string]catalogue
+	cataloguesErr  error
+)
+
+// loadCatalogues asks node for the catalogues (the scripts are the source of truth, there is no
+// second copy): functions come out as "__fn__". The test is skipped where node is not installed,
+// as the snippet tests are.
+func loadCatalogues(t *testing.T) map[string]catalogue {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed; the catalogues are scripts")
+	}
+	cataloguesOnce.Do(func() {
+		entry, err := filepath.Abs(filepath.Join("..", "..", "site", "assets", "i18n", "index.js"))
+		if err != nil {
+			cataloguesErr = err
+			return
+		}
+		script := fmt.Sprintf(`import(%q).then((m) => process.stdout.write(JSON.stringify(m.CATALOGUES, (k, v) => (typeof v === "function" ? "__fn__" : v))))`, "file://"+entry)
+		out, err := exec.Command(node, "--input-type=module", "-e", script).Output()
+		if err != nil {
+			cataloguesErr = fmt.Errorf("node: %w", err)
+			return
+		}
+		cataloguesErr = json.Unmarshal(out, &catalogues)
+	})
+	if cataloguesErr != nil {
+		t.Fatal(cataloguesErr)
+	}
+	return catalogues
+}
+
+// str reads a string of the catalogue by its path.
+func (c catalogue) str(t *testing.T, path ...string) string {
+	t.Helper()
+	var v any = map[string]any(c)
+	for _, k := range path {
+		m, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("catalogue has no %v", path)
+		}
+		v = m[k]
+	}
+	s, ok := v.(string)
+	if !ok || s == "__fn__" {
+		t.Fatalf("catalogue %v is not a plain string: %v", path, v)
+	}
+	return s
+}
+
+// ---- HTML helpers -----------------------------------------------------------------------------
+
+func parseRepoHTML(t *testing.T, rel string) *html.Node {
+	t.Helper()
+	f, err := os.Open(filepath.Join("..", "..", filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := html.Parse(f)
+	if err != nil {
+		t.Fatalf("%s: %v", rel, err)
+	}
+	return doc
+}
+
+func walk(n *html.Node, f func(*html.Node)) {
+	if n.Type == html.ElementNode {
+		f(n)
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		walk(c, f)
+	}
+}
+
+func children(n *html.Node, tags ...string) []*html.Node {
+	var out []*html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && slices.Contains(tags, c.Data) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func firstElement(n *html.Node, tag string) *html.Node {
+	var found *html.Node
+	walk(n, func(e *html.Node) {
+		if found == nil && e != n && e.Data == tag {
+			found = e
+		}
+	})
+	return found
+}
+
+func hasClass(n *html.Node, class string) bool {
+	v, _ := attr(n, "class")
+	return slices.Contains(strings.Fields(v), class)
+}
+
+func hasAncestorClass(n *html.Node, class string) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.Type == html.ElementNode && hasClass(p, class) {
+			return true
+		}
+	}
+	return false
+}
+
+// pageFacts is what one page of the site says about itself.
+type pageFacts struct {
+	lang       string
+	skeleton   []string // the block structure: tags with their ids, classes and data attributes
+	links      []string // every href of an <a>, but the language switch's, as it would read in English
+	rawLinks   []string // the same, as written
+	code       []string // the text of every <code> and <pre>
+	scripts    []string
+	alternates []string // hreflang=href of the <link rel=alternate>
+	switches   []*html.Node
+}
+
+var blockTags = map[string]bool{
+	"main": true, "header": true, "footer": true, "section": true, "aside": true, "nav": true, "details": true, "summary": true,
+	"h1": true, "h2": true, "h3": true, "h4": true, "p": true, "ul": true, "ol": true, "li": true, "dl": true, "dt": true, "dd": true,
+	"table": true, "caption": true, "thead": true, "tbody": true, "tr": true, "th": true, "td": true, "pre": true, "form": true,
+	"button": true, "select": true, "option": true, "input": true, "label": true,
+}
+
+// normaliseLink maps a link of a Japanese page to the English page it stands for.
+func normaliseLink(href string) string {
+	if href == "/ja" {
+		return "/"
+	}
+	if rest, ok := strings.CutPrefix(href, "/ja/"); ok {
+		return "/" + rest
+	}
+	return href
+}
+
+func readFacts(t *testing.T, rel string) pageFacts {
+	t.Helper()
+	doc := parseRepoHTML(t, rel)
+	var p pageFacts
+	walk(doc, func(n *html.Node) {
+		switch n.Data {
+		case "html":
+			p.lang, _ = attr(n, "lang")
+		case "a":
+			href, ok := attr(n, "href")
+			if !ok {
+				return
+			}
+			if hasClass(n, "lang-switch") {
+				p.switches = append(p.switches, n)
+				return
+			}
+			p.rawLinks = append(p.rawLinks, href)
+			p.links = append(p.links, normaliseLink(href))
+		case "code", "pre":
+			if n.Data == "code" && n.Parent != nil && n.Parent.Data == "pre" {
+				return // the <pre> already holds it
+			}
+			p.code = append(p.code, textOf(n))
+		case "script":
+			src, _ := attr(n, "src")
+			p.scripts = append(p.scripts, src)
+		case "link":
+			if rel, _ := attr(n, "rel"); rel == "alternate" {
+				l, _ := attr(n, "hreflang")
+				h, _ := attr(n, "href")
+				p.alternates = append(p.alternates, l+"="+h)
+			}
+		}
+		if blockTags[n.Data] {
+			s := n.Data
+			if id, ok := attr(n, "id"); ok {
+				s += "#" + id
+			}
+			if c, ok := attr(n, "class"); ok {
+				s += "." + strings.Join(strings.Fields(c), ".")
+			}
+			for _, a := range n.Attr {
+				if strings.HasPrefix(a.Key, "data-") || a.Key == "type" || a.Key == "value" || a.Key == "scope" {
+					s += "[" + a.Key + "=" + a.Val + "]"
+				}
+			}
+			p.skeleton = append(p.skeleton, s)
+		}
+	})
+	return p
+}
+
+// ---- the pages in both languages --------------------------------------------------------------
+
+func TestJapanesePagesMirrorTheEnglishOnes(t *testing.T) {
+	for name, path := range languagePages {
+		t.Run(name, func(t *testing.T) {
+			en, ja := readFacts(t, pagePathOf("en", name)), readFacts(t, pagePathOf("ja", name))
+			if en.lang != "en" || ja.lang != "ja" {
+				t.Errorf("<html lang>: en page %q, ja page %q", en.lang, ja.lang)
+			}
+			if !slices.Equal(en.skeleton, ja.skeleton) {
+				t.Errorf("the structure differs:\n%s", diff(en.skeleton, ja.skeleton))
+			}
+			// Same links (the ja ones read as English), same sections and anchors.
+			if a, b := sorted(en.links), sorted(ja.links); !slices.Equal(a, b) {
+				t.Errorf("the links differ:\n%s", diff(a, b))
+			}
+			// Code, field names and examples are not translated: byte for byte the same.
+			if only, extra := multisetDiff(en.code, ja.code); len(only)+len(extra) > 0 {
+				t.Errorf("the code differs: only in en %q, only in ja %q", only, extra)
+			}
+			if !slices.Equal(en.scripts, ja.scripts) {
+				t.Errorf("scripts: en %v, ja %v", en.scripts, ja.scripts)
+			}
+			// hreflang: the same three alternates on both pages, whatever the page's own language.
+			want := []string{"en=" + siteURL + path, "ja=" + siteURL + "/ja" + path, "x-default=" + siteURL + path}
+			for lang, p := range map[string]pageFacts{"en": en, "ja": ja} {
+				if got := sorted(p.alternates); !slices.Equal(got, sorted(want)) {
+					t.Errorf("%s page: alternates %v, want %v", lang, got, want)
+				}
+			}
+			// The switch leads to the other language's page, and says so.
+			for lang, p := range map[string]pageFacts{"en": en, "ja": ja} {
+				if len(p.switches) != 1 {
+					t.Fatalf("%s page has %d language switches", lang, len(p.switches))
+				}
+				href, _ := attr(p.switches[0], "href")
+				hl, _ := attr(p.switches[0], "hreflang")
+				wantHref, wantLang := "/ja"+path, "ja"
+				if lang == "ja" {
+					wantHref, wantLang = path, "en"
+				}
+				if href != wantHref || hl != wantLang {
+					t.Errorf("%s page: switch is %q (%q), want %q (%q)", lang, href, hl, wantHref, wantLang)
+				}
+			}
+			// A link inside a page stays in the page's language.
+			for _, l := range en.rawLinks {
+				if strings.HasPrefix(l, "/ja") {
+					t.Errorf("English page links into /ja/: %s", l)
+				}
+			}
+			for _, l := range ja.rawLinks {
+				if strings.HasPrefix(l, "/") && !strings.HasPrefix(l, "/ja/") && !isSharedPath(l) {
+					t.Errorf("Japanese page leaves /ja/: %s", l)
+				}
+			}
+		})
+	}
+}
+
+// isSharedPath is a path both languages serve from the same file: assets and data.
+func isSharedPath(p string) bool {
+	for _, prefix := range []string{"/assets/", "/v0/", "/schema/"} {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// multisetDiff returns what a has that b lacks, and the reverse, counting repeats.
+func multisetDiff(a, b []string) (onlyA, onlyB []string) {
+	count := map[string]int{}
+	for _, s := range a {
+		count[s]++
+	}
+	for _, s := range b {
+		count[s]--
+	}
+	for s, n := range count {
+		for ; n > 0; n-- {
+			onlyA = append(onlyA, s)
+		}
+		for ; n < 0; n++ {
+			onlyB = append(onlyB, s)
+		}
+	}
+	slices.Sort(onlyA)
+	slices.Sort(onlyB)
+	return
+}
+
+func diff(a, b []string) string {
+	var sb strings.Builder
+	n := max(len(a), len(b))
+	shown := 0
+	for i := 0; i < n && shown < 8; i++ {
+		var x, y string
+		if i < len(a) {
+			x = a[i]
+		}
+		if i < len(b) {
+			y = b[i]
+		}
+		if x != y {
+			fmt.Fprintf(&sb, "  #%d en: %q\n       ja: %q\n", i, x, y)
+			shown++
+		}
+	}
+	return sb.String()
+}
+
+// The labels the static pages repeat are the catalogue's: the badges, the filters, the legend.
+func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
+	cats := loadCatalogues(t)
+	for _, lang := range []string{"en", "ja"} {
+		t.Run(lang, func(t *testing.T) {
+			cat := cats[lang]
+			doc := parseRepoHTML(t, pagePathOf(lang, "home"))
+			badges, options, legends := 0, 0, 0
+			walk(doc, func(n *html.Node) {
+				switch {
+				case n.Data == "span" && hasClass(n, "badge"):
+					for _, c := range strings.Fields(mustAttr(n, "class")) {
+						if tier, ok := strings.CutPrefix(c, "tier-"); ok {
+							badges++
+							if got, want := textOf(n), cat.str(t, "tiers", tier); got != want {
+								t.Errorf("badge %s reads %q, the catalogue %q", tier, got, want)
+							}
+						}
+					}
+				case n.Data == "option" && n.Parent != nil && n.Parent.Data == "select":
+					group := map[string]string{"tier": "tierOptions", "auth": "authOptions"}[mustAttr(n.Parent, "id")]
+					options++
+					if got, want := textOf(n), cat.str(t, group, mustAttr(n, "value")); got != want {
+						t.Errorf("%s option %q reads %q, the catalogue %q", group, mustAttr(n, "value"), got, want)
+					}
+				case n.Data == "div" && n.Parent != nil && hasClass(n.Parent, "legend"):
+					legends++
+					dt, dd := firstElement(n, "dt"), firstElement(n, "dd")
+					tier := strings.TrimPrefix(mustAttr(firstElement(dt, "span"), "class"), "badge tier-")
+					if got, want := textOf(dd), cat.str(t, "tierMeaning", tier); got != want {
+						t.Errorf("legend %s reads %q, the catalogue %q", tier, got, want)
+					}
+				}
+			})
+			if badges != 4 || options != 10 || legends != 4 {
+				t.Errorf("found %d tier badges, %d filter options, %d legend rows; want 4, 10, 4", badges, options, legends)
+			}
+		})
+	}
+}
+
+func mustAttr(n *html.Node, key string) string {
+	v, _ := attr(n, key)
+	return v
+}
+
+// The 404 page serves both languages, whatever the address: each in its own section, each
+// linking within its language.
+func TestNotFoundPageHasBothLanguages(t *testing.T) {
+	doc := parseRepoHTML(t, "site/404.html")
+	langs := map[string][]string{}
+	walk(doc, func(n *html.Node) {
+		if n.Data != "section" {
+			return
+		}
+		lang := mustAttr(n, "lang")
+		walk(n, func(a *html.Node) {
+			if a.Data == "a" {
+				langs[lang] = append(langs[lang], mustAttr(a, "href"))
+			}
+		})
+	})
+	if len(langs["en"]) == 0 || len(langs["ja"]) == 0 {
+		t.Fatalf("404.html needs a section for each language: %v", langs)
+	}
+	for _, l := range langs["ja"] {
+		if !strings.HasPrefix(l, "/ja/") {
+			t.Errorf("Japanese part of 404.html links to %s", l)
+		}
+	}
+	for _, l := range langs["en"] {
+		if strings.HasPrefix(l, "/ja") {
+			t.Errorf("English part of 404.html links to %s", l)
+		}
+	}
+}
+
+// ---- the host's rules ---------------------------------------------------------------------------
+
+// sitePages lists every HTML page of the site as the address it is served at.
+func sitePages(t *testing.T) []string {
+	t.Helper()
+	var pages []string
+	root := filepath.Join("..", "..", "site")
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(p) != ".html" {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if rel == "404.html" {
+			return nil
+		}
+		pages = append(pages, "/"+strings.TrimSuffix(rel, "index.html"))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(pages, "/ja/") || !slices.Contains(pages, "/ja/facts/") {
+		t.Fatalf("site pages %v lack the Japanese ones", pages)
+	}
+	return pages
+}
+
+// matches is how _routes.json and _headers write a path: exact, or a prefix ending in "*".
+func matches(pattern, path string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
+		return strings.HasPrefix(path, prefix)
+	}
+	return pattern == path
+}
+
+func TestJapanesePagesAreStaticAndCachedLikeTheEnglishOnes(t *testing.T) {
+	var routes struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	}
+	readRepoJSON(t, "site/_routes.json", &routes)
+	headers, err := os.ReadFile(filepath.Join("..", "..", "site", "_headers"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rule is a path line, then its indented headers.
+	type rule struct {
+		pattern string
+		headers []string
+	}
+	var rules []rule
+	for _, line := range strings.Split(string(headers), "\n") {
+		switch {
+		case strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "":
+		case strings.HasPrefix(line, " "):
+			rules[len(rules)-1].headers = append(rules[len(rules)-1].headers, strings.TrimSpace(line))
+		default:
+			rules = append(rules, rule{pattern: strings.TrimSpace(line)})
+		}
+	}
+	for _, page := range sitePages(t) {
+		for _, inc := range routes.Include {
+			if matches(inc, page) {
+				t.Errorf("_routes.json includes %q: %s would reach a Function", inc, page)
+			}
+		}
+		// Exactly one rule sets Cache-Control (two would be joined with a comma), and it is a
+		// revalidating one, like the English pages'.
+		var cache []string
+		for _, r := range rules {
+			for _, h := range r.headers {
+				if strings.HasPrefix(h, "Cache-Control:") && matches(r.pattern, page) {
+					cache = append(cache, r.pattern+" "+h)
+				}
+			}
+		}
+		if len(cache) != 1 || !strings.Contains(cache[0], "must-revalidate") {
+			t.Errorf("%s: Cache-Control rules %v, want exactly one that revalidates", page, cache)
+		}
+	}
+	// The policy has no room for inline code, so no page may need it.
+	csp := ""
+	for _, r := range rules {
+		for _, h := range r.headers {
+			if strings.HasPrefix(h, "Content-Security-Policy:") {
+				csp = h
+			}
+		}
+	}
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") {
+		t.Errorf("CSP changed: %s", csp)
+	}
+}
+
+func TestNoPageNeedsInlineScriptOrStyle(t *testing.T) {
+	err := filepath.WalkDir(filepath.Join("..", "..", "site"), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(p) != ".html" {
+			return err
+		}
+		rel, _ := filepath.Rel(filepath.Join("..", "..", "site"), p)
+		walk(parseRepoHTML(t, "site/"+filepath.ToSlash(rel)), func(n *html.Node) {
+			if n.Data == "style" {
+				t.Errorf("%s: <style> is blocked by the CSP", rel)
+			}
+			if n.Data == "script" {
+				if src, ok := attr(n, "src"); !ok || !strings.HasPrefix(src, "/assets/") {
+					t.Errorf("%s: <script> must be a file under /assets/ (src %q)", rel, src)
+				}
+			}
+			for _, a := range n.Attr {
+				if a.Key == "style" || strings.HasPrefix(a.Key, "on") {
+					t.Errorf("%s: <%s %s> is inline code", rel, n.Data, a.Key)
+				}
+			}
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

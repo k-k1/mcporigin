@@ -11,9 +11,11 @@ import (
 	"golang.org/x/net/html"
 )
 
-// The facts page (site/facts/index.html) explains the facts and tiers for people. These tests keep
-// it in step with schema/feed.schema.json: the page names every fact letter, result, tier and
-// auth kind the schema has, and nothing the schema does not.
+// The facts pages (site/facts/index.html and its Japanese twin site/ja/facts/index.html) explain
+// the facts and tiers for people. These tests keep each in step with schema/feed.schema.json: the
+// page names every fact letter, result, tier and auth kind the schema has, and nothing the schema
+// does not, and with the language's catalogue (site/assets/i18n), which every other page takes its
+// labels from.
 
 func readRepoJSON(t *testing.T, rel string, v any) {
 	t.Helper()
@@ -71,9 +73,9 @@ type pageNames struct {
 	auths   []string
 }
 
-func readPage(t *testing.T) pageNames {
+func readPage(t *testing.T, rel string, cat catalogue) pageNames {
 	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "site", "facts", "index.html"))
+	f, err := os.Open(filepath.Join("..", "..", filepath.FromSlash(rel)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +106,11 @@ func readPage(t *testing.T) pageNames {
 					t.Errorf("the heading of fact %s shows %q", section, got)
 				}
 			}
+			if n.Data == "section" && section != "" {
+				if got, want := sectionHeading(n), section+" "+cat.str(t, "facts", section, "name"); got != want {
+					t.Errorf("fact %s: the heading is %q, the catalogue says %q", section, got, want)
+				}
+			}
 			if r, ok := attr(n, "data-result"); ok {
 				if section == "" {
 					t.Errorf("data-result %q outside a fact section", r)
@@ -114,8 +121,8 @@ func readPage(t *testing.T) pageNames {
 				p.results[section] = append(p.results[section], r)
 			}
 			if v, ok := attr(n, "data-tier"); ok {
-				if got := headingText(n); !strings.EqualFold(got, v) {
-					t.Errorf("tier %q is headed %q", v, got)
+				if got, want := headingText(n), cat.str(t, "tiers", v); got != want {
+					t.Errorf("tier %q is headed %q, the catalogue labels it %q", v, got, want)
 				}
 				p.tiers = append(p.tiers, v)
 			}
@@ -189,10 +196,18 @@ func obj(t *testing.T, v any, path ...string) map[string]any {
 }
 
 func TestFactsPageMatchesSchema(t *testing.T) {
+	for _, lang := range []string{"en", "ja"} {
+		t.Run(lang, func(t *testing.T) {
+			factsPageMatchesSchema(t, pagePathOf(lang, "facts"), loadCatalogues(t)[lang])
+		})
+	}
+}
+
+func factsPageMatchesSchema(t *testing.T, rel string, cat catalogue) {
 	var schema map[string]any
 	readRepoJSON(t, "schema/feed.schema.json", &schema)
 	defs := obj(t, schema, "$defs")
-	page := readPage(t)
+	page := readPage(t, rel, cat)
 
 	// Fact letters: the catalog's results are keyed by letter, the full facts by name, and each
 	// name's description says its letter ("N.").
@@ -240,23 +255,50 @@ func TestFactsPageMatchesSchema(t *testing.T) {
 			t.Errorf("id %q appears %d times", id, n)
 		}
 	}
+
+	// The summary table names every fact as the catalogue does, and each fact's link says the same.
+	doc := parseRepoHTML(t, rel)
+	rows := 0
+	walk(doc, func(n *html.Node) {
+		if n.Data != "tr" || !hasAncestorClass(n, "summary") {
+			return
+		}
+		cells := children(n, "th", "td")
+		if len(cells) != 3 {
+			return
+		}
+		a := firstElement(cells[0], "a")
+		if a == nil {
+			return
+		}
+		rows++
+		letter := textOf(a)
+		name := cat.str(t, "facts", letter, "name")
+		if got := textOf(cells[1]); got != name {
+			t.Errorf("summary row %s names the fact %q, the catalogue %q", letter, got, name)
+		}
+		if got, _ := attr(a, "aria-label"); got != letter+" "+name {
+			t.Errorf("summary row %s: aria-label %q, want %q", letter, got, letter+" "+name)
+		}
+	})
+	if rows != len(page.facts) {
+		t.Errorf("the summary table has %d facts, the page %d", rows, len(page.facts))
+	}
 }
 
-// The server page's facts table links each fact to its section; the table is built in
-// common.js, so the link's shape is checked there.
-func TestServerPageLinksFactsToTheirSections(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "site", "assets", "common.js"))
-	if err != nil {
-		t.Fatal(err)
+// sectionHeading is a fact section's h2 as read: "N Namespace".
+func sectionHeading(section *html.Node) string {
+	h2 := firstElement(section, "h2")
+	if h2 == nil {
+		return ""
 	}
-	if !strings.Contains(string(b), "`/facts/#${letter}`") {
-		t.Error("factsTable in common.js does not link each fact's letter to /facts/#<letter>")
-	}
+	return strings.Join(strings.Fields(textOf(h2)), " ")
 }
 
 // /facts/ is a static file: the Function only answers the paths _routes.json includes. A site
 // that carries the page must assemble with a feed without a collision.
 func TestFactsPageIsStatic(t *testing.T) {
+	// The Japanese page is as static, and both are carried by the assembled site.
 	var routes struct {
 		Include []string `json:"include"`
 		Exclude []string `json:"exclude"`
@@ -274,7 +316,9 @@ func TestFactsPageIsStatic(t *testing.T) {
 	if _, err := assemble(out, filepath.Join("..", "..", "site"), pub); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(out, "facts", "index.html")); err != nil {
-		t.Error(err)
+	for _, rel := range []string{"facts/index.html", "ja/facts/index.html"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(rel))); err != nil {
+			t.Error(err)
+		}
 	}
 }
