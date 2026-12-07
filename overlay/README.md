@@ -1,9 +1,10 @@
 # Reviewing the overlay
 
-`organisations.json` is an input to the facts: an entry makes its remotes `first-party` relative to
-the organisation (O) and puts them on the shortlist whatever their domain ranks, lets a token from
-any of its domains pass R for the others, and warns about others that claim or imitate its brand
-(C, L). So every entry is reviewed by a person, in a pull request. Nothing is added automatically.
+`organisations.json` is an input to the facts. A remote whose namespace, host and issuer all match
+an organisation passes O and is `first-party` relative to it, and it is on the shortlist whatever its
+domain ranks if it meets the shortlist's other conditions (a recent usable reading among them). An
+entry also lets a token from any of its domains pass R for the others, and warns about others that
+claim or imitate its brand (C, L). So every entry is reviewed by a person, in a pull request. Nothing is added automatically.
 `SPEC.md` is the contract for what an entry does; this file says what it takes to add one.
 
 ## Where candidates come from

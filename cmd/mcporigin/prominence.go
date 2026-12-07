@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,9 +40,14 @@ func runProminence(ctx context.Context, args []string) error {
 func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, declined []overlay.Declined, now time.Time, warn io.Writer) (*feed.Shortlist, *feed.Candidates) {
 	var l prominence.List
 	if err := readJSON(path, &l); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		var typeErr *json.UnmarshalTypeError
+		switch {
+		case errors.Is(err, os.ErrNotExist):
 			fmt.Fprintf(warn, "publish: warning: no prominence list at %s; shortlist not published\n", path)
-		} else {
+		case errors.As(err, &typeErr):
+			// The error quotes the value, which may be a rank.
+			fmt.Fprintf(warn, "publish: warning: prominence list at %s has a value of the wrong type; shortlist not published\n", path)
+		default:
 			fmt.Fprintf(warn, "publish: warning: prominence list: %v; shortlist not published\n", err)
 		}
 		return nil, nil

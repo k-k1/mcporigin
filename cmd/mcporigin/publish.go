@@ -36,6 +36,11 @@ func runPublish(args []string) error {
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
 
+	// An earlier run's candidates must not pass for this run's when it writes none.
+	if err := os.Remove(*candPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "publish: warning: earlier overlay candidates not removed: %v\n", err)
+	}
+
 	var entries []registry.Entry
 	if err := readJSON(*regPath, &entries); err != nil {
 		return err

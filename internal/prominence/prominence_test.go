@@ -120,3 +120,24 @@ func TestValidateAndAge(t *testing.T) {
 		t.Error("a nil list ranks a domain")
 	}
 }
+
+// The run's log shows these errors, and no rank is published: neither a ranked domain with its
+// rank nor a line of the downloaded list may be in them.
+func TestErrorsHoldNoRanks(t *testing.T) {
+	l := &List{Source: Source, ID: "AB12C", Date: "2026-12-06", Top: 100000, Ranks: map[string]int{"secret.com": 100001}}
+	errs := []error{l.Validate()}
+	for _, csv := range []string{"54321,secret.com,extra\nsecret.com\n", "x54321,secret.com\n", "0,secret.com\n"} {
+		_, err := Parse(strings.NewReader(csv), 100000)
+		errs = append(errs, err)
+	}
+	for _, err := range errs {
+		if err == nil {
+			t.Fatal("a bad list was accepted")
+		}
+		for _, not := range []string{"secret", "54321", "100001"} {
+			if strings.Contains(err.Error(), not) {
+				t.Errorf("%q in %q", not, err)
+			}
+		}
+	}
+}

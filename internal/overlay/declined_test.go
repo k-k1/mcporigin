@@ -98,3 +98,48 @@ func TestDeclinedSchema(t *testing.T) {
 		}
 	}
 }
+
+// What the schema rejects, loading rejects too: otherwise a misspelt key would silently bring every
+// declined domain back, or an entry would apply although the file is not what the schema allows.
+// The schema is checked on the same documents, so that the two cannot drift apart unnoticed.
+func TestLoadDeclinedRejectsWhatTheSchemaRejects(t *testing.T) {
+	schema, err := jsonschema.NewCompiler().Compile(filepath.Join("..", "..", "schema", "declined.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := func(old, new string) string { return `{"declined":[` + strings.Replace(good, old, new, 1) + `]}` }
+	for _, doc := range []string{
+		`null`,
+		`[]`,
+		`{}`,
+		`{"declined":null}`,
+		`{"declined":{}}`,
+		`{"decliend":[]}`,
+		`{"Declined":[]}`,
+		`{"declined":[],"extra":1}`,
+		`{"$schema":1,"declined":[]}`,
+		`{"$schema":null,"declined":[]}`,
+		`{"declined":[null]}`,
+		entry(`"reason"`, `"note":"x","reason"`),
+		entry(`"reason"`, `"Reason"`),
+		entry(`"A reseller."`, `1`),
+		entry(`"A reseller."`, `null`),
+		entry(`example.com`, `ex_ample.com`),
+		entry(`example.com`, `-example.com`),
+	} {
+		var v any
+		if err := json.Unmarshal([]byte(doc), &v); err != nil {
+			t.Fatal(err)
+		}
+		if schema.Validate(v) == nil {
+			t.Errorf("the schema accepts %s", doc)
+		}
+		p := filepath.Join(t.TempDir(), "declined.json")
+		if err := os.WriteFile(p, []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := LoadDeclined(p, &Overlay{}); err == nil || got != nil {
+			t.Errorf("loading accepts %s", doc)
+		}
+	}
+}

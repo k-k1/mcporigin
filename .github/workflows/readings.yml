@@ -115,7 +115,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, os
           if not os.path.exists("data/overlay-candidates.json"):
-              print("\nNo overlay candidates (no usable prominence list; see the publish step).")
+              print("\nNo overlay candidates file (see the publish step).")
               raise SystemExit
           f = json.load(open("data/overlay-candidates.json"))
           p, cands = f["prominence"], f["candidates"]

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -146,5 +147,18 @@ func TestProminenceDefaultDepth(t *testing.T) {
 	}
 	if asked != "/download/AB12C/100000" || l.Top != 100000 || l.Rank("d100000.com") != 100000 {
 		t.Errorf("asked %s, top %d", asked, l.Top)
+	}
+}
+
+// A cached list whose rank is not an integer: the JSON error would quote the number.
+func TestLoadShortlistWarningHoldsNoRanks(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "prominence.json")
+	if err := os.WriteFile(p, []byte(`{"source":"tranco","ranks":{"secret.com":54321.5}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var w bytes.Buffer
+	sl, _ := loadShortlist(p, nil, &overlay.Overlay{}, nil, time.Now(), &w)
+	if sl != nil || !strings.Contains(w.String(), "warning") || strings.Contains(w.String(), "54321") || strings.Contains(w.String(), "secret") {
+		t.Errorf("shortlist %v, warning %q", sl != nil, w.String())
 	}
 }

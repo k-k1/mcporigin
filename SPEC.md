@@ -257,7 +257,8 @@ rank among their listed remotes, then name. A server lists only its listed remot
 *When there is no usable list.* The list's top 100,000 (for the overlay candidates, below; the
 shortlist uses its top 10,000) is downloaded on each run and kept between runs. A list created more
 than 30 days before the publication, or none, publishes no `shortlist.json` (and no `shortlist` in
-`/v0/origin.json`) and writes no overlay candidates; the rest of the feed is published as usual.
+`/v0/origin.json`) and writes no overlay candidates, removing an earlier run's file; the rest of
+the feed is published as usual.
 
 *Overlay candidates.* The shortlist's depth leaves out services that belong in the overlay, so the
 candidates have their own. Every run with a usable list also writes, outside the feed, each
@@ -278,7 +279,8 @@ cached list does not go that deep) and holds no ranks. The daily run shows the c
 the repository. A person reviews candidates for the overlay ([`overlay/README.md`](overlay/README.md)),
 whose brand terms then strengthen C and L; nothing is added automatically. The declined list is no
 input to any fact, tier or the shortlist, so it is not part of `organisations.json`, whose hash the
-feed states. A declined file that cannot be used is a warning and declines nothing.
+feed states. A declined file that cannot be used (`schema/declined.schema.json` rejects it, say) is
+a warning and declines nothing.
 
 Measured on the readings of run 47832038163 with Tranco list `8PN5V`, nothing declined: 363
 domains (380 servers, 408 remotes), 299 of them with an OAuth remote. At the shortlist's depth

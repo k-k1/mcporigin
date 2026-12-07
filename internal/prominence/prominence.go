@@ -75,6 +75,8 @@ func (l *List) Age(now time.Time) (time.Duration, error) {
 }
 
 // Validate checks a loaded list: a hand-edited or truncated file must not shape the shortlist.
+// No error of this package names a ranked domain or its rank: the run's log shows them, and no rank
+// is published.
 func (l *List) Validate() error {
 	switch {
 	case l.Source != Source:
@@ -87,9 +89,9 @@ func (l *List) Validate() error {
 	if _, err := time.Parse(time.DateOnly, l.Date); err != nil {
 		return fmt.Errorf("prominence list date %q: %w", l.Date, err)
 	}
-	for d, r := range l.Ranks {
+	for _, r := range l.Ranks {
 		if r < 1 || r > l.Top {
-			return fmt.Errorf("prominence list %s: %s has rank %d, outside 1..%d", l.ID, d, r, l.Top)
+			return fmt.Errorf("prominence list %s has a rank outside 1..%d", l.ID, l.Top)
 		}
 	}
 	return nil
@@ -179,7 +181,7 @@ func Parse(r io.Reader, top int) (map[string]int, error) {
 		rs, d, ok := strings.Cut(line, ",")
 		rank, err := strconv.Atoi(rs)
 		if !ok || err != nil || rank < 1 {
-			return nil, fmt.Errorf("line %d: %q is not rank,domain", n, line)
+			return nil, fmt.Errorf("line %d is not rank,domain", n)
 		}
 		if rank > top {
 			continue

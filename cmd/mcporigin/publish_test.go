@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -243,12 +244,15 @@ func TestPublishOverlayCandidates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	publish := func(declined string) string {
-		if err := runPublish([]string{
+	args := func(list, declined string) []string {
+		return []string{
 			"-registry", path("registry.json"), "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
-			"-readings", path("readings.json"), "-prominence", path("prominence.json"), "-declined", declined,
+			"-readings", path("readings.json"), "-prominence", list, "-declined", declined,
 			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"),
-		}); err != nil {
+		}
+	}
+	publish := func(declined string) string {
+		if err := runPublish(args(path("prominence.json"), declined)); err != nil {
 			t.Fatal(err)
 		}
 		b, err := os.ReadFile(path("overlay-candidates.json"))
@@ -271,5 +275,32 @@ func TestPublishOverlayCandidates(t *testing.T) {
 	}
 	if got := publish(path("no-such-file.json")); !strings.Contains(got, "declined-co.com") {
 		t.Errorf("with no declined file: %s", got)
+	}
+	// A file the schema rejects is not applied in part, and the feed is still published.
+	if err := os.WriteFile(path("bad.json"), []byte(`{"declined":[{"domain":"declined-co.com","date":"2026-12-08","reason":"x","extra":1}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := publish(path("bad.json")); !strings.Contains(got, "declined-co.com") {
+		t.Errorf("with a bad declined file: %s", got)
+	}
+
+	// A run into the same output that has no candidates leaves no earlier run's file behind.
+	for name, list := range map[string]*prominence.List{
+		"no list":  nil,
+		"old list": {Source: prominence.Source, ID: "AB12C", Date: "2026-01-01", Top: 10, Ranks: map[string]int{"kept-co.com": 1}},
+	} {
+		publish(path("declined.json"))
+		p := path(name + ".json")
+		if list != nil {
+			if err := writeJSON(p, list); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := runPublish(args(p, path("declined.json"))); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path("overlay-candidates.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: the earlier candidates file is still there (%v)", name, err)
+		}
 	}
 }
