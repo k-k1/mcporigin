@@ -19,7 +19,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.6-draft"
+const SpecVersion = "0.7-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -164,6 +164,7 @@ type OutcomeError struct {
 // in the order given. Readings are keyed by the raw remote URL, as read stores them.
 func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*reading.Reading) []Server {
 	var out []Server
+	read := judge.ReadURLs(entries)
 	for _, e := range entries {
 		s := Server{
 			Server: ServerJSON{
@@ -180,7 +181,7 @@ func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*r
 			if rem.Type != "streamable-http" {
 				continue
 			}
-			s.Meta.Origin.Remotes = append(s.Meta.Origin.Remotes, judgeRemote(e, i, rem, ov, readings[rem.URL]))
+			s.Meta.Origin.Remotes = append(s.Meta.Origin.Remotes, judgeRemote(e, i, rem, ov, readings[rem.URL], read))
 		}
 		if len(s.Meta.Origin.Remotes) > 0 {
 			out = append(out, s)
@@ -189,7 +190,7 @@ func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*r
 	return out
 }
 
-func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading) RemoteOrigin {
+func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading, read judge.ReadSet) RemoteOrigin {
 	// The judgement sees the reading as it may be published: an issuer is redacted like any URL,
 	// and an error is reduced to its kind, because both reach facts' details and reasons.
 	var safe *reading.Reading
@@ -209,7 +210,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 		}
 		safe = &c
 	}
-	res := judge.Judge(e, rem, ov, safe)
+	res := judge.Judge(e, rem, ov, safe, read)
 	ro := RemoteOrigin{
 		Index: index, URL: RedactURL(rem.URL), Tier: res.Tier, Auth: res.Auth,
 		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, ReadAt: res.ReadAt, Reading: outcome,

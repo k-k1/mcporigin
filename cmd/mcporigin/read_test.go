@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/judge"
 	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/reading"
 	"github.com/k-k1/mcporigin/internal/registry"
@@ -51,6 +53,69 @@ func TestScheduleClasses(t *testing.T) {
 	for u, c := range want {
 		if g, ok := got[u]; !ok || g != c {
 			t.Errorf("%s: class %v (scheduled %v), want %v", u, g, ok, c)
+		}
+	}
+}
+
+// TestNotReadIsScheduled pins SPEC.md, Readings against "Why a remote is unconfirmed": a remote
+// published (publish) or counted (judge) as not-read is one read will select, and the others that
+// miss only an issuer say why no reading will come.
+func TestNotReadIsScheduled(t *testing.T) {
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := func(name, status, url string) registry.Entry {
+		return registry.Entry{Name: name, Status: status, Remotes: []registry.Remote{{Type: "streamable-http", URL: url}}}
+	}
+	entries := []registry.Entry{
+		entry("com.example/active", "active", "https://mcp.example.com/mcp"),
+		entry("com.example/duplicate", "active", "https://mcp.example.com/mcp"),
+		entry("com.example/shared", "deprecated", "https://mcp.example.com/mcp"),
+		entry("com.example/deprecated", "deprecated", "https://old.example.com/mcp"),
+		entry("com.example/variable", "active", "https://mcp.example.com/{tenant}"),
+	}
+	want := map[string]string{
+		"com.example/active":     judge.UnconfirmedNotRead,
+		"com.example/duplicate":  judge.UnconfirmedNotRead,
+		"com.example/shared":     judge.UnconfirmedNotRead,
+		"com.example/deprecated": judge.UnconfirmedStatus,
+		"com.example/variable":   judge.UnconfirmedIssuerUnknown,
+	}
+
+	scheduled := map[string]bool{}
+	for _, d := range schedule(entries, ov, map[string]reading.Reading{}, time.Now()) {
+		scheduled[d.url] = true
+	}
+	for _, s := range feed.Build(entries, ov, nil) {
+		r := s.Meta.Origin.Remotes[0]
+		if r.UnconfirmedBy != want[s.Server.Name] {
+			t.Errorf("publish: %s: unconfirmedBy %q, want %q", s.Server.Name, r.UnconfirmedBy, want[s.Server.Name])
+		}
+		if r.UnconfirmedBy == judge.UnconfirmedNotRead && !scheduled[r.URL] {
+			t.Errorf("%s: not-read, but %s is not scheduled", s.Server.Name, r.URL)
+		}
+	}
+
+	dir := t.TempDir()
+	path := func(n string) string { return filepath.Join(dir, n) }
+	if err := writeJSON(path("registry.json"), entries); err != nil {
+		t.Fatal(err)
+	}
+	if err := runJudge([]string{"--registry", path("registry.json"), "--overlay", filepath.Join("..", "..", "overlay", "organisations.json"),
+		"--readings", path("readings.json"), "--out", path("origin.json"), "--summary", path("summary.json")}); err != nil {
+		t.Fatal(err)
+	}
+	var res []originEntry
+	if err := readJSON(path("origin.json"), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != len(entries) {
+		t.Fatalf("judge: %d servers, want %d", len(res), len(entries))
+	}
+	for _, e := range res {
+		if got := e.Remotes[0].UnconfirmedBy; got != want[e.Name] {
+			t.Errorf("judge: %s: unconfirmedBy %q, want %q", e.Name, got, want[e.Name])
 		}
 	}
 }

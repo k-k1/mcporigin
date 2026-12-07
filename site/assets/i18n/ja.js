@@ -43,7 +43,7 @@ export default {
   unconfirmedBy: {
     "status-not-active": {
       label: "ステータスが active 以外",
-      meaning: "名前とホスト（または組織）は揃っていますが、Registry のステータスが active ではありません（deprecated、その他のステータス、またはステータスなし）。",
+      meaning: "名前とホスト（または組織）は揃っていますが、Registry のステータスが active ではありません（deprecated、その他のステータス、またはステータスなし）。mcporigin がチェックするのは active なサーバーの URL だけです。",
     },
     "github-namespace": {
       label: "GitHub の名前空間",
@@ -55,7 +55,7 @@ export default {
     },
     "issuer-unknown": {
       label: "認可サーバー不明",
-      meaning: "チェックはしましたが、認可サーバーを特定できませんでした。接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、または OAuth のメタデータが有効でなかったためです。",
+      meaning: "認可サーバーを特定できません。チェックしたが接続できなかった、エラーや OAuth のチャレンジなしの拒否が返った、OAuth のメタデータが有効でなかった、または URL に変数があるためチェックしていません。",
     },
     "host-not-in-namespace": {
       label: "ホストが名前空間の外",

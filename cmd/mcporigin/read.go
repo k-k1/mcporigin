@@ -167,16 +167,13 @@ func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]re
 	seen := map[string]bool{}
 	var q []due
 	for _, e := range entries {
-		if e.Status != "active" {
-			continue
-		}
 		d, gh := judge.NamespaceDomain(e.Name)
 		for _, rem := range e.Remotes {
-			if rem.Type != "streamable-http" || seen[rem.URL] || strings.Contains(rem.URL, "{") {
+			if judge.NotReadable(e, rem) != "" || seen[rem.URL] {
 				continue
 			}
 			u, err := url.Parse(rem.URL)
-			if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+			if err != nil {
 				continue
 			}
 			seen[rem.URL] = true

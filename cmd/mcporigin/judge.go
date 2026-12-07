@@ -64,13 +64,14 @@ func runJudge(args []string) error {
 
 	sum := summary{Tiers: map[string]int{}, Auth: map[string]int{}, Reasons: map[string]int{}, Unconfirmed: map[string]int{}, Organisations: map[string][]string{}}
 	var res []originEntry
+	read := judge.ReadURLs(entries)
 	for _, e := range entries {
 		oe := originEntry{Name: e.Name, Version: e.Version, Status: e.Status}
 		for _, rem := range e.Remotes {
 			if rem.Type != "streamable-http" {
 				continue
 			}
-			r := judge.Judge(e, rem, ov, byURL[rem.URL])
+			r := judge.Judge(e, rem, ov, byURL[rem.URL], read)
 			oe.Remotes = append(oe.Remotes, r)
 			sum.Remotes++
 			if r.ReadAt != "" {

@@ -38,13 +38,16 @@ const (
 // Why a remote is unconfirmed (Result.UnconfirmedBy), in the order SPEC.md tries them. The values
 // are a stable interface: a client may count and filter by them.
 const (
-	// UnconfirmedStatus: everything but the Registry status would make the remote first-party.
+	// UnconfirmedStatus: the Registry status is not active, and everything else would make the
+	// remote first-party, or only an issuer is missing and the remote is never read.
 	UnconfirmedStatus = "status-not-active"
 	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
 	UnconfirmedGitHub = "github-namespace"
-	// UnconfirmedNotRead: the remote has not been read, and a reading could bind it.
+	// UnconfirmedNotRead: the remote has not been read yet, read selects its URL, and an issuer
+	// would bind it.
 	UnconfirmedNotRead = "not-read"
-	// UnconfirmedIssuerUnknown: it was read, but no issuer could be told.
+	// UnconfirmedIssuerUnknown: no issuer could be told: it was read without finding one, or its
+	// URL is never read.
 	UnconfirmedIssuerUnknown = "issuer-unknown"
 	// UnconfirmedHost: the host is not within the namespace's domain (or is not known).
 	UnconfirmedHost = "host-not-in-namespace"
@@ -249,8 +252,10 @@ func within(host, d string) bool {
 	return host == d || strings.HasSuffix(host, "."+d)
 }
 
-// Judge computes one remote's result.
-func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading) Result {
+// Judge computes one remote's result. read is ReadURLs of the list e comes from: it tells whether a
+// remote that e itself does not get read is read for another entry with the same URL. With nil,
+// only e's own remote counts.
+func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading, read ReadSet) Result {
 	res := Result{URL: rem.URL, Auth: AuthOf(rd)}
 	f := &res.Facts
 	if rd != nil {
@@ -312,12 +317,17 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Fail, Detail: host + " is not within " + d, Host: host, NamespaceDomain: d}
 	}
 
+	notReadable := NotReadable(e, rem)
+	selected := notReadable == "" || read[rem.URL]
+
 	issuerReg := ""
 	switch {
 	case hostVar || host == "":
 		f.R = Fact{Result: Unknown}
-	case rd == nil:
+	case rd == nil && selected:
 		f.R = Fact{Result: Unknown, Detail: "not read yet"}
+	case rd == nil:
+		f.R = Fact{Result: Unknown, Detail: "not read: " + notReadable}
 	case rd.Issuer == "" && !rd.Challenge && len(rd.AuthorizationServers) == 0:
 		// "No OAuth" is a finding only when the remote actually answered. An unreachable remote,
 		// a gateway error or a rate limit says nothing about its authentication.
@@ -370,7 +380,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
 	if res.Tier == TierUnconfirmed {
-		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, rd != nil)
+		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, rd != nil, selected)
 	}
 	return res
 }
@@ -715,7 +725,7 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 // unconfirmedBy says why a remote whose tier is unconfirmed is not first-party: the first of
 // SPEC.md's reasons that holds. The reasons partition the tier, so every unconfirmed remote has
 // exactly one.
-func unconfirmedBy(f *Facts, isGitHub, read bool) string {
+func unconfirmedBy(f *Facts, isGitHub, hasReading, selected bool) string {
 	switch {
 	case f.O.Result == Pass || (f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)):
 		// Bound by an organisation or by its namespace: only S keeps it from first-party.
@@ -726,10 +736,18 @@ func unconfirmedBy(f *Facts, isGitHub, read bool) string {
 		return UnconfirmedGitHub
 	case f.R.Result == Unknown && (f.H.Result == Pass || f.O.Result == Unknown):
 		// An issuer would bind it: the namespace's host, or the organisation's.
-		if read {
+		switch {
+		case hasReading:
+			return UnconfirmedIssuerUnknown
+		case selected:
+			return UnconfirmedNotRead
+		case f.S.Result != Pass:
+			// No reading will come, and S alone already keeps it from first-party.
+			return UnconfirmedStatus
+		default:
+			// Active, but never read (a variable in the URL's path or query): no issuer can be told.
 			return UnconfirmedIssuerUnknown
 		}
-		return UnconfirmedNotRead
 	default:
 		return UnconfirmedHost
 	}

@@ -841,7 +841,7 @@ func TestSchemaLookalike(t *testing.T) {
 		"https://git--hub.example/mcp":   "confusable",
 		"https://stripe-payments.io/mcp": "brandTerm",
 	} {
-		r := judge.Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil)
+		r := judge.Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil, nil)
 		if r.Facts.L.Match != match || r.Facts.L.Term == "" {
 			t.Errorf("%s: L %+v, want %s with a term", url, r.Facts.L, match)
 		}

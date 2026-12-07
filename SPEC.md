@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.6-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.7-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -27,7 +27,7 @@ client that re-checks, follow it.
   `https` on the remote's own host. Redirects are never followed, and only public addresses are
   dialled.
 
-Only `streamable-http` remotes are read. A remote whose URL contains a variable is not read. When the variable is in the host, H and R are
+Not every remote is read (Readings, Which remotes are read). When a variable is in the host, H and R are
 `unknown`; O, C and L are judged from the inputs that are known.
 
 ## Definitions
@@ -118,15 +118,16 @@ more reads the facts, which are published. The first that holds, in this order:
 
 | `unconfirmedBy` | Condition |
 |---|---|
-| `status-not-active` | Everything but S would make the remote `first-party`: O passes, or N and H pass and R passes or is `n/a`. S is not `pass`: the entry is `deprecated`, or has a status the Registry did not use before, or none. |
+| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass and R passes or is `n/a`), or only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: its URL is not one that is read (Readings). |
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
-| `not-read` | R is `unknown`, the remote has no reading, and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
-| `issuer-unknown` | The same, with a reading that selected no issuer: the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata. |
+| `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
+| `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable in the path or query. `readAt` is present only in the first case. |
 | `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
 
 The order puts first what makes the remote bound but for its status, then the cause that a reading
-cannot lift: a `deprecated` remote that is bound is `status-not-active`, one that is also unread
-is `not-read`, and an `io.github.*` one is `github-namespace` unless O passes for the overlay's account.
+cannot lift: a `deprecated` remote that is bound is `status-not-active`, and so is one that is
+unread and will stay so (one whose URL an `active` entry also publishes is `not-read` until that
+reading is taken); and an `io.github.*` one is `github-namespace` unless O passes for the overlay's account.
 
 **`io.github.*` is not made bindable** (decision 2026-12-06). The namespace proves which GitHub
 account published the entry, not who runs the host, and there is no domain to compare the host with.
@@ -150,6 +151,13 @@ Measured on the same feed (60,835 remotes, 47,524 `unconfirmed`):
 | `status-not-active` | 21 | 21 |
 
 ## Readings
+
+**Which remotes are read.** A remote is read when its server is `active`, its type is
+`streamable-http`, and its URL is `https`, has a host and contains no variable (`{`) anywhere. A
+URL is read once however many entries publish it, and the reading is used for each of them,
+whatever their status. A remote whose URL no entry gets read this way is never read: its
+`unconfirmedBy` is never `not-read`. A reading taken while an entry was `active` is kept for as
+long as the Registry lists the URL, but is not renewed once no entry gets the URL read.
 
 - No credentials, no sign-in, no tool calls. A User-Agent names mcporigin and links here.
 - One reading per host at a time, a second between readings of the same host, and at most 20
@@ -558,6 +566,10 @@ existing field, so `schemaVersion` stays 3.
 Counting the overlay's shared platforms as suffixes (spec `0.6-draft`) changed values, not fields:
 `hostDomain` and `issuerDomain` of a tenant name its subdomain, and a name on an IP wildcard
 platform is an IP literal with neither, so `schemaVersion` stays 3.
+
+Giving `not-read` only to remotes that are read (spec `0.7-draft`) changed values, not fields:
+unread remotes that no run reads moved to `status-not-active` or `issuer-unknown`, whose
+conditions widened to hold them, and no remote changed tier. `schemaVersion` stays 3.
 
 Adding `unconfirmedBy` to a remote (pages, shards, the catalog and the Functions' answers, which
 return an entry as stored) changed no existing field either: it is an optional field, present
