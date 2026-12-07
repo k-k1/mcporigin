@@ -125,17 +125,25 @@ func TestWorkflowReadingsCacheKeyNamesTheAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps := 0
+	found := map[string]int{}
 	for _, step := range strings.Split(string(b), "\n      - ") {
-		if !strings.Contains(step, "uses: actions/cache/") || !strings.Contains(step, "path: data/readings.json\n") {
+		if !strings.Contains(step, "path: data/readings.json\n") || !strings.Contains(step, "uses: actions/cache/") {
 			continue
 		}
-		steps++
+		// A fragment holding several steps would let one step's lines answer for another's.
+		if strings.Count(step, "uses:") != 1 {
+			t.Fatalf("cannot tell the workflow's steps apart:\n%s", step)
+		}
+		for _, action := range []string{"restore", "save"} {
+			if strings.Contains(step, "uses: actions/cache/"+action+"@") {
+				found[action]++
+			}
+		}
 		if !strings.Contains(step, "\n          key: readings-${{ github.run_id }}-${{ github.run_attempt }}\n") {
 			t.Errorf("readings cache key does not name the attempt:\n%s", step)
 		}
 	}
-	if steps != 2 {
-		t.Fatalf("want a restore and a save step for the readings, found %d", steps)
+	if found["restore"] != 1 || found["save"] != 1 {
+		t.Fatalf("want one restore and one save step for the readings, found %v", found)
 	}
 }
