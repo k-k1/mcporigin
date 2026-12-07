@@ -3,7 +3,7 @@
 //
 // Every snippet carries the remote URL as published (redacted, SPEC.md "Redaction"), nothing else:
 // no header, no token, no environment variable. Each client's format was checked against its
-// current official documentation on 2026-12-06:
+// current official documentation on 2026-12-06 (Antigravity CLI on 2026-12-07):
 //
 //   Claude Code     https://code.claude.com/docs/en/mcp
 //                   `claude mcp add --transport http <name> <url>` (a `--transport http` server is
@@ -20,9 +20,14 @@
 //   Codex CLI       https://developers.openai.com/codex/mcp
 //                   `~/.codex/config.toml` or `.codex/config.toml`: [mcp_servers.<name>] url = "…"
 //                   (a Streamable HTTP server is the one with `url`.)
+//   Antigravity CLI https://antigravity.google/docs/mcp/?tab=cli
+//                   `agy mcp add <name> <url>` adds to `~/.gemini/config/mcp_config.json`; an
+//                   http(s) target is detected as `http`. By hand: `mcpServers.<name>.serverUrl`
+//                   there or in `<workspace>/.agents/mcp_config.json` (`httpUrl` is not supported).
 //   Gemini CLI      https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md
-//                   `.gemini/settings.json` or `~/.gemini/settings.json`: `mcpServers.<name>.httpUrl`
-//                   is the Streamable HTTP endpoint (`url` would mean SSE).
+//   (note only)     `.gemini/settings.json`: `mcpServers.<name>.httpUrl`. No tab: since 2026-06-18
+//                   it serves only Enterprise/Standard licences and paid API keys
+//                   (https://github.com/google-gemini/gemini-cli/discussions/27274).
 //
 // Only streamable-http remotes get snippets, which is all the feed reads. Every client above can
 // take a remote URL, so none is left out.
@@ -218,15 +223,16 @@ export const CLIENTS = [
     build: (name, url) => `[mcp_servers.${name}]\nurl = ${tomlString(url)}`,
   },
   {
-    id: "gemini",
-    label: "Gemini CLI",
-    lang: "json",
-    // Gemini CLI replaces $NAME (and ${NAME}, already percent-encoded here) in every settings string
-    // with the user's environment value (packages/cli/src/utils/envVarResolver.ts: /\$(\w+)/).
-    // Rewriting "$" as %24 would change the URL (RFC 3986 2.2), so a URL with that form gets no
-    // Gemini snippet; any other "$" is left as published.
+    id: "antigravity",
+    label: "Antigravity CLI",
+    lang: "sh",
+    // The Antigravity docs (above) say nothing either way about expanding $NAME in mcp_config.json
+    // or in `agy mcp add`. Gemini CLI, which the note also serves, does replace it with the user's
+    // environment value (packages/cli/src/utils/envVarResolver.ts: /\$(\w+)/), so a URL with that
+    // form gets no snippet. ${NAME} is already percent-encoded here, and rewriting "$" as %24 would
+    // change the URL (RFC 3986 2.2); any other "$" is left as published.
     refuse: (u) => (/\$\w/.test(u.url) ? ["envVar"] : null),
-    build: (name, url) => jsonText({ mcpServers: { [name]: { httpUrl: url } } }),
+    build: (name, url) => `agy mcp add ${shellQuote(name)} ${shellQuote(url)}`,
   },
 ];
 

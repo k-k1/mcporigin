@@ -49,8 +49,8 @@ test("clientName: sanitising, collapse, trim, length, fallback", () => {
 
 
 function shellArgs(cmd, dir) {
-  // `claude` is replaced by a function that prints its arguments NUL-separated.
-  const res = spawnSync("sh", ["-c", `claude() { printf '%s\\0' "$@"; }\n${cmd}`], { cwd: dir, encoding: "utf8" });
+  // `claude` and `agy` are replaced by a function that prints its arguments NUL-separated.
+  const res = spawnSync("sh", ["-c", `claude() { printf '%s\\0' "$@"; }\nagy() { claude "$@"; }\n${cmd}`], { cwd: dir, encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   return res.stdout.split("\0").slice(0, -1);
 }
@@ -106,9 +106,9 @@ test("snippets: a URL with shell-special but valid characters survives every for
     assert.deepEqual(shellArgs(byId(b, "claude-code").text, dir), ["mcp", "add", "--transport", "http", "my-mcp", url]);
     assert.deepEqual(JSON.parse(byId(b, "vscode").text), { servers: { "my-mcp": { type: "http", url } } });
     assert.deepEqual(JSON.parse(byId(b, "cursor").text), { mcpServers: { "my-mcp": { url } } });
-    assert.equal(byId(b, "gemini").text, null); // "$x" is a Gemini variable
-    const g = urlOnlyDollar;
-    assert.deepEqual(JSON.parse(byId(buildSnippets("com.example/my-mcp", remote(g)), "gemini").text), { mcpServers: { "my-mcp": { httpUrl: g } } });
+    assert.equal(byId(b, "antigravity").text, null); // "$x" looks like a variable
+    const noVar = byId(buildSnippets("com.example/my-mcp", remote(urlOnlyDollar)), "antigravity");
+    assert.deepEqual(shellArgs(noVar.text, dir), ["mcp", "add", "my-mcp", urlOnlyDollar]);
     assert.deepEqual(readTomlSnippet(byId(b, "codex").text), { name: "my-mcp", url });
     assert.equal(byId(b, "claude-desktop").text, url);
     assert.deepEqual(readdirSync(dir), []);
@@ -149,22 +149,43 @@ test("urlState: the scheme is case-insensitive and lower-cased", () => {
   assert.equal(urlState("https://sample.example:0443/mcp").port, "443");
 });
 
-test("Gemini CLI: ${NAME} is safe because its braces are encoded", () => {
-  const g = byId(buildSnippets("a/b", remote("https://h.example/${HOME}")), "gemini");
-  assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, "https://h.example/$%7BHOME%7D");
+test("Antigravity CLI: an agy mcp add line, quoted as the Claude Code one", () => {
+  const plain = byId(buildSnippets("com.atlassian/atlassian-mcp-server", remote("https://mcp.atlassian.com/v2/mcp")), "antigravity");
+  assert.equal(plain.label, "Antigravity CLI");
+  assert.equal(plain.lang, "sh");
+  assert.equal(plain.text, "agy mcp add atlassian-mcp-server https://mcp.atlassian.com/v2/mcp");
+  const quoted = byId(buildSnippets("a/b", remote("https://h.example/mcp?x=1&y=2")), "antigravity");
+  assert.equal(quoted.text, "agy mcp add b 'https://h.example/mcp?x=1&y=2'");
 });
 
-test("Gemini CLI: a URL Gemini would expand gets no snippet; other $ stays as published", () => {
+test("Antigravity CLI: the note names the file and serverUrl, and httpUrl for Gemini CLI", () => {
+  for (const lang of ["en", "ja"]) {
+    const { where } = byId(buildSnippets("a/b", remote("https://h.example/mcp"), lang), "antigravity");
+    for (const part of ["POSIX", "~/.gemini/config/mcp_config.json", ".agents/mcp_config.json", "serverUrl", "Gemini CLI", ".gemini/settings.json", "httpUrl"]) assert.ok(where.includes(part), `${lang} ${part}`);
+  }
+});
+
+test("Antigravity CLI: ${NAME} is safe because its braces are encoded", () => {
+  const a = byId(buildSnippets("a/b", remote("https://h.example/${HOME}")), "antigravity");
+  assert.equal(a.text, "agy mcp add b 'https://h.example/$%7BHOME%7D'");
+});
+
+test("Antigravity CLI: a URL with $NAME gets no snippet; other $ stays as published", () => {
   for (const u of ["https://h.example/$HOME/mcp", "https://h.example/mcp?k=$SECRET&x=$A$B", "https://h.example/$_x", "https://h.example/a$1"]) {
-    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
-    assert.equal(g.text, null, u);
-    assert.match(g.blocked, /environment/, u);
+    const a = byId(buildSnippets("a/b", remote(u)), "antigravity");
+    assert.equal(a.text, null, u);
+    assert.match(a.blocked, /environment/, u);
     for (const id of ["claude-code", "vscode", "cursor", "codex"]) assert.notEqual(byId(buildSnippets("a/b", remote(u)), id).text, null, id);
   }
-  for (const u of ["https://h.example/mcp$", "https://h.example/a$/b", "https://h.example/mcp?k=$&x=$-1", "https://h.example/$$"]) {
-    const g = byId(buildSnippets("a/b", remote(u)), "gemini");
-    assert.equal(g.blocked, null, u);
-    assert.equal(JSON.parse(g.text).mcpServers.b.httpUrl, u, "the URL is not changed");
+  const dir = mkdtempSync(join(tmpdir(), "snip-"));
+  try {
+    for (const u of ["https://h.example/mcp$", "https://h.example/a$/b", "https://h.example/mcp?k=$&x=$-1", "https://h.example/$$"]) {
+      const a = byId(buildSnippets("a/b", remote(u)), "antigravity");
+      assert.equal(a.blocked, null, u);
+      assert.deepEqual(shellArgs(a.text, dir), ["mcp", "add", "b", u], "the URL is not changed");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -203,13 +224,13 @@ test("Claude Desktop / claude.ai: only https on port 443; the other clients are 
     const d = byId(x, "claude-desktop");
     assert.equal(d.text, null, u);
     assert.match(d.blocked, /port 443|https/, u);
-    for (const id of ["claude-code", "vscode", "cursor", "codex", "gemini"]) assert.ok(byId(x, id).text.includes(u.replace(/%/g, "")), `${id} ${u}`);
+    for (const id of ["claude-code", "vscode", "cursor", "codex", "antigravity"]) assert.ok(byId(x, id).text.includes(u.replace(/%/g, "")), `${id} ${u}`);
   }
 });
 
 test("all six clients, in order, with the published URL and no credentials", () => {
   const b = buildSnippets("com.example/my-mcp", remote("https://h.example/mcp"));
-  assert.deepEqual(b.snippets.map((s) => s.id), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "gemini"]);
+  assert.deepEqual(b.snippets.map((s) => s.id), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "antigravity"]);
   for (const s of b.snippets) {
     assert.ok(s.text.includes("https://h.example/mcp"), s.id);
     assert.ok(s.where && s.label, s.id);
