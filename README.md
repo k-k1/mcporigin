@@ -21,6 +21,8 @@ first-party, or why it is not.
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`
 > and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
+Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applications](https://zenn.dev/kk1/articles/07e2e6b9eb04e4) — why it exists and how it checks who runs a server.
+
 ## What it is not
 
 - **Not a replacement for the Registry.** Server listings stay in the Registry. mcporigin
