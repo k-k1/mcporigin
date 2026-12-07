@@ -89,8 +89,16 @@
       </select>
     </div>
   </form>
+  <div id="views" class="views" hidden>
+    <p class="view-buttons" role="group" aria-label="View">
+      <button type="button" data-view="shortlist" aria-pressed="false">Shortlist</button>
+      <button type="button" data-view="first-party" aria-pressed="false">All first-party</button>
+      <button type="button" data-view="all" aria-pressed="false">All tiers</button>
+    </p>
+    <p class="muted">The shortlist holds first-party remotes of organisations mcporigin knows and of popular domains. It selects what to show first: popular does not mean safe, and it never changes a tier. <a href="/docs/#shortlist">About the shortlist</a></p>
+  </div>
   <div class="scope">
-    <p>The list holds the <em>notable</em> remotes: first-party, third-party and warnings of active and deprecated servers.</p>
+    <p id="notable-note">The list holds the <em>notable</em> remotes: first-party, third-party and warnings of active and deprecated servers.</p>
     <button id="load-all" type="button" disabled>Search all servers <span id="all-size" class="muted"></span></button>
     <p id="all-note" class="muted" aria-live="polite"></p>
   </div>

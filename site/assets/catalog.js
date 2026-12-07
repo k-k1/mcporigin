@@ -1,8 +1,10 @@
 // The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
 // in v0/origin.json) only when the reader asks for every server, because they are several times
-// the size and most visits never need them.
+// the size and most visits never need them. v0/shortlist.json, when published, orders the list and
+// is the view it opens on (shortlist.js, filters.js).
 import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
-import { fromLink, chooseTier, chooseReason, loaded, linkParams } from "./filters.js";
+import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
+import { loadShortlist, entryFor, orderMatches, sameRemote, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -10,6 +12,7 @@ import { initLanguage, refreshSwitch } from "./lang.js";
 const T = strings();
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
+const SHORTLIST_WAIT = 3000; // ms a list waits for the optional shortlist once its own data is there
 
 const form = document.getElementById("filters");
 const qInput = document.getElementById("q");
@@ -24,6 +27,9 @@ const allBtn = document.getElementById("load-all");
 const allNote = document.getElementById("all-note");
 const allSize = document.getElementById("all-size");
 const pubInfo = document.getElementById("pub-info");
+const views = document.getElementById("views");
+const viewButtons = [...views.querySelectorAll("button[data-view]")];
+const notableNote = document.getElementById("notable-note");
 
 const state = {
   servers: [], // {name, title, status, remotes, haystack}
@@ -31,11 +37,14 @@ const state = {
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
   all: false,
+  shortlist: null, // shortlist.js's index, only of the publication that is listed
+  listed: 0, // servers of the list with a shortlisted remote; none means no shortlist view or order
+  view: "", // the reader's choice: "shortlist", "list" or none
   matches: [],
   shown: 0,
 };
 
-// Default order: first-party servers of an overlay organisation first (O passes, so the tier is
+// Default order: shortlisted servers first, in the shortlist's order (apply), then first-party servers of an overlay organisation first (O passes, so the tier is
 // relative to the organisation), then other first-party servers, then warnings, then third-party,
 // each by name, so the list opens on the services a reader is most likely looking for, with
 // warnings next. A server ranks by its best remote.
@@ -57,6 +66,7 @@ function readParams() {
   qInput.value = p.get("q") || "";
   showFilters(fromLink(p.get("tier"), p.get("why")));
   if (AUTH_KINDS.includes(p.get("auth"))) authSel.value = p.get("auth");
+  if (["shortlist", "list"].includes(p.get("view"))) state.view = p.get("view");
 }
 
 function writeParams() {
@@ -66,6 +76,7 @@ function writeParams() {
   if (tier) p.set("tier", tier);
   if (authSel.value) p.set("auth", authSel.value);
   if (why) p.set("why", why);
+  if (state.view) p.set("view", state.view);
   const qs = p.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
   refreshSwitch();
@@ -83,16 +94,44 @@ function apply() {
   const tier = tierSel.value;
   const auth = authSel.value;
   const why = whySel.value;
-  state.matches = [];
+  const only = showsShortlist();
+  const matches = [];
   for (const s of state.servers) {
     if (!terms.every((t) => s.haystack.includes(t))) continue;
-    const remotes = s.remotes.filter((r) => remoteMatches(r, tier, auth, why));
-    if (remotes.length) state.matches.push({ s, remotes });
+    let remotes = s.remotes.filter((r) => remoteMatches(r, tier, auth, why));
+    const entries = remotes.map((r) => entryFor(state.shortlist, s.name, r));
+    const position = entries.find(Boolean)?.position ?? Infinity;
+    if (only) remotes = remotes.filter((_, i) => entries[i]);
+    if (remotes.length) matches.push({ s, remotes, position });
   }
+  state.matches = orderMatches(matches);
   state.shown = 0;
   list.replaceChildren();
+  showViews(only);
   render();
   writeParams();
+}
+
+function showsShortlist() {
+  return shortlistView({ available: state.listed > 0, choice: state.view, query: qInput.value.trim(), auth: authSel.value, all: state.all, filters: state.filters });
+}
+
+// showViews marks the view that is shown. The sentence about the notable list is not true of the
+// shortlist alone.
+function showViews(only) {
+  views.hidden = state.listed === 0;
+  notableNote.hidden = only;
+  const { tier, why, pendingTier, pendingWhy } = state.filters;
+  const unfiltered = !tier && !why && !pendingTier && !pendingWhy;
+  const pressed = only ? "shortlist" : tier === "first-party" ? "first-party" : unfiltered ? "all" : "";
+  for (const b of viewButtons) b.setAttribute("aria-pressed", String(b.dataset.view === pressed));
+}
+
+// viewChosen is a view button: the shortlist, every first-party remote, or every tier.
+function viewChosen(view) {
+  state.view = view === "shortlist" ? "shortlist" : "list";
+  showFilters(chooseTier({ ...state.filters, why: "" }, view === "first-party" ? "first-party" : ""));
+  apply();
 }
 
 function render() {
@@ -102,8 +141,10 @@ function render() {
   list.append(frag);
   state.shown = end;
   const remotes = state.matches.reduce((n, m) => n + m.remotes.length, 0);
-  const scope = state.all ? T.catalog.scopeAll : T.catalog.scopeNotable;
-  status.textContent = T.catalog.status(count(state.matches.length, T.catalog.server), count(remotes, T.catalog.remote), scope, state.servers.length, end);
+  const only = showsShortlist();
+  const scope = only ? T.catalog.scopeShortlist : state.all ? T.catalog.scopeAll : T.catalog.scopeNotable;
+  const among = only ? state.listed : state.servers.length;
+  status.textContent = T.catalog.status(count(state.matches.length, T.catalog.server), count(remotes, T.catalog.remote), scope, among, end);
   more.hidden = end >= state.matches.length;
 }
 
@@ -118,30 +159,42 @@ function serverCard({ s, remotes }) {
       // The catalog's remote and notable.json's have the same facts (their results); a notable
       // remote adds why its tier is what it is and what its reading got. Values and details are
       // on the server's page for both.
-      const full = state.notable.get(`${s.name}#${r.index}`);
+      const notable = state.notable.get(`${s.name}#${r.index}`);
+      // Only for the remote the list matched on: otherwise what is shown is that one itself.
+      const full = notable && sameRemote(notable, r) ? notable : null;
       const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: serverHref(s.name), text: T.catalog.serverPage })));
-      return remoteBlock(full || r, { note });
+      return remoteBlock(full || r, { note, listedBy: entryFor(state.shortlist, s.name, r)?.listedBy });
     })));
 }
 
-// reloadNotable fetches notable.json past the browser's cache and keeps its full entries only if
-// it is now the publication at; otherwise it drops them.
+// reloadNotable fetches notable.json past the browser's cache and returns its index only if it is
+// now the publication at and can be read whole. It changes nothing: the list on the page is still
+// the old publication's.
 async function reloadNotable(at) {
   try {
     const nd = await fetchJSON("/v0/notable.json", { cache: "reload" });
-    if (nd.info.generatedAt === at) {
-      indexNotable(nd);
-      return;
-    }
+    if (nd.info.generatedAt === at) return indexNotable(nd);
   } catch {}
-  state.notable.clear();
-  state.notableAt = "";
+  return null;
 }
 
+// indexNotable maps a notable.json's remotes; it throws on one it cannot read.
 function indexNotable(nd) {
-  state.notable.clear();
-  for (const s of nd.servers) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
-  state.notableAt = nd.info.generatedAt;
+  const remotes = new Map();
+  for (const s of nd.servers) for (const r of s.remotes) remotes.set(`${s.name}#${r.index}`, r);
+  return { remotes, at: nd.info.generatedAt };
+}
+
+// useNotable keeps an index's full entries, or none.
+function useNotable(index) {
+  state.notable = index?.remotes || new Map();
+  state.notableAt = index?.at || "";
+}
+
+// useShortlist keeps a shortlist (or null) for the servers now listed.
+function useShortlist(shortlist) {
+  state.shortlist = shortlist;
+  state.listed = state.servers.filter((s) => s.remotes.some((r) => entryFor(shortlist, s.name, r))).length;
 }
 
 // fetchCatalog fetches v0/origin.json and every part it lists once, and returns {info, servers}
@@ -179,10 +232,19 @@ async function loadAll() {
     const at = dump.info.generatedAt;
     // notable.json can come from another publication than the catalog (a deploy between the
     // fetches, or separately cached copies). A stale notable entry must never stand in for a
-    // newer remote, so its reasons and reading are used only from the same publication.
-    if (at !== state.notableAt) await reloadNotable(at);
+    // newer remote, so its reasons and reading are used only from the same publication. The
+    // shortlist too: one of another publication is replaced or dropped.
+    const sameNotable = at === state.notableAt;
+    const [notable, shortlist] = await Promise.all([
+      sameNotable ? null : reloadNotable(at),
+      state.shortlist?.at === at ? state.shortlist : within(loadShortlist(at, fetchJSON, dump.info), SHORTLIST_WAIT),
+    ]);
+    // Everything of the page changes here at once: until now a redraw showed the old publication.
+    if (!sameNotable) useNotable(notable);
     state.servers = dump.servers.map(indexServer).sort(byRank);
     state.all = true;
+    useShortlist(shortlist);
+    if (state.view === "shortlist") state.view = ""; // "search all" means every server
     const opt = tierSel.querySelector('option[value="unconfirmed"]');
     opt.disabled = false;
     whySel.disabled = false;
@@ -265,14 +327,18 @@ async function main() {
   });
   more.addEventListener("click", render);
   allBtn.addEventListener("click", loadAll);
+  for (const b of viewButtons) b.addEventListener("click", () => viewChosen(b.dataset.view));
 
   // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were the catalog to
   // arrive first, the late notable response would replace the full list and its matched entries.
   status.textContent = T.catalog.loadingNotable;
+  const notable = fetchJSON("/v0/notable.json");
+  const shortlist = loadShortlist(notable.then((nd) => nd.info.generatedAt), fetchJSON);
   try {
-    const nd = await fetchJSON("/v0/notable.json");
-    indexNotable(nd);
+    const nd = await notable;
+    useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
+    useShortlist(await within(shortlist, SHORTLIST_WAIT));
     const i = nd.info;
     pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
     if (state.filters.pendingTier || state.filters.pendingWhy) {
