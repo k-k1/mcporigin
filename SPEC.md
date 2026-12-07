@@ -118,7 +118,7 @@ more reads the facts, which are published. The first that holds, in this order:
 
 | `unconfirmedBy` | Condition |
 |---|---|
-| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass and R passes or is `n/a`), or the namespace is not `io.github.*` (an unread one is `github-namespace`, the next row), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings; an `active` entry publishing the same URL would). |
+| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass and R passes or is `n/a`), or the namespace is not `io.github.*` (an unread one is `github-namespace`, the next row), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings: another entry publishing the same URL gets it read only when that entry meets every condition there). |
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
 | `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable. `readAt` is present only in the first case. |
@@ -126,7 +126,7 @@ more reads the facts, which are published. The first that holds, in this order:
 
 The order puts first what makes the remote bound but for its status, then the cause that a reading
 cannot lift: a `deprecated` remote that is bound is `status-not-active`, and so is one that is
-unread and will stay so (one whose URL an `active` entry also publishes is `not-read` until that
+unread and will stay so (one whose URL is read through another entry is `not-read` until that
 reading is taken); and an `io.github.*` one is `github-namespace` unless O passes for the overlay's account.
 
 **`io.github.*` is not made bindable** (decision 2026-12-06). The namespace proves which GitHub

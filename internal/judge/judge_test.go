@@ -590,4 +590,17 @@ func TestUnreadRemote(t *testing.T) {
 			t.Errorf("%s: %s by %q, R %q; want unconfirmed by %q, R %q", c.what, got.Tier, got.UnconfirmedBy, got.Facts.R.Detail, c.by, c.detail)
 		}
 	}
+
+	// Sharing with an active entry is not enough: that entry's remote must be one read selects.
+	rem.URL = "https://mcp.example.com/{tenant}"
+	old.Remotes, cur.Remotes = []registry.Remote{rem}, []registry.Remote{rem}
+	read := ReadURLs([]registry.Entry{old, cur})
+	for _, c := range []struct {
+		e  registry.Entry
+		by string
+	}{{old, UnconfirmedStatus}, {cur, UnconfirmedIssuerUnknown}} {
+		if got := Judge(c.e, rem, ov, nil, read); got.UnconfirmedBy != c.by {
+			t.Errorf("%s sharing a URL with a variable: %q, want %q", c.e.Name, got.UnconfirmedBy, c.by)
+		}
+	}
 }
