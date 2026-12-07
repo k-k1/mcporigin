@@ -117,3 +117,25 @@ func TestWorkflowPlatformCandidatesCannotStopDeploy(t *testing.T) {
 		t.Fatal("no step shows the shared platform candidates")
 	}
 }
+
+// A re-run keeps run_id: without the attempt the save is refused, and a restore key naming only the
+// run would prefix-match that run's older attempts ahead of newer runs' readings.
+func TestWorkflowReadingsCacheKeyNamesTheAttempt(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := 0
+	for _, step := range strings.Split(string(b), "\n      - ") {
+		if !strings.Contains(step, "uses: actions/cache/") || !strings.Contains(step, "path: data/readings.json\n") {
+			continue
+		}
+		steps++
+		if !strings.Contains(step, "\n          key: readings-${{ github.run_id }}-${{ github.run_attempt }}\n") {
+			t.Errorf("readings cache key does not name the attempt:\n%s", step)
+		}
+	}
+	if steps != 2 {
+		t.Fatalf("want a restore and a save step for the readings, found %d", steps)
+	}
+}

@@ -34,11 +34,15 @@ jobs:
       - run: go build -o mcporigin ./cmd/mcporigin
 
       # The readings are the state: rebuilding them from nothing takes days of daily runs.
+      # A re-run keeps run_id, so the key names the attempt: an existing entry cannot be saved over.
+      # The restore key must be one nothing has saved yet. A key is also matched as a prefix, before
+      # restore-keys, so readings-<run_id> would give a re-run of an older run that run's own state
+      # instead of the newest, and this run would then save it as the newest.
       - name: Restore readings
         uses: actions/cache/restore@v4
         with:
           path: data/readings.json
-          key: readings-${{ github.run_id }}
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: readings-
 
       - run: ./mcporigin sync
@@ -74,7 +78,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/readings.json
-          key: readings-${{ github.run_id }}
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
         run: |
