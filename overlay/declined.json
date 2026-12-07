@@ -1,4 +1,10 @@
 {
   "$schema": "../schema/declined.schema.json",
-  "declined": []
+  "declined": [
+    {
+      "domain": "hugedomains.com",
+      "date": "2026-12-08",
+      "reason": "A domain broker selling names from its own catalogue, not an organisation to add (SPEC.md, Shortlist, names it)."
+    }
+  ]
 }

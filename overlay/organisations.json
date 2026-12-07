@@ -2,6 +2,53 @@
   "$schema": "../schema/overlay.schema.json",
   "organisations": [
     {
+      "id": "amplitude",
+      "name": "Amplitude",
+      "domains": [
+        "amplitude.com"
+      ],
+      "brands": [
+        {
+          "term": "Amplitude",
+          "commonWord": true
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.amplitude/mcp-server at https://mcp.amplitude.com/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.amplitude.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Amplitude's documentation names https://mcp.amplitude.com/mcp and https://mcp.eu.amplitude.com/mcp.",
+          "url": "https://amplitude.com/docs/amplitude-ai/amplitude-mcp"
+        }
+      ]
+    },
+    {
+      "id": "appsflyer",
+      "name": "AppsFlyer",
+      "domains": [
+        "appsflyer.com"
+      ],
+      "brands": [
+        {
+          "term": "AppsFlyer"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.appsflyer/mcp at https://mcp.appsflyer.com/auth/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.appsflyer.com/."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "AppsFlyer's site presents its own MCP server (the page does not print the endpoint).",
+          "url": "https://www.appsflyer.com/products/agentic-ai/mcp/"
+        }
+      ]
+    },
+    {
       "id": "atlassian",
       "name": "Atlassian",
       "domains": [
@@ -26,6 +73,98 @@
       ]
     },
     {
+      "id": "canva",
+      "name": "Canva",
+      "domains": [
+        "canva.com"
+      ],
+      "brands": [
+        {
+          "term": "Canva",
+          "commonWord": true
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.canva.mcp/mcp at https://mcp.canva.com/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.canva.com."
+        }
+      ]
+    },
+    {
+      "id": "cloudinary",
+      "name": "Cloudinary",
+      "domains": [
+        "cloudinary.com"
+      ],
+      "github": [
+        "cloudinary"
+      ],
+      "brands": [
+        {
+          "term": "Cloudinary"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.cloudinary/asset-management-mcp at https://asset-management.mcp.cloudinary.com/mcp; the readings of 2026-12-06 show its PRM naming https://asset-management.mcp.cloudinary.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Cloudinary's documentation names the servers under mcp.cloudinary.com and links to repositories of the GitHub account cloudinary (github.com/cloudinary/cloudinary-go).",
+          "url": "https://cloudinary.com/documentation/cloudinary_llm_mcp"
+        }
+      ]
+    },
+    {
+      "id": "deepl",
+      "name": "DeepL",
+      "domains": [
+        "deepl.com"
+      ],
+      "brands": [
+        {
+          "term": "DeepL",
+          "commonWord": true
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.deepl/deepl at https://mcp.deepl.com/v1/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.deepl.com/."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "DeepL's developer documentation names https://mcp.deepl.com/v1/mcp.",
+          "url": "https://developers.deepl.com/docs/mcp"
+        }
+      ]
+    },
+    {
+      "id": "digitalocean",
+      "name": "DigitalOcean",
+      "domains": [
+        "digitalocean.com"
+      ],
+      "brands": [
+        {
+          "term": "DigitalOcean"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.digitalocean/mcp at https://mcp.digitalocean.com/mcp; the readings of 2026-12-07 show its PRM naming https://cloud.digitalocean.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "DigitalOcean's documentation names https://mcp.digitalocean.com/mcp.",
+          "url": "https://docs.digitalocean.com/reference/mcp/configure-mcp/"
+        }
+      ]
+    },
+    {
       "id": "figma",
       "name": "Figma",
       "domains": [
@@ -40,6 +179,29 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.figma.mcp/mcp at https://mcp.figma.com/mcp; its PRM names https://api.figma.com."
+        }
+      ]
+    },
+    {
+      "id": "fiverr",
+      "name": "Fiverr",
+      "domains": [
+        "fiverr.com"
+      ],
+      "brands": [
+        {
+          "term": "Fiverr"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.fiverr/mcp at https://mcp.fiverr.com/mcp; the readings of 2026-12-07 show its PRM naming https://auth.fiverr.com/oauth."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Fiverr's site names https://mcp.fiverr.com/mcp.",
+          "url": "https://www.fiverr.com/mcp"
         }
       ]
     },
@@ -62,6 +224,29 @@
         {
           "date": "2026-12-05",
           "note": "Registry io.github.github/github-mcp-server at https://api.githubcopilot.com/mcp/; its PRM names https://github.com/login/oauth. Without this entry no binding holds: the namespace is a GitHub account and the host is not under github.com."
+        }
+      ]
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab",
+      "domains": [
+        "gitlab.com"
+      ],
+      "brands": [
+        {
+          "term": "GitLab"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.gitlab/mcp at https://gitlab.com/api/v4/mcp; the readings of 2026-12-07 show its PRM naming https://gitlab.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "GitLab's documentation gives https://<instance>/api/v4/mcp, with gitlab.com as the instance on GitLab.com. gitlab.io, where users publish, is a public suffix and is not listed.",
+          "url": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/"
         }
       ]
     },
@@ -110,6 +295,55 @@
       ]
     },
     {
+      "id": "huggingface",
+      "name": "Hugging Face",
+      "domains": [
+        "huggingface.co"
+      ],
+      "brands": [
+        {
+          "term": "Hugging Face"
+        },
+        {
+          "term": "HuggingFace"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry co.huggingface/hf-mcp-server at https://huggingface.co/mcp?login; the readings of 2026-12-07 show its PRM naming https://huggingface.co."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Hugging Face's documentation names https://huggingface.co/mcp. hf.space, where users publish, is a public suffix and is not listed.",
+          "url": "https://huggingface.co/docs/hub/agents-mcp"
+        }
+      ]
+    },
+    {
+      "id": "jotform",
+      "name": "Jotform",
+      "domains": [
+        "jotform.com"
+      ],
+      "brands": [
+        {
+          "term": "Jotform"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.jotform/mcp at https://mcp.jotform.com/; the readings of 2026-12-07 show its PRM naming https://oauth2.jotform.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Jotform's developer pages name https://mcp.jotform.com.",
+          "url": "https://www.jotform.com/developers/mcp/"
+        }
+      ]
+    },
+    {
       "id": "linear",
       "name": "Linear",
       "domains": [
@@ -129,6 +363,32 @@
       ]
     },
     {
+      "id": "newrelic",
+      "name": "New Relic",
+      "domains": [
+        "newrelic.com"
+      ],
+      "brands": [
+        {
+          "term": "New Relic"
+        },
+        {
+          "term": "NewRelic"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.newrelic/mcp-server at https://mcp.newrelic.com/mcp; the readings of 2026-12-07 show its PRM naming https://oauth2.service.newrelic.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "New Relic's documentation names https://mcp.newrelic.com/mcp/ and the EU and JP hosts.",
+          "url": "https://docs.newrelic.com/docs/agentic-ai/mcp/setup/"
+        }
+      ]
+    },
+    {
       "id": "notion",
       "name": "Notion",
       "domains": [
@@ -143,6 +403,106 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.notion/mcp at https://mcp.notion.com/mcp; its PRM names https://mcp.notion.com."
+        }
+      ]
+    },
+    {
+      "id": "nvidia",
+      "name": "NVIDIA",
+      "domains": [
+        "nvidia.com"
+      ],
+      "brands": [
+        {
+          "term": "NVIDIA"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.nvidia.ngc.nsight.copilot.api/cuda-docs at https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs; the readings of 2026-12-06 show its PRM naming https://api.copilot.nsight.ngc.nvidia.com/."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "NVIDIA's developer site names https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs.",
+          "url": "https://developer.nvidia.com/nsight-ai"
+        }
+      ]
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "domains": [
+        "paypal.com"
+      ],
+      "brands": [
+        {
+          "term": "PayPal"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.paypal.mcp/mcp at https://mcp.paypal.com/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.paypal.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "PayPal's developer documentation names its remote server on mcp.paypal.com.",
+          "url": "https://developer.paypal.com/ai-tools/mcp-server"
+        }
+      ]
+    },
+    {
+      "id": "porkbun",
+      "name": "Porkbun",
+      "domains": [
+        "porkbun.com"
+      ],
+      "brands": [
+        {
+          "term": "Porkbun"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.porkbun/mcp at https://mcp.porkbun.com/mcp; the readings of 2026-12-07 show its PRM naming https://porkbun.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Porkbun's site names https://mcp.porkbun.com/mcp.",
+          "url": "https://porkbun.com/mcp"
+        }
+      ]
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "domains": [
+        "posthog.com"
+      ],
+      "github": [
+        "posthog"
+      ],
+      "brands": [
+        {
+          "term": "PostHog"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.posthog/mcp at https://mcp.posthog.com/mcp; the readings of 2026-12-07 show its PRM naming https://oauth.posthog.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "PostHog's documentation names https://mcp.posthog.com/mcp.",
+          "url": "https://posthog.com/docs/model-context-protocol"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "The GitHub organisation PostHog is verified for its domain (GitHub API is_verified; its website is https://posthog.com).",
+          "url": "https://github.com/PostHog"
         }
       ]
     },
@@ -166,6 +526,35 @@
       ]
     },
     {
+      "id": "typeform",
+      "name": "Typeform",
+      "domains": [
+        "typeform.com",
+        "typeform.eu"
+      ],
+      "brands": [
+        {
+          "term": "Typeform"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.typeform/typeform at https://api.typeform.com/mcp; the readings of 2026-12-06 show its PRM naming https://api.typeform.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Typeform's developer pages name https://api.typeform.com/mcp.",
+          "url": "https://www.typeform.com/developers/mcp/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "typeform.eu: Typeform's developer documentation names https://api.typeform.eu for accounts in its EU data center, and the Registry entry com.typeform/typeform, published under typeform.com, lists https://api.typeform.eu/mcp.",
+          "url": "https://www.typeform.com/developers/get-started/responses-data-center/"
+        }
+      ]
+    },
+    {
       "id": "vercel",
       "name": "Vercel",
       "domains": [
@@ -180,6 +569,29 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.vercel/vercel-mcp at https://mcp.vercel.com; its PRM names https://vercel.com. vercel.app is deliberately absent: it is a public suffix whose subdomains belong to Vercel's customers."
+        }
+      ]
+    },
+    {
+      "id": "wix",
+      "name": "Wix",
+      "domains": [
+        "wix.com"
+      ],
+      "brands": [
+        {
+          "term": "Wix"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.wix/mcp at https://mcp.wix.com/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.wix.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Wix's developer documentation names https://mcp.wix.com/mcp.",
+          "url": "https://dev.wix.com/docs/sdk/articles/use-the-wix-mcp/about-the-wix-mcp"
         }
       ]
     }
