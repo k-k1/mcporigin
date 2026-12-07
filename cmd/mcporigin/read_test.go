@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -180,5 +181,42 @@ func TestScheduleOrder(t *testing.T) {
 	}
 	if !slices.Equal(got, want[2:4]) {
 		t.Errorf("picked %v, want %v", got, want[2:4])
+	}
+}
+
+// TestPickBusyHost checks SPEC.md, Readings, on a host with more due than its limit: organisations'
+// daily re-reads leave one slot to a never-read remote, and re-reads that do not fit are dropped
+// from the last class up.
+func TestPickBusyHost(t *testing.T) {
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	picked := func(namespace string, daysAgo int, extra string, extraDaysAgo int) (n int, hasExtra bool) {
+		var es []registry.Entry
+		state := map[string]reading.Reading{}
+		add := func(name, url string, days int) {
+			es = append(es, registry.Entry{Name: name, Status: "active", Remotes: []registry.Remote{{Type: "streamable-http", URL: url}}})
+			if days > 0 {
+				state[url] = reading.Reading{URL: url, At: now.AddDate(0, 0, -days).Format(time.RFC3339)}
+			}
+		}
+		for i := range 20 {
+			add(fmt.Sprintf("%s/s%d", namespace, i), fmt.Sprintf("https://mcp.example.com/%d", i), daysAgo)
+		}
+		add("org.other/x", extra, extraDaysAgo)
+		_, byHost, n := pick(schedule(es, ov, state, now), 12000, 20)
+		for _, d := range byHost["mcp.example.com"] {
+			hasExtra = hasExtra || d.url == extra
+		}
+		return n, hasExtra
+	}
+	const extra = "https://mcp.example.com/extra"
+	if n, ok := picked("com.notion", 1, extra, 0); n != 20 || !ok {
+		t.Errorf("organisations' re-reads and one never-read: %d picked, never-read %v; want 20 with it", n, ok)
+	}
+	if n, ok := picked("com.example", 8, extra, 31); n != 20 || ok {
+		t.Errorf("candidates' re-reads and one other re-read: %d picked, other %v; want 20 without it", n, ok)
 	}
 }

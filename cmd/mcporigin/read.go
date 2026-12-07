@@ -147,16 +147,28 @@ func runRead(ctx context.Context, args []string) error {
 	return writeJSON(*statePath, out)
 }
 
-// pick takes up to max remotes off the queue, at most perHost per host, keeping the queue's order.
-// It returns the hosts in the order they were first picked, each with its remotes.
+// pick takes up to max remotes off the queue, at most perHost per host, keeping the queue's order,
+// except that a host with a never-read remote due does not give its last slot to a re-read: only
+// organisations' re-reads come before first readings, and they are due daily, so perHost of them
+// would otherwise keep that remote waiting for ever. It returns the hosts in the order they were first
+// picked, each with its remotes.
 func pick(queue []due, max, perHost int) (hosts []string, byHost map[string][]due, picked int) {
 	byHost = map[string][]due{}
+	waiting := map[string]bool{} // hosts with a never-read remote none of which is picked yet
+	for _, d := range queue {
+		if d.lastAt == "" {
+			waiting[d.host] = true
+		}
+	}
 	for _, d := range queue {
 		if picked >= max {
 			break
 		}
-		if len(byHost[d.host]) >= perHost {
+		if n := len(byHost[d.host]); n >= perHost || (n == perHost-1 && d.lastAt != "" && waiting[d.host]) {
 			continue
+		}
+		if d.lastAt == "" {
+			waiting[d.host] = false
 		}
 		if len(byHost[d.host]) == 0 {
 			hosts = append(hosts, d.host)
