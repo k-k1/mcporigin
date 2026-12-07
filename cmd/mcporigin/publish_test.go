@@ -95,3 +95,25 @@ func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Whatever the candidate list holds, showing it must not stop the upload and the deploy: the
+// workflow reads it only in steps that may fail.
+func TestWorkflowPlatformCandidatesCannotStopDeploy(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers := 0
+	for _, step := range strings.Split(string(b), "\n      - ") {
+		if !strings.Contains(step, `open("data/platform-candidates.json")`) {
+			continue
+		}
+		readers++
+		if !strings.Contains(step, "\n        continue-on-error: true\n") {
+			t.Errorf("step reads the candidates without continue-on-error:\n%s", step)
+		}
+	}
+	if readers == 0 {
+		t.Fatal("no step shows the shared platform candidates")
+	}
+}
