@@ -22,7 +22,7 @@ import (
 // Source names the ranking, and Top how deep into it a domain counts as prominent.
 const (
 	Source = "tranco"
-	Top    = 100000
+	Top    = 10000
 )
 
 // DefaultAPI is Tranco's API base.
@@ -46,6 +46,20 @@ func (l *List) Rank(registrable string) int {
 		return 0
 	}
 	return l.Ranks[strings.ToLower(registrable)]
+}
+
+// Cut drops the domains ranked below top and lowers the list's depth to it. A list no deeper than
+// top is left as it is.
+func (l *List) Cut(top int) {
+	if l.Top <= top {
+		return
+	}
+	l.Top = top
+	for d, r := range l.Ranks {
+		if r > top {
+			delete(l.Ranks, d)
+		}
+	}
 }
 
 // Age is how long before now the list was created.

@@ -11,7 +11,7 @@ import { CATALOGUES } from "../../site/assets/i18n/index.js";
 const AT = "2026-12-07T00:00:00Z";
 const OLD = "2026-12-06T00:00:00Z";
 
-const prominent = { prominence: { source: "tranco", domain: "example.com", top: 100000 } };
+const prominent = { prominence: { source: "tranco", domain: "example.com", top: 10000 } };
 const URL_DOMAIN = "https://mcp.example.com/mcp";
 const URL_ORG = "https://mcp.notion.com/mcp";
 const byDomain = (over = {}) => ({ index: 0, url: URL_DOMAIN, tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
@@ -163,8 +163,8 @@ const textOf = (n) => (typeof n === "string" ? n : n.children.map(textOf).join("
 
 test("the badge says why it is listed, beside what the tier is relative to, in both languages", () => {
   const cases = {
-    en: { org: "Listed because: Notion", domain: "Listed because: example.com · Tranco top 100,000" },
-    ja: { org: "掲載理由: Notion", domain: "掲載理由: example.com · Tranco 上位 10 万位" },
+    en: { org: "Listed because: Notion", domain: "Listed because: example.com · Tranco top 10,000" },
+    ja: { org: "掲載理由: Notion", domain: "掲載理由: example.com · Tranco 上位 1 万位" },
   };
   for (const [lang, want] of Object.entries(cases)) {
     render(lang, () => {
@@ -181,7 +181,7 @@ test("the badge says why it is listed, beside what the tier is relative to, in b
 });
 
 test("no word of the shortlist vouches for a server", () => {
-  const text = (c) => [c.shortlist.because("x"), c.shortlist.prominence("d", "s", 100000), c.shortlist.organisationTip, c.shortlist.prominenceTip, ...Object.values(c.views)].join(" ");
+  const text = (c) => [c.shortlist.because("x"), c.shortlist.prominence("d", "s", 10000), c.shortlist.organisationTip, c.shortlist.prominenceTip, ...Object.values(c.views)].join(" ");
   assert.doesNotMatch(text(CATALOGUES.en), /verified|official|trust/i);
   assert.doesNotMatch(text(CATALOGUES.ja), /認証済|公式|信頼|検証済/);
 });
