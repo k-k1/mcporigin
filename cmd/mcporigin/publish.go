@@ -29,6 +29,8 @@ func runPublish(args []string) error {
 	schemaPath := fs.String("schema", "schema/feed.schema.json", "feed schema, published alongside the feed")
 	out := fs.String("out", "public", "output directory, replaced whole")
 	pageSize := fs.Int("page-size", 100, "servers per page")
+	promPath := fs.String("prominence", "data/prominence.json", "prominence list from the prominence command; without it no shortlist is published")
+	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the shortlisted domains that are not overlay organisations yet")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
 
@@ -58,19 +60,27 @@ func runPublish(args []string) error {
 	}
 
 	sum := sha256.Sum256(ovBytes)
+	now := time.Now().UTC().Truncate(time.Second)
 	info := feed.Info{
 		SchemaVersion: feed.SchemaVersion,
 		SpecVersion:   feed.SpecVersion,
-		GeneratedAt:   time.Now().UTC().Truncate(time.Second).Format(time.RFC3339),
+		GeneratedAt:   now.Format(time.RFC3339),
 		Overlay:       feed.OverlayInfo{SHA256: hex.EncodeToString(sum[:]), Commit: *commit},
 		License:       feed.DataLicense,
 		Source:        feed.DataSource,
 	}
 	servers := feed.Build(entries, ov, byURL)
-	if err := feed.Write(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}); err != nil {
+	sl, cands := loadShortlist(*promPath, servers, ov, now, os.Stderr)
+	if err := feed.WriteWith(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}, sl); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
+	if sl != nil {
+		fmt.Fprintf(os.Stderr, "publish: shortlist of %d servers; %d overlay candidates in %s\n", len(sl.Servers), len(cands), *candPath)
+		if err := writeJSON(*candPath, cands); err != nil {
+			return err
+		}
+	}
 	// Write refuses a file over the host's cap; warn well before any file gets there.
 	// The publication is already in place: a failed walk is a missed warning, not a failed publish.
 	if err := warnLarge(*out, os.Stderr); err != nil {

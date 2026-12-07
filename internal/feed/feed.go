@@ -19,7 +19,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.4-draft"
+const SpecVersion = "0.5-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -55,6 +55,8 @@ type Info struct {
 	// Notable is set in v0/origin.json only: the size of notable.json, so that a page that
 	// tells a reader what it is about to load never states a figure of its own.
 	Notable *NotableInfo `json:"notable,omitempty"`
+	// Shortlist is set in v0/origin.json only, when shortlist.json is published.
+	Shortlist *ShortlistInfo `json:"shortlist,omitempty"`
 }
 
 // NotableInfo describes notable.json (SPEC.md, The catalog): its path, how many servers and

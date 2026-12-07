@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.4-draft`. The feed and the website are live at
+> Status: **early**, specification `0.5-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`
 > and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -37,9 +37,9 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | Path | What |
 |---|---|
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
-| [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings |
+| [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms kept off the shortlist |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
@@ -62,8 +62,11 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
   parts of 10,000 servers so that no file nears the host's 25 MiB cap (read `catalog` in `origin.json`, then each part);
   an `unconfirmed` remote also says why (`unconfirmedBy`, one of `status-not-active`, `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`, in the order SPEC.md tries them);
+- `v0/shortlist.json`: the first-party remotes worth showing first, about a hundred: those of an
+  overlay organisation, and those of a domain in [Tranco](https://tranco-list.eu)'s top 100,000,
+  each with why it is listed (`listedBy`). Prominence selects and orders; it never changes a tier;
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
-  parts and sizes `notable.json`, and the schema.
+  parts and sizes `notable.json` and `shortlist.json`, and the schema.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout

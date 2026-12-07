@@ -44,6 +44,26 @@ jobs:
       - run: ./mcporigin sync
       - run: ./mcporigin read --max "${{ inputs.max || '6000' }}" --budget 20m
       - run: ./mcporigin judge
+
+      # The prominence list the shortlist is selected with (SPEC.md, Shortlist). A failed download
+      # keeps the cached list, which publish uses while it is at most 30 days old; with no usable
+      # list, publish leaves out shortlist.json and publishes the rest.
+      - name: Restore prominence list
+        uses: actions/cache/restore@v4
+        with:
+          path: data/prominence.json
+          key: prominence-${{ github.run_id }}
+          restore-keys: prominence-
+      - name: Prominence list
+        continue-on-error: true
+        run: ./mcporigin prominence
+      - name: Save prominence list
+        if: always() && hashFiles('data/prominence.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/prominence.json
+          key: prominence-${{ github.run_id }}
+
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.
@@ -68,6 +88,19 @@ jobs:
           print("\n| organisation | first-party remotes |\n|---|---|")
           for k, v in sorted(s["organisations"].items()):
               print(f"| {k} | {len(v)} |")
+          o = json.load(open("public/v0/origin.json"))
+          sl = o.get("shortlist")
+          if sl is None:
+              print("\nNo shortlist published (no usable prominence list; see the publish step).")
+          else:
+              p = json.load(open("public/v0/shortlist.json"))["prominence"]
+              print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
+              cands = json.load(open("data/overlay-candidates.json"))
+              print(f"\n<details><summary>Overlay candidates: {len(cands)} shortlisted domains that are not an organisation</summary>\n")
+              print("| domain | servers |\n|---|---|")
+              for c in cands:
+                  print(f"| {c['domain']} | {', '.join(c['servers'])} |")
+              print("\n</details>")
           PY
           gzip -k data/registry.json data/origin.json data/readings.json
           tar -czf data/public.tar.gz public
@@ -82,6 +115,7 @@ jobs:
             data/origin.json.gz
             data/readings.json.gz
             data/summary.json
+            data/overlay-candidates.json
             data/public.tar.gz
             data/dist.tar.gz
           retention-days: 14

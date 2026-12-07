@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.4-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.5-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -146,6 +146,62 @@ does not separate well-known services from everything else; it separates "run by
 published it" from "run by someone else". The organisations in the overlay, and the brand claims
 and look-alikes measured against them, are what pick out the services people mean.
 
+## Shortlist
+
+`/v0/shortlist.json` lists the remotes worth showing first, so that a client can offer about a
+hundred useful entries instead of every first-party one. A remote is listed when (1) or (2) holds,
+and all of (3):
+
+1. it is `first-party` relative to an overlay organisation (O passes);
+2. it is `first-party` relative to a namespace domain whose registrable domain the prominence list
+   ranks within its top 100,000, and that registrable domain is not a shared platform of the
+   overlay (below);
+3. its server is `active` (the Registry's latest version, as every entry of the feed), its host has
+   no variable (H is not `unknown`), it was read within 30 days of the publication, the reading
+   answered 2xx, or 401 with OAuth metadata from which an issuer was selected, and its
+   authorization server offers S256 when `auth.kind` is `oauth`.
+
+**Prominence orders and selects. It never changes a tier or a fact.** Popular is not trustworthy:
+a domain broker (`hugedomains.com`) ranks in the top 1,000, and a ranking can be bought or gamed.
+A listed remote is exactly as first-party as it is on its page, and a client shows what its
+first-party tier is relative to, as everywhere else.
+
+*The prominence list* is [Tranco](https://tranco-list.eu)'s daily list, pinned by its permanent
+list ID. Tranco averages five rankings (Chrome UX Report, Farsight, Majestic, Cloudflare Radar,
+Cisco Umbrella) over 30 days, which is why it was chosen over any one of them: it resists
+manipulation better than one vantage point, it is downloadable without an account, and it covers
+developer and B2B services better than consumer-traffic rankings alone. A listed public suffix is
+ignored (its subdomains belong to other people), and so is every name that is not a registrable
+domain. The measurements behind the choice (per source, overlaps, and why Wikidata's official
+websites are not a prominence signal) are in issue #30.
+
+*Ranks are not published.* Tranco has no licence of its own and some of its inputs do not allow
+republication under CC0, so each listed remote states the source, the ranked domain and the depth
+(`top`), and the file states the list (`source`, `list`, `listDate`, `url`, `top`), from which a
+client can look the rank up itself.
+
+*Shared platforms.* Some registrable domains hand out subdomains to unrelated people without
+being in the Public Suffix List (`chatgpt.site`, `sslip.io`). Their tenants' servers are
+first-party relative to their own namespace domain, but that domain's registrable domain is the
+platform's, whose rank says nothing about them. The overlay lists such platforms under
+`sharedPlatforms`, with evidence; they take part in nothing else (whether they should change the
+facts is issue #31).
+
+*Order.* Organisations' servers first, by organisation id then name; then the others by the best
+rank among their listed remotes, then name. A server lists only its listed remotes.
+
+*When there is no usable list.* The list is downloaded on each run and kept between runs. A list
+created more than 30 days before the publication, or none, publishes no `shortlist.json` (and no
+`shortlist` in `/v0/origin.json`); the rest of the feed is published as usual.
+
+*Overlay candidates.* Every run also writes, outside the feed, the shortlisted registrable domains
+that are not an overlay organisation, in rank order. A person reviews them for the overlay, whose
+brand terms then strengthen C and L.
+
+Measured on the feed of 2026-12-07 with Tranco list `8PN5V`: 131 servers, 146 remotes (118 of
+them `oauth`), 74.5 KiB; 22 servers by organisation, 109 by prominence on 105 domains. The four
+shared platforms would have added 31 servers, the 18 on `chatgpt.site` among them.
+
 ## Calibration
 
 **L, 2026-12-06**, on the full Registry: a `mcporigin sync` that finished at 01:04 JST (59,358
@@ -205,7 +261,8 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/servers/{name}/versions/latest` | Not a file either: the Registry's own route for one server, answered from its by-name shard. See Lookup. |
 | `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
 | `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
-| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3). No other file carries either: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
+| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3), and `shortlist`, the size of `shortlist.json` in the same shape, when one is published. No other file carries any of them: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
+| `/v0/shortlist.json` | The remotes worth showing first (`$defs/shortlist`, see Shortlist): `{info, prominence, servers}`, each server with `name`, `version`, `title`, `websiteUrl` and its listed remotes, each as in the catalog with `listedBy`: `{"organisation": "<id>"}` or `{"prominence": {"source", "domain", "top"}}`. Absent when there is no usable prominence list. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -440,6 +497,9 @@ not change it. A client should ignore fields it does not know.
 
 Adding `/v0/by-url/`, `/v0/lookup`, the Registry-shaped `/v0/servers/{name}/versions/latest` and
 `notable` in `origin.json` changed no existing field, so `schemaVersion` stays 3.
+
+Adding `/v0/shortlist.json` and `shortlist` in `origin.json` (spec `0.5-draft`) changed no
+existing field, so `schemaVersion` stays 3.
 
 Adding `unconfirmedBy` to a remote (pages, shards, the catalog and the Functions' answers, which
 return an entry as stored) changed no existing field either: it is an optional field, present

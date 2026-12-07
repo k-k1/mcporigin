@@ -30,6 +30,16 @@ func TestDomainsAreRegistrable(t *testing.T) {
 			check(o.ID, d)
 		}
 	}
+	// A shared platform is a registrable domain by definition: one that is a public suffix
+	// already gives each tenant its own registrable domain and needs no entry.
+	for _, p := range ov.SharedPlatforms {
+		if len(p.Evidence) == 0 {
+			t.Errorf("%s has no evidence", p.ID)
+		}
+		for _, d := range p.Domains {
+			check(p.ID, d)
+		}
+	}
 	// A delegated identity provider may list a public suffix: it gives each customer a subdomain,
 	// and the entry matches by containment (overlay.IdentityProvider).
 	for _, p := range ov.DelegatedIdentityProviders {
@@ -47,5 +57,22 @@ func TestDomainsAreRegistrable(t *testing.T) {
 func TestDomainsAreRegistrableCatchesSuffix(t *testing.T) {
 	if r, err := publicsuffix.EffectiveTLDPlusOne("googleapis.com"); err == nil && r == "googleapis.com" {
 		t.Fatal("the public suffix list no longer treats googleapis.com as a suffix; the check above lost its known positive")
+	}
+}
+
+func TestSharedPlatformNotAnOrganisation(t *testing.T) {
+	o := &Overlay{
+		Organisations:   []Organisation{{ID: "acme", Domains: []string{"acme.com"}}},
+		SharedPlatforms: []SharedPlatform{{ID: "acme-hosting", Domains: []string{"ACME.com"}}},
+	}
+	if err := o.index(); err == nil {
+		t.Fatal("a domain listed as both an organisation's and a shared platform was accepted")
+	}
+	o.SharedPlatforms[0].Domains = []string{"acme.site"}
+	if err := o.index(); err != nil {
+		t.Fatal(err)
+	}
+	if o.SharedPlatform("Acme.Site") == nil || o.SharedPlatform("acme.com") != nil {
+		t.Error("SharedPlatform does not answer by registrable domain, case-insensitively")
 	}
 }

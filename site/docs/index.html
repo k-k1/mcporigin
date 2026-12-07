@@ -180,8 +180,9 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>256 small files mapping each remote URL to the servers that publish it.</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>Page through every server in the Registry's API shape (function over <code>/v0/servers/pages/&lt;n&gt;.json</code>).</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>Show what matters: <span data-live="notable-total">…</span>.</td></tr>
+      <tr><td><code>/v0/shortlist.json</code></td><td>Show first: about a hundred first-party remotes, of an overlay organisation or of a domain in Tranco's top 100,000, each with why it is listed (<code>listedBy</code>). Popularity selects them; it does not make a server more trustworthy, and it never changes a tier.</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>Search every server: <span data-live="catalog-total">…</span>.</td></tr>
-      <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the size of <code>notable.json</code> and the catalog's parts.</td></tr>
+      <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the sizes of <code>notable.json</code> and <code>shortlist.json</code> and the catalog's parts.</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the above.</td></tr>
     </tbody>
   </table>

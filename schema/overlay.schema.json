@@ -11,6 +11,21 @@
       "type": "array",
       "items": { "$ref": "#/$defs/organisation" }
     },
+    "sharedPlatforms": {
+      "description": "Registrable domains that hand out subdomains to unrelated people but are not public suffixes. They change no fact or tier: they keep a platform's prominence off its tenants' servers in the shortlist. An entry needs measured tenants.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "domains", "evidence"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 },
+          "domains": { "$ref": "#/$defs/domains" },
+          "evidence": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    },
     "delegatedIdentityProviders": {
       "description": "Identity providers that issue tokens on a vendor's behalf. An entry needs a measured vendor that uses it.",
       "type": "array",

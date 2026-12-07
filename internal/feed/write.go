@@ -84,6 +84,12 @@ var swapHook = func() error { return nil }
 // back before doing anything else. extra maps further paths inside dir (such as the schema) to
 // their content.
 func Write(dir string, servers []Server, info Info, pageSize int, extra map[string][]byte) error {
+	return WriteWith(dir, servers, info, pageSize, extra, nil)
+}
+
+// WriteWith is Write that also publishes a shortlist, when sl is not nil. Its info is set here,
+// as every other file's.
+func WriteWith(dir string, servers []Server, info Info, pageSize int, extra map[string][]byte, sl *Shortlist) error {
 	if pageSize < 1 {
 		return fmt.Errorf("page size %d", pageSize)
 	}
@@ -114,7 +120,7 @@ func Write(dir string, servers []Server, info Info, pageSize int, extra map[stri
 		return err
 	}
 	w := &writer{root: tmp}
-	if err := w.feed(servers, info, pageSize, extra); err != nil {
+	if err := w.feed(servers, info, pageSize, extra, sl); err != nil {
 		return err
 	}
 
@@ -170,7 +176,7 @@ type writer struct {
 	files int
 }
 
-func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[string][]byte) error {
+func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[string][]byte, sl *Shortlist) error {
 	info.Servers, info.Remotes = len(servers), 0
 	for _, s := range servers {
 		info.Remotes += len(s.Meta.Origin.Remotes)
@@ -255,6 +261,23 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		remotes += len(n.Remotes)
 	}
 	info.Notable = &NotableInfo{Path: "/" + NotableFile, Servers: len(nd.Servers), Remotes: remotes, Bytes: nbytes}
+	if sl != nil {
+		out := *sl
+		out.Info = nd.Info
+		out.Info.DeletedOmitted = nil
+		if out.Servers == nil {
+			out.Servers = []ShortlistItem{}
+		}
+		n, err := w.json(ShortlistFile, out)
+		if err != nil {
+			return err
+		}
+		remotes := 0
+		for _, s := range out.Servers {
+			remotes += len(s.Remotes)
+		}
+		info.Shortlist = &ShortlistInfo{Path: "/" + ShortlistFile, Servers: len(out.Servers), Remotes: remotes, Bytes: n}
+	}
 	if _, err := w.json(InfoFile, info); err != nil {
 		return err
 	}
