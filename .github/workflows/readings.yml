@@ -52,11 +52,12 @@ jobs:
       # The prominence list the shortlist is selected with (SPEC.md, Shortlist). A failed download
       # keeps the cached list, which publish uses while it is at most 30 days old; with no usable
       # list, publish leaves out shortlist.json and publishes the rest.
+      # The key names the attempt for the same reasons as the readings key above.
       - name: Restore prominence list
         uses: actions/cache/restore@v4
         with:
           path: data/prominence.json
-          key: prominence-${{ github.run_id }}
+          key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: prominence-
       - name: Prominence list
         continue-on-error: true
@@ -66,7 +67,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/prominence.json
-          key: prominence-${{ github.run_id }}
+          key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
