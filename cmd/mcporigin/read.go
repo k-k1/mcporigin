@@ -47,7 +47,7 @@ func runRead(ctx context.Context, args []string) error {
 	regPath := fs.String("registry", "data/registry.json", "registry file from sync")
 	ovPath := fs.String("overlay", "overlay/organisations.json", "overlay file")
 	statePath := fs.String("readings", "data/readings.json", "readings file, read and rewritten")
-	max := fs.Int("max", 6000, "most remotes to read in this run")
+	max := fs.Int("max", 12000, "most remotes to read in this run")
 	perHost := fs.Int("per-host", 20, "most remotes of one host to read in this run")
 	workers := fs.Int("workers", 32, "readings in flight at once (one per host at a time)")
 	budget := fs.Duration("budget", 25*time.Minute, "stop starting new readings after this long")

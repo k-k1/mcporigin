@@ -154,6 +154,10 @@ Measured on the same feed (60,835 remotes, 47,524 `unconfirmed`):
 - No credentials, no sign-in, no tool calls. A User-Agent names mcporigin and links here.
 - One reading per host at a time, a second between readings of the same host, and at most 20
   remotes of one host per run. A reading is about four requests.
+- One run a day is scheduled, and a run reads at most 12,000 remotes. In an offline simulation on
+  the data of 2026-12-07 01:39Z, 130 daily runs left 4,516 remotes never read at 6,000 a run and
+  854 at 12,000: the larger run eases the wait of first readings behind candidate re-reads (#41)
+  without raising any host's cap.
 - Remotes are re-read by class: those of an overlay organisation daily, first-party candidates
   (N and H pass) weekly, the rest monthly. Within a class, never-read first, then oldest.
 - Each reading records its time. A fact computed from a reading carries that time.

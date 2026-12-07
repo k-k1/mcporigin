@@ -7,7 +7,7 @@ on:
     inputs:
       max:
         description: "Most remotes to read"
-        default: "6000"
+        default: "12000"
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
           restore-keys: readings-
 
       - run: ./mcporigin sync
-      - run: ./mcporigin read --max "${{ inputs.max || '6000' }}" --budget 20m
+      - run: ./mcporigin read --max "${{ inputs.max || '12000' }}" --budget 20m
       - run: ./mcporigin judge
 
       # The prominence list the shortlist is selected with (SPEC.md, Shortlist). A failed download
