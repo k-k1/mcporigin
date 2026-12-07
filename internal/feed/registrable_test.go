@@ -11,6 +11,46 @@ import (
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
+// rawRemotes returns the first remote of every server of the published files matching glob, by
+// server name, as the JSON has it: decoding into the feed's types would not tell a null or an empty
+// value from an absent key.
+func rawRemotes(t *testing.T, dir, glob string) map[string]map[string]any {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(glob)))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no file matches %s: %v", glob, err)
+	}
+	out := map[string]map[string]any{}
+	for _, f := range files {
+		var doc struct {
+			Servers []struct {
+				Name    string           `json:"name"`
+				Remotes []map[string]any `json:"remotes"`
+				Server  struct {
+					Name string `json:"name"`
+				} `json:"server"`
+				Meta struct {
+					Origin struct {
+						Remotes []map[string]any `json:"remotes"`
+					} `json:"dev.mcporigin/origin"`
+				} `json:"_meta"`
+			} `json:"servers"`
+		}
+		if err := json.Unmarshal([]byte(readFileString(t, f)), &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range doc.Servers {
+			// A page nests what the catalog and notable.json have flat.
+			if s.Server.Name != "" {
+				out[s.Server.Name] = s.Meta.Origin.Remotes[0]
+			} else {
+				out[s.Name] = s.Remotes[0]
+			}
+		}
+	}
+	return out
+}
+
 // relativeTo.registrableDomain is on every remote that is first-party relative to a domain that has
 // a registrable domain, in every file that carries relativeTo, and on no other (SPEC.md, A remote).
 func TestRegistrableDomain(t *testing.T) {
@@ -26,6 +66,8 @@ func TestRegistrableDomain(t *testing.T) {
 		// D is a public suffix or a shared platform itself: it has no registrable domain.
 		{"app.vercel/suffix", "https://x.vercel.app/mcp", "active", judge.TierFirstParty, ""},
 		{"site.chatgpt/bare", "https://app.chatgpt.site/mcp", "active", judge.TierFirstParty, ""},
+		// D is an IP address, which a host name can still be within.
+		{"4.3.2.1/ip", "https://mcp.1.2.3.4/mcp", "active", judge.TierFirstParty, ""},
 		// Relative to an organisation: the organisation, not a domain.
 		{"com.notion/mcp", "https://mcp.notion.com/mcp", "active", judge.TierFirstParty, ""},
 		// Not first-party: the host's domain is never lent.
@@ -50,49 +92,31 @@ func TestRegistrableDomain(t *testing.T) {
 	validateFile(t, schema("page"), filepath.Join(dir, "v0", "servers", "pages", "0.json"))
 	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
 
-	_, parts := readCatalog(t, dir)
-	catalog := map[string]CatalogRemote{}
-	for _, p := range parts {
-		for _, s := range p.Servers {
-			catalog[s.Name] = s.Remotes[0]
-		}
-	}
-	notable := map[string]*RelativeTo{}
-	for _, s := range readNotable(t, dir).Servers {
-		notable[s.Name] = s.Remotes[0].RelativeTo
+	files := map[string]map[string]map[string]any{
+		"page":    rawRemotes(t, dir, "v0/servers/pages/*.json"),
+		"catalog": rawRemotes(t, dir, "v0/catalog/*.json"),
+		"notable": rawRemotes(t, dir, NotableFile),
 	}
 	for _, c := range cases {
-		page := pageServer(t, dir, c.name).Meta.Origin.Remotes[0]
-		if page.Tier != c.tier {
-			t.Errorf("%s is %s, want %s", c.name, page.Tier, c.tier)
-		}
-		got := map[string]*RelativeTo{"page": page.RelativeTo, "catalog": catalog[c.name].RelativeTo}
-		if c.tier == judge.TierFirstParty {
-			got["notable"] = notable[c.name]
-		}
-		for file, rt := range got {
-			if c.tier != judge.TierFirstParty {
-				if rt != nil {
-					t.Errorf("%s in %s: relativeTo %+v on a %s remote", c.name, file, rt, c.tier)
-				}
+		for file, remotes := range files {
+			rem, listed := remotes[c.name]
+			// notable.json has no unconfirmed remote; every other file has every server.
+			if wantListed := file != "notable" || c.tier == judge.TierFirstParty; listed != wantListed {
+				t.Errorf("%s in %s: listed %v, want %v", c.name, file, listed, wantListed)
+			}
+			if !listed {
 				continue
 			}
-			if rt == nil {
-				t.Errorf("%s in %s: no relativeTo", c.name, file)
-				continue
+			if rem["tier"] != c.tier {
+				t.Errorf("%s in %s is %v, want %s", c.name, file, rem["tier"], c.tier)
 			}
-			// Marshalled, so that an empty value is told apart from an absent field.
-			b, err := json.Marshal(rt)
-			if err != nil {
-				t.Fatal(err)
+			rt, hasRT := rem["relativeTo"].(map[string]any)
+			if _, key := rem["relativeTo"]; key != (c.tier == judge.TierFirstParty) || key != hasRT {
+				t.Errorf("%s in %s: relativeTo %v on a %s remote", c.name, file, rem["relativeTo"], c.tier)
 			}
-			var m map[string]string
-			if err := json.Unmarshal(b, &m); err != nil {
-				t.Fatal(err)
-			}
-			v, present := m["registrableDomain"]
-			if v != c.want || present != (c.want != "") {
-				t.Errorf("%s in %s: registrableDomain %q (present %v), want %q", c.name, file, v, present, c.want)
+			v, present := rt["registrableDomain"]
+			if present != (c.want != "") || (present && v != c.want) {
+				t.Errorf("%s in %s: registrableDomain %#v (present %v), want %q", c.name, file, v, present, c.want)
 			}
 		}
 	}

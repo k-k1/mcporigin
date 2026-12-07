@@ -158,8 +158,8 @@
   <h3 id="popularity">Filtering by popularity</h3>
   <p>To offer only well-known services at a threshold of your own, look up <code>relativeTo.registrableDomain</code> in a domain ranking you choose, under that ranking's licence. It is the registrable domain of <code>domain</code> (<code>cloudflare.com</code> for <code>mcp.cloudflare.com</code>), computed with the Public Suffix List, private section included, and with the shared platforms of the overlay, so a tenant never gets its platform's domain. mcporigin publishes no rank or bucket: the only depth it states is the <code>top</code> of <a href="/v0/shortlist.json"><code>shortlist.json</code></a>.</p>
   <ul>
-    <li>Every remote that is first-party relative to a domain has it, ranked anywhere or not: that it is there says nothing about popularity.</li>
-    <li>It is absent when <code>domain</code> is itself a public suffix or a shared platform. Do not look such a domain up: its rank would be its tenants'.</li>
+    <li>Every remote that is first-party relative to a <code>domain</code> that has a registrable domain has it, ranked anywhere or not: that it is there says nothing about popularity.</li>
+    <li>It is absent when <code>domain</code> has none: a public suffix, a shared platform's own domain, or an IP address. Do not look <code>domain</code> up in its place: a suffix's or platform's rank would be its tenants', and an address is not a domain.</li>
     <li>A remote that is first-party relative to an organisation has <code>organisation</code> instead: select it by that, as the shortlist does without a rank.</li>
     <li>Other tiers have no <code>relativeTo</code>. Do not rank them by their host: a third-party server on a popular host is not the popular service.</li>
   </ul>

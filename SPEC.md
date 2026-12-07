@@ -238,8 +238,8 @@ republication under CC0, so each listed remote states the source, the ranked dom
 client can look the rank up itself.
 
 A client that wants another threshold than the shortlist's does not need the shortlist: every
-remote that is `first-party` relative to a domain carries `relativeTo.registrableDomain` (A remote),
-which the client looks up in a list it chooses, under that list's licence. mcporigin publishes no
+remote that is `first-party` relative to a domain D that has a registrable domain carries it as
+`relativeTo.registrableDomain` (A remote), which the client looks up in a list it chooses, under that list's licence. mcporigin publishes no
 rank or bucket beyond the shortlist's `top`. What holds here holds there: prominence orders and
 selects; it never changes a tier or a fact.
 
@@ -522,7 +522,7 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 |---|---|
 | `url` | The remote URL, redacted (below). |
 | `tier` | The tier. |
-| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain, registrableDomain}`: the namespace domain D and its registrable domain (below). |
+| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain}`, the namespace domain D, with `registrableDomain` when D has a registrable domain (below). |
 | `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
@@ -534,13 +534,15 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 else here, overlay shared platforms included: `cloudflare.com` for D `mcp.cloudflare.com`, and
 `alice.chatgpt.site`, never `chatgpt.site`, for a tenant of that platform. It is for a client that
 wants its own popularity threshold: it looks this domain up in a list it chooses, under that
-list's licence. Every remote that is `first-party` relative to a domain has it, whether or not any
-list ranks the domain, and no ranking is consulted to compute it: its presence says nothing about
-popularity. mcporigin publishes no rank or bucket, beyond the depth (`top`) the shortlist states
+list's licence. Every remote that is `first-party` relative to a domain D that has a registrable
+domain has it, whether or not any list ranks that domain, and no ranking is consulted to compute
+it: its presence says nothing about popularity. mcporigin publishes no rank or bucket, beyond the depth (`top`) the shortlist states
 (Shortlist).
 
-- It is absent when D has no registrable domain, being a public suffix or a shared platform
-  itself. Such a domain is not looked up: its rank would be its tenants', not this server's.
+- It is absent when D has none: D is a public suffix, a shared platform's own domain, or an IP
+  address (the namespace `4.3.2.1` gives D `1.2.3.4`, which the host name `mcp.1.2.3.4` is within).
+  A client does not then look `domain` up in its place: a rank of a suffix or platform would be its
+  tenants', not this server's, and an address is not a domain.
 - A remote that is `first-party` relative to an organisation has none. The tier is relative to the
   organisation, which a client selects by `relativeTo.organisation`, as the shortlist does without
   a rank. One of its domains would answer a different question, and could drop an organisation
