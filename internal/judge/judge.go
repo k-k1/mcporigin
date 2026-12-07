@@ -146,7 +146,12 @@ type Result struct {
 // x.vercel.app gives itself. It is "" when host has none: an IP literal, a host on an IP wildcard
 // platform (an IP literal spelled as a name), a bare public suffix or shared platform.
 func Registrable(ov *overlay.Overlay, host string) string {
-	host = asciiHost(host)
+	return registrable(ov, asciiHost(host))
+}
+
+// registrable is Registrable of a host already in asciiHost's form. Judge's hosts and namespace
+// domains are, and normalising them again would drop a second root dot ("x.com.." would pass).
+func registrable(ov *overlay.Overlay, host string) string {
 	if !validHost(host) {
 		return ""
 	}
@@ -168,7 +173,11 @@ func Registrable(ov *overlay.Overlay, host string) string {
 // name under an IP wildcard platform of the overlay. H fails for one, so it is never a
 // first-party candidate (SPEC.md, Readings).
 func IPLiteral(ov *overlay.Overlay, host string) bool {
-	host = asciiHost(host)
+	return ipLiteral(ov, asciiHost(host))
+}
+
+// ipLiteral is IPLiteral of a host already in asciiHost's form.
+func ipLiteral(ov *overlay.Overlay, host string) bool {
 	if _, err := netip.ParseAddr(host); err == nil {
 		return true
 	}
@@ -213,7 +222,7 @@ func validHost(host string) bool {
 // first-party candidates (SPEC.md, Readings), so it and H cannot disagree.
 func HostBinds(ov *overlay.Overlay, host, d string) bool {
 	host = asciiHost(host)
-	return d != "" && validHost(host) && !IPLiteral(ov, host) && within(host, d)
+	return d != "" && validHost(host) && !ipLiteral(ov, host) && within(host, d)
 }
 
 // IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
@@ -263,7 +272,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	if err == nil && !hostVar {
 		host = asciiHost(u.Hostname())
 	}
-	hostReg := Registrable(ov, host)
+	hostReg := registrable(ov, host)
 	_, ipErr := netip.ParseAddr(host)
 	onIPName, ipPlatform := ipName(ov, host)
 	isIP := host != "" && (ipErr == nil || onIPName)
@@ -327,7 +336,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			// The same ASCII form as the remote's host, or a fullwidth or Unicode spelling of a
 			// delegated identity provider's domain would fail containment and R with it.
 			issuerHost = asciiHost(iu.Hostname())
-			issuerReg = Registrable(ov, issuerHost)
+			issuerReg = registrable(ov, issuerHost)
 		}
 		base := Fact{Issuer: rd.Issuer, IssuerDomain: issuerReg, HostDomain: hostReg}
 		switch {
@@ -339,7 +348,8 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			f.R = base
 			f.R.Result, f.R.Match, f.R.Organisation = Pass, "organisation", org.ID
 			f.R.Detail = rd.Issuer + " and " + hostReg + " are both " + org.Name
-		case issuerHost != "" && ov.IdentityProvider(issuerHost) != nil:
+		case validHost(issuerHost) && ov.IdentityProvider(issuerHost) != nil:
+			// validHost first: containment alone would accept "team..supabase.co".
 			idp := ov.IdentityProvider(issuerHost)
 			f.R = base
 			f.R.Result, f.R.Match, f.R.IdentityProvider = Pass, "identityProvider", idp.ID
@@ -377,7 +387,7 @@ func hostPart(raw string) string {
 func organisationFact(ov *overlay.Overlay, d, gh, hostReg, issuerReg string, r Fact) Fact {
 	var nsOrg *overlay.Organisation
 	if d != "" {
-		nsOrg = ov.ByDomain(Registrable(ov, d))
+		nsOrg = ov.ByDomain(registrable(ov, d))
 	} else {
 		nsOrg = ov.ByGitHub(gh)
 	}
@@ -504,7 +514,7 @@ const maxJoin = 3
 // (confusables folded), never against the organisations' other domain labels: those include
 // generic Google API names such as "compute", which a look-alike of Google does not imitate.
 func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
-	for _, reg := range []string{Registrable(ov, d), hostReg} {
+	for _, reg := range []string{registrable(ov, d), hostReg} {
 		if reg == "" || ov.ByDomain(reg) != nil {
 			continue
 		}

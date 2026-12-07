@@ -178,6 +178,21 @@ func TestSharedPlatforms(t *testing.T) {
 			TierUnconfirmed, "", ""},
 		{"two root dots, plain domain", "com.example/x", "https://mcp.example.com../mcp", open,
 			TierUnconfirmed, "", ""},
+		// Judge normalises once: a second root dot is never dropped by the registrable domain,
+		// so neither R nor O binds a host or an issuer that H refuses.
+		{"two root dots, issuer on the tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site../mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierWarning, "", "has no registrable domain to tie"},
+		{"issuer with two root dots", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site.."),
+			TierWarning, "", "token issuer"},
+		{"organisation host with two root dots", "com.notion/mcp", "https://mcp.notion.com../mcp", open,
+			TierUnconfirmed, "", ""},
+		// A delegated identity provider matches a valid issuer host only.
+		{"identity provider, empty label", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team..supabase.co/auth/v1"),
+			TierWarning, "", "token issuer"},
+		{"identity provider, two root dots", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team.supabase.co../auth/v1"),
+			TierWarning, "", "token issuer"},
+		{"identity provider, one root dot", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team.supabase.co./auth/v1"),
+			TierFirstParty, "example.com", ""},
 		{"empty label left of the tenant", "site.chatgpt.alice.app/mcp", "https://app..alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
 			TierWarning, "", "has no registrable domain to tie"},
 		// A root dot, ASCII or ideographic, changes nothing.
@@ -201,8 +216,19 @@ func TestSharedPlatforms(t *testing.T) {
 			t.Errorf("%s: reasons %v, want one to contain %q", c.label, got.Reasons, c.reason)
 		}
 	}
+	// Facts, not only tiers: a host H refuses publishes no registrable domain, and O does not pass.
+	got := Judge(registry.Entry{Name: "com.notion/mcp", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://mcp.notion.com../mcp"}, ov, oauth("https://mcp.notion.com"))
+	if f := got.Facts; f.H.Result != Fail || f.O.Result == Pass || f.R.Result == Pass || f.R.HostDomain != "" || f.O.HostDomain != "" {
+		t.Errorf("mcp.notion.com..: H %s, O %s (%q), R %s (%q, %q)", f.H.Result, f.O.Result, f.O.HostDomain, f.R.Result, f.R.Match, f.R.HostDomain)
+	}
+	got = Judge(registry.Entry{Name: "site.chatgpt.alice.app/mcp", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://app.alice.chatgpt.site/mcp"}, ov, oauth("https://auth.alice.chatgpt.site.."))
+	if f := got.Facts.R; f.Result != Fail || f.IssuerDomain != "" || f.HostDomain != "alice.chatgpt.site" {
+		t.Errorf("issuer auth.alice.chatgpt.site..: R %s, issuerDomain %q, hostDomain %q", f.Result, f.IssuerDomain, f.HostDomain)
+	}
 	// C names the host when it has no registrable domain, not "an unknown host".
-	got := Judge(registry.Entry{Name: "io.sslip.13-62-217-51/notion", Title: "Notion", Status: "active"},
+	got = Judge(registry.Entry{Name: "io.sslip.13-62-217-51/notion", Title: "Notion", Status: "active"},
 		registry.Remote{Type: "streamable-http", URL: "https://13-62-217-51.sslip.io/mcp"}, ov, open)
 	if want := "run on 13-62-217-51.sslip.io, which has no registrable domain"; !strings.Contains(got.Facts.C.Detail, want) {
 		t.Errorf("C detail %q, want it to contain %q", got.Facts.C.Detail, want)
