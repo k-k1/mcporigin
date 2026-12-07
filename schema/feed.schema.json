@@ -605,6 +605,34 @@
               "minimum": 1
             }
           }
+        },
+        "shortlist": {
+          "description": "v0/origin.json only, when shortlist.json is published (absent from every other file; optional because it was added within schemaVersion 3, and because no shortlist is published without a recent prominence list): shortlist.json's size and how many servers and remotes it lists.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "servers",
+            "remotes",
+            "bytes"
+          ],
+          "properties": {
+            "path": {
+              "const": "/v0/shortlist.json"
+            },
+            "servers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "remotes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         }
       }
     },
@@ -620,7 +648,7 @@
       ]
     },
     "sharedInfo": {
-      "description": "The publication info as every file but v0/origin.json carries it: info without the catalog list and the notable size, which only origin.json (see publication) has.",
+      "description": "The publication info as every file but v0/origin.json carries it: info without the catalog list and the notable and shortlist sizes, which only origin.json (see publication) has.",
       "allOf": [
         {
           "$ref": "#/$defs/info"
@@ -636,6 +664,11 @@
               {
                 "required": [
                   "notable"
+                ]
+              },
+              {
+                "required": [
+                  "shortlist"
                 ]
               }
             ]
@@ -1165,6 +1198,11 @@
                     "required": [
                       "notable"
                     ]
+                  },
+                  {
+                    "required": [
+                      "shortlist"
+                    ]
                   }
                 ]
               }
@@ -1281,6 +1319,162 @@
         "issuer-unknown",
         "host-not-in-namespace"
       ]
+    },
+    "shortlist": {
+      "description": "v0/shortlist.json (SPEC.md, Shortlist): the first-party remotes worth showing first. A remote is listed when it is first-party relative to an overlay organisation, or relative to a domain the prominence list ranks within its top, and it is of an active server, has no variable in its host, was read within 30 days with a 2xx or a 401 with OAuth metadata, and offers S256 when it uses OAuth. Organisations' servers come first, by organisation id, then the others in their domain's rank order. Prominence orders and selects; it changes no tier or fact, and popular is not trustworthy. Ranks are not published.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "info",
+        "prominence",
+        "servers"
+      ],
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/sharedInfo"
+        },
+        "prominence": {
+          "description": "The ranking the shortlist was selected with: its source, its permanent list ID, the day it was created, its page, and how deep into it a domain counts.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "list",
+            "listDate",
+            "url",
+            "top"
+          ],
+          "properties": {
+            "source": {
+              "const": "tranco"
+            },
+            "list": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{4,8}$"
+            },
+            "listDate": {
+              "type": "string",
+              "format": "date"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "top": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version",
+              "remotes"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string"
+              },
+              "websiteUrl": {
+                "$ref": "#/$defs/redactedUrl"
+              },
+              "remotes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/shortlistRemote"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shortlistRemote": {
+      "description": "One remote in shortlist.json: a first-party catalog remote with why it is listed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "url",
+        "tier",
+        "relativeTo",
+        "auth",
+        "facts",
+        "readAt",
+        "listedBy"
+      ],
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/catalogRemote/properties/index"
+        },
+        "url": {
+          "$ref": "#/$defs/catalogRemote/properties/url"
+        },
+        "relativeTo": {
+          "$ref": "#/$defs/catalogRemote/properties/relativeTo"
+        },
+        "auth": {
+          "$ref": "#/$defs/catalogRemote/properties/auth"
+        },
+        "facts": {
+          "$ref": "#/$defs/catalogRemote/properties/facts"
+        },
+        "readAt": {
+          "$ref": "#/$defs/catalogRemote/properties/readAt"
+        },
+        "tier": {
+          "const": "first-party"
+        },
+        "listedBy": {
+          "description": "Why the remote is listed: first-party relative to an overlay organisation (its id), or relative to a registrable domain the prominence list ranks within its top.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "organisation": {
+              "type": "string",
+              "minLength": 1
+            },
+            "prominence": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "domain",
+                "top"
+              ],
+              "properties": {
+                "source": {
+                  "const": "tranco"
+                },
+                "domain": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "top": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

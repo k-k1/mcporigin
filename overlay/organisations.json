@@ -211,5 +211,63 @@
         }
       ]
     }
+  ],
+  "sharedPlatforms": [
+    {
+      "id": "chatgpt-site",
+      "name": "chatgpt.site",
+      "domains": [
+        "chatgpt.site"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-07",
+          "note": "Measured for #30 on readings run 47729903590 (2026-12-07): 18 first-party servers under 18 unrelated namespaces site.chatgpt.<user>.<app> (e.g. site.chatgpt.snugguppy5.accessgraph, site.chatgpt.cursoraikk.agent-arcade-ai), each on <app>.<user>.chatgpt.site. Not in the Public Suffix List.",
+          "url": "https://github.com/k-k1/mcporigin/issues/31"
+        }
+      ]
+    },
+    {
+      "id": "hostinger-vps",
+      "name": "Hostinger VPS host names",
+      "domains": [
+        "hstgr.cloud"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-07",
+          "note": "Measured for #30 on readings run 47729903590 (2026-12-07): cloud.hstgr.srv1024618.aval/trust on aval.srv1024618.hstgr.cloud: srv<number>.hstgr.cloud is the host name Hostinger gives each customer's VPS. Not in the Public Suffix List.",
+          "url": "https://github.com/k-k1/mcporigin/issues/31"
+        }
+      ]
+    },
+    {
+      "id": "nip-io",
+      "name": "nip.io",
+      "domains": [
+        "nip.io"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-07",
+          "note": "Measured for #30 on readings run 47729903590 (2026-12-07): io.nip.43.122.199.173.agentproof on agentproof.173.199.122.43.nip.io: nip.io resolves any name containing an IP address to that address, for anyone. Not in the Public Suffix List.",
+          "url": "https://nip.io"
+        }
+      ]
+    },
+    {
+      "id": "sslip-io",
+      "name": "sslip.io",
+      "domains": [
+        "sslip.io"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-07",
+          "note": "Measured for #30 on readings run 47729903590 (2026-12-07): 11 servers under io.sslip.13-62-217-51 and io.sslip.149-56-208-69: sslip.io resolves any name containing an IP address to that address, for anyone. Not in the Public Suffix List.",
+          "url": "https://sslip.io"
+        }
+      ]
+    }
   ]
 }

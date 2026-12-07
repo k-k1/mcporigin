@@ -180,8 +180,9 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>リモートの URL から公開しているサーバーを引くための、256 個の小さなファイル。</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>全サーバーを Registry の API と同じ形でページングする（<code>/v0/servers/pages/&lt;n&gt;.json</code> を読む関数）。</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
+      <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補。オーバーレイの組織か、Tranco の上位 10 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
-      <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> とカタログの各ファイルのサイズ。</td></tr>
+      <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
     </tbody>
   </table>

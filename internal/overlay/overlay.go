@@ -36,13 +36,25 @@ type IdentityProvider struct {
 	Evidence []Evidence `json:"evidence"`
 }
 
+// SharedPlatform is a registrable domain that hands out subdomains to unrelated people without
+// being a public suffix, so its tenants' servers share its registrable domain. It changes no fact
+// or tier; it keeps the platform's prominence from being lent to its tenants (SPEC.md, Shortlist).
+type SharedPlatform struct {
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Domains  []string   `json:"domains"`
+	Evidence []Evidence `json:"evidence"`
+}
+
 type Overlay struct {
 	Organisations              []Organisation     `json:"organisations"`
 	DelegatedIdentityProviders []IdentityProvider `json:"delegatedIdentityProviders"`
+	SharedPlatforms            []SharedPlatform   `json:"sharedPlatforms,omitempty"`
 
 	byDomain map[string]*Organisation
 	byGitHub map[string]*Organisation
 	idp      map[string]*IdentityProvider
+	platform map[string]*SharedPlatform
 }
 
 // Load reads and indexes an overlay file. A domain or account listed under two organisations is an
@@ -78,6 +90,20 @@ func (o *Overlay) index() error {
 			o.byGitHub[g] = org
 		}
 	}
+	o.platform = map[string]*SharedPlatform{}
+	for i := range o.SharedPlatforms {
+		p := &o.SharedPlatforms[i]
+		for _, d := range p.Domains {
+			d = strings.ToLower(d)
+			if org, ok := o.byDomain[d]; ok {
+				return fmt.Errorf("domain %s is listed under organisation %s and shared platform %s", d, org.ID, p.ID)
+			}
+			if prev, ok := o.platform[d]; ok {
+				return fmt.Errorf("domain %s is listed under shared platforms %s and %s", d, prev.ID, p.ID)
+			}
+			o.platform[d] = p
+		}
+	}
 	for i := range o.DelegatedIdentityProviders {
 		p := &o.DelegatedIdentityProviders[i]
 		for _, d := range p.Domains {
@@ -109,6 +135,11 @@ func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
 		}
 	}
 	return nil
+}
+
+// SharedPlatform returns the shared platform that lists a registrable domain, or nil.
+func (o *Overlay) SharedPlatform(registrable string) *SharedPlatform {
+	return o.platform[strings.ToLower(registrable)]
 }
 
 // Owns reports whether the organisation lists the registrable domain.

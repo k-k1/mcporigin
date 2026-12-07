@@ -1,0 +1,59 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/prominence"
+)
+
+// runProminence downloads the prominence list the shortlist is selected with (SPEC.md,
+// Shortlist): two requests to Tranco. It writes only on success, so a failed download leaves
+// the previous list, which publish uses while it is recent enough.
+func runProminence(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("prominence", flag.ExitOnError)
+	api := fs.String("api", prominence.DefaultAPI, "Tranco base URL")
+	out := fs.String("out", "data/prominence.json", "output file")
+	top := fs.Int("top", prominence.Top, "keep the domains ranked within this")
+	_ = fs.Parse(args)
+
+	l, err := prominence.Fetch(ctx, &http.Client{Timeout: 2 * time.Minute}, *api, userAgent, *top)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "prominence: %s list %s of %s, %d registrable domains within the top %d\n", l.Source, l.ID, l.Date, len(l.Ranks), l.Top)
+	return writeJSON(*out, l)
+}
+
+// loadShortlist builds the shortlist from the prominence list at path, or returns nil with a
+// warning when there is no usable list: the rest of the feed is published either way.
+func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, now time.Time, warn io.Writer) (*feed.Shortlist, []feed.Candidate) {
+	var l prominence.List
+	if err := readJSON(path, &l); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(warn, "publish: warning: no prominence list at %s; shortlist not published\n", path)
+		} else {
+			fmt.Fprintf(warn, "publish: warning: prominence list: %v; shortlist not published\n", err)
+		}
+		return nil, nil
+	}
+	if err := l.Validate(); err != nil {
+		fmt.Fprintf(warn, "publish: warning: %v; shortlist not published\n", err)
+		return nil, nil
+	}
+	if age, _ := l.Age(now); age > feed.ShortlistMaxListAge {
+		fmt.Fprintf(warn, "publish: warning: prominence list %s is from %s, older than %d days; shortlist not published\n",
+			l.ID, l.Date, int(feed.ShortlistMaxListAge.Hours()/24))
+		return nil, nil
+	}
+	sl, cands := feed.BuildShortlist(servers, ov, &l, now)
+	return &sl, cands
+}
