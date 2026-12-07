@@ -54,6 +54,8 @@ func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, now 
 			l.ID, l.Date, int(feed.ShortlistMaxListAge.Hours()/24))
 		return nil, nil
 	}
+	// A failed download keeps the cached list, which may be deeper than the shortlist now goes.
+	l.Cut(prominence.Top)
 	sl, cands := feed.BuildShortlist(servers, ov, &l, now)
 	return &sl, cands
 }

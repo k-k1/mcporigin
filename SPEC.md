@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.8-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.9-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -211,7 +211,7 @@ and all of (3):
 
 1. it is `first-party` relative to an overlay organisation (O passes);
 2. it is `first-party` relative to a namespace domain whose registrable domain the prominence list
-   ranks within its top 100,000, and that registrable domain is not a shared platform of the
+   ranks within its top 10,000, and that registrable domain is not a shared platform of the
    overlay (below);
 3. its server is `active` (the Registry's latest version, as every entry of the feed), its host has
    no variable (H is not `unknown`), it was read within 30 days of the publication, the reading
@@ -261,9 +261,28 @@ created more than 30 days before the publication, or none, publishes no `shortli
 that are not an overlay organisation, in rank order. A person reviews them for the overlay, whose
 brand terms then strengthen C and L.
 
-Measured on the feed of 2026-12-07 with Tranco list `8PN5V`: 131 servers, 146 remotes (118 of
-them `oauth`), 74.5 KiB; 22 servers by organisation, 109 by prominence on 105 domains. The four
-shared platforms would have added 31 servers, the 18 on `chatgpt.site` among them.
+*Why the top 10,000.* The aim is about a hundred entries. The depth was 100,000, which gave 131
+servers when it was chosen (issue #30); as more remotes were read, the same rule came to list 402
+(issue #55). Measured on the readings of run 47832038163 (publication of 2026-12-07T13:43:54Z)
+with Tranco list `8PN5V`, by this specification's code; sizes are of `shortlist.json`:
+
+| depth | servers (organisation + prominence) | remotes (`oauth`) | size |
+|---|---|---|---|
+| 1,000 | 42 (22 + 20) | 58 (55) | 29.4 KiB |
+| 10,000 | 97 (22 + 75) | 124 (113) | 64.8 KiB |
+| 50,000 | 288 (22 + 266) | 317 (274) | 172.5 KiB |
+| 100,000 | 402 (22 + 380) | 432 (362) | 236.7 KiB |
+
+At 10,000 the 75 servers listed by prominence are on 72 domains. The four shared platforms would
+have added 39 servers, 26 of them on `chatgpt.site`. A cap per domain was not worth a rule: with
+at most one server per domain the top 100,000 still listed 385. Not all eligible remotes had been
+read; reading the rest was estimated to add about 4 servers at 10,000 and about 50 at 100,000.
+
+Services ranked below 10,000 are not listed by prominence, well-known ones among them. They are
+left to the overlay, which lists an organisation's remotes whatever its rank (issue #52), and to
+clients that select by `relativeTo.registrableDomain` at a depth of their own (issue #35). The
+overlay candidates (above) are shortlisted domains, so they do not propose these. A cached list
+deeper than 10,000 is cut to it before selecting.
 
 *Shared platform candidates.* A platform is treated as one only once it is listed, so every run
 also writes, outside the feed, the registrable domains (Definitions) under which at least **5**
@@ -629,6 +648,10 @@ only on an `unconfirmed` remote, so `schemaVersion` stays 3.
 
 Adding `relativeTo.registrableDomain` (spec `0.8-draft`) changed no existing field: it is an
 optional field beside `domain`, so `schemaVersion` stays 3.
+
+Listing by prominence only within the top 10,000 (spec `0.9-draft`) changed which remotes the
+shortlist holds and the value of `top`, not fields, and no remote changed tier. `schemaVersion`
+stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details
