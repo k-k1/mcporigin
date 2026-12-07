@@ -8,13 +8,13 @@
 const keyOf = (name, index) => `${name}#${index}`;
 
 /** indexShortlist returns {at, entries} for a shortlist.json of the publication `at`, entries
- * mapping "name#index" to {listedBy, position} (the server's place in the file, which is the
- * shortlist's order); null for another publication or another shape. */
+ * mapping "name#index" to {url, relativeTo, listedBy, position} (the server's place in the file,
+ * which is the shortlist's order); null for another publication or another shape. */
 export function indexShortlist(doc, at) {
   if (!at || doc?.info?.generatedAt !== at || !Array.isArray(doc.servers)) return null;
   const entries = new Map();
   doc.servers.forEach((s, position) => {
-    for (const r of s.remotes || []) entries.set(keyOf(s.name, r.index), { listedBy: r.listedBy, position });
+    for (const r of s.remotes || []) entries.set(keyOf(s.name, r.index), { url: r.url, relativeTo: r.relativeTo, listedBy: r.listedBy, position });
   });
   return { at, entries };
 }
@@ -30,10 +30,14 @@ export function appliesTo(remote, listedBy) {
   return !rel.organisation && Boolean(p?.domain && p.source) && Number.isInteger(p.top) && p.top > 0;
 }
 
-/** entryFor is the shortlist's entry for a remote of a server, or null when it is not listed. */
+/** entryFor is the shortlist's entry for a remote of a server, or null when it is not listed. The
+ * remote must be the one the shortlist lists: its name and index, its URL, and the same thing its
+ * tier is relative to. */
 export function entryFor(shortlist, name, remote) {
   const e = shortlist?.entries.get(keyOf(name, remote.index));
-  return e && appliesTo(remote, e.listedBy) ? e : null;
+  if (!e || e.url !== remote.url || !appliesTo(remote, e.listedBy)) return null;
+  const { organisation, domain } = remote.relativeTo;
+  return e.relativeTo?.organisation === organisation && e.relativeTo?.domain === domain ? e : null;
 }
 
 /** orderMatches puts the matches that show a listed remote first, in the shortlist's order, and
@@ -42,14 +46,23 @@ export function orderMatches(matches) {
   return [...matches].sort((a, b) => (a.position === b.position ? 0 : a.position < b.position ? -1 : 1));
 }
 
+/** within is the promise's value, or null when it takes longer than ms: nothing waits on the
+ * optional shortlist for longer. */
+export function within(promise, ms) {
+  let timer;
+  const late = new Promise((done) => (timer = setTimeout(done, ms, null)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /** loadShortlist fetches the shortlist of the publication `at` (a string or a promise of one), or
  * returns null. It asks v0/origin.json first, which names the file only when it is published, so a
  * publication without one makes no request that fails. A cached copy of another publication is
- * fetched once more past the cache. It never throws: without a shortlist a page works as before. */
-export async function loadShortlist(at, fetchJSON) {
+ * fetched once more past the cache. A caller that already holds origin.json of that publication
+ * passes it as `origin`. It never throws: without a shortlist a page works as before. */
+export async function loadShortlist(at, fetchJSON, origin = null) {
   const reload = { cache: "reload" };
   // Both are requested at once with whatever the caller takes `at` from.
-  const early = fetchJSON("/v0/origin.json")
+  const early = Promise.resolve(origin || fetchJSON("/v0/origin.json"))
     .then(async (info) => ({ info, doc: info.shortlist ? await fetchJSON("/v0/shortlist.json").catch(() => null) : null }))
     .catch(() => ({}));
   try {

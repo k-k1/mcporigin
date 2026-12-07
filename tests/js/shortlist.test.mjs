@@ -12,13 +12,15 @@ const AT = "2026-12-07T00:00:00Z";
 const OLD = "2026-12-06T00:00:00Z";
 
 const prominent = { prominence: { source: "tranco", domain: "example.com", top: 100000 } };
-const byDomain = (over = {}) => ({ index: 0, tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
-const byOrg = (over = {}) => ({ index: 0, tier: "first-party", relativeTo: { organisation: "notion", name: "Notion" }, ...over });
+const URL_DOMAIN = "https://mcp.example.com/mcp";
+const URL_ORG = "https://mcp.notion.com/mcp";
+const byDomain = (over = {}) => ({ index: 0, url: URL_DOMAIN, tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
+const byOrg = (over = {}) => ({ index: 0, url: URL_ORG, tier: "first-party", relativeTo: { organisation: "notion", name: "Notion" }, ...over });
 const doc = (at = AT) => ({
   info: { generatedAt: at },
   servers: [
-    { name: "com.notion/mcp", remotes: [{ index: 0, listedBy: { organisation: "notion" } }] },
-    { name: "com.example/mcp", remotes: [{ index: 1, listedBy: prominent }] },
+    { name: "com.notion/mcp", remotes: [{ ...byOrg(), listedBy: { organisation: "notion" } }] },
+    { name: "com.example/mcp", remotes: [{ ...byDomain({ index: 1 }), listedBy: prominent }] },
   ],
 });
 
@@ -33,6 +35,13 @@ test("only a shortlist of the same publication is used", () => {
   assert.equal(entryFor(s, "com.example/mcp", byDomain({ index: 0 })), null, "only the listed remote of a server");
   assert.equal(entryFor(s, "com.example/other", byDomain({ index: 1 })), null);
   assert.equal(entryFor(null, "com.notion/mcp", byOrg()), null);
+});
+
+test("the remote must be the one listed: same URL and same relative-to", () => {
+  const s = indexShortlist(doc(), AT);
+  assert.equal(entryFor(s, "com.notion/mcp", byOrg({ url: "https://other.notion.com/mcp" })), null);
+  assert.equal(entryFor(s, "com.example/mcp", byDomain({ index: 1, url: "https://b.example.com/mcp" })), null);
+  assert.equal(entryFor(s, "com.example/mcp", byDomain({ index: 1, relativeTo: { domain: "elsewhere.net" } })), null);
 });
 
 test("no reason on anything but a first-party remote it matches", () => {

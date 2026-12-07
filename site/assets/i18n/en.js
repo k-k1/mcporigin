@@ -131,7 +131,7 @@ export default {
     organisationTip:
       "In the shortlist because its first-party tier is relative to an organisation mcporigin keeps by hand. The shortlist only selects what to show first: it never changes a tier, and does not say the server is safe.",
     prominenceTip:
-      "In the shortlist because the domain its first-party tier is relative to is popular. Popular does not mean safe: popularity only orders and selects, and never changes a tier.",
+      "In the shortlist because the registrable domain of what its first-party tier is relative to is popular. Popular does not mean safe: popularity only orders and selects, and never changes a tier.",
   },
   views: {
     shortlist: "Shortlist",

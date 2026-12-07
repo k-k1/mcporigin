@@ -1,0 +1,143 @@
+// The catalog page itself (site/assets/catalog.js) over a stand-in for the DOM and the host, for
+// what only its order of loading decides: "Search all" while a new publication replaces the files.
+import { test, mock } from "node:test";
+import assert from "node:assert/strict";
+
+class FakeNode {
+  constructor(tag = "") {
+    this.tag = tag;
+    this.attrs = {};
+    this.dataset = {};
+    this.children = [];
+    this.listeners = {};
+    this.value = "";
+    this.hidden = false;
+    this.disabled = false;
+    this.options = [];
+  }
+  setAttribute(k, v) {
+    this.attrs[k] = v;
+  }
+  addEventListener(name, f) {
+    this.listeners[name] = f;
+  }
+  append(...n) {
+    this.children.push(...n.flatMap((c) => (c.tag === "#fragment" ? c.children : [c])));
+  }
+  replaceChildren(...n) {
+    this.children = [];
+    this.append(...n);
+  }
+  set textContent(v) {
+    this.children = [v];
+  }
+  get textContent() {
+    return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
+  }
+  querySelector() {
+    return new FakeNode();
+  }
+  querySelectorAll() {
+    return this.buttons || [];
+  }
+}
+
+function page() {
+  const byId = new Map();
+  const el = (id) => {
+    if (!byId.has(id)) byId.set(id, new FakeNode());
+    return byId.get(id);
+  };
+  el("views").buttons = ["shortlist", "first-party", "all"].map((view) => Object.assign(new FakeNode("button"), { dataset: { view } }));
+  globalThis.Node = FakeNode;
+  globalThis.document = {
+    documentElement: { lang: "en" },
+    getElementById: (id) => (id === "check" ? null : el(id)),
+    querySelector: () => null,
+    createElement: (tag) => new FakeNode(tag),
+    createTextNode: (text) => text,
+    createDocumentFragment: () => new FakeNode("#fragment"),
+  };
+  globalThis.location = { search: "", pathname: "/", hash: "" };
+  globalThis.history = { replaceState() {} };
+  globalThis.window = { addEventListener() {} };
+  return el;
+}
+
+const NAME = "com.notion/mcp";
+function publication(at, url) {
+  const remote = { index: 0, url, tier: "first-party", relativeTo: { organisation: "notion", name: "Notion" }, facts: {} };
+  const info = { generatedAt: at, servers: 1, remotes: 1 };
+  return {
+    "/v0/origin.json": { ...info, catalog: [{ path: "/v0/catalog/0.json", bytes: 1 }], shortlist: { path: "/v0/shortlist.json" } },
+    "/v0/notable.json": { info, servers: [{ name: NAME, status: "active", remotes: [remote] }] },
+    "/v0/catalog/0.json": { info, servers: [{ name: NAME, status: "active", remotes: [remote] }] },
+    "/v0/shortlist.json": { info, servers: [{ name: NAME, remotes: [{ ...remote, listedBy: { organisation: "notion" } }] }] },
+  };
+}
+const A = publication("2026-12-06T00:00:00Z", "https://a.notion.com/mcp");
+const B = publication("2026-12-07T00:00:00Z", "https://b.notion.com/mcp");
+
+// The host serves `files`; a path in `held` answers only when its release is called.
+function host() {
+  const server = { files: A, held: new Map(), asked: [] };
+  globalThis.fetch = async (path) => {
+    server.asked.push(path);
+    const body = server.files[path];
+    if (server.held.has(path)) await new Promise((release) => server.held.set(path, release));
+    return { ok: true, status: 200, json: async () => body };
+  };
+  return server;
+}
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+
+async function open(instance) {
+  const el = page();
+  const server = host();
+  await import(`../../site/assets/catalog.js?${instance}`);
+  await settle();
+  const results = () => el("results").textContent;
+  assert.ok(results().includes("https://a.notion.com/mcp") && results().includes("Listed because: Notion"), "publication A is shown");
+  server.files = B;
+  server.asked.length = 0;
+  return { el, server, results };
+}
+
+test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {
+  const { el, server, results } = await open("delayed");
+  server.held.set("/v0/shortlist.json", null);
+  el("load-all").listeners.click();
+  await settle();
+  assert.ok(server.asked.includes("/v0/notable.json"), "the new notable.json has arrived");
+  el("auth").listeners.change(); // any filter redraws
+  assert.ok(results().includes("https://a.notion.com/mcp"));
+  assert.ok(!results().includes("https://b.notion.com/mcp"), "no remote of B under A's list and reasons");
+
+  server.held.get("/v0/shortlist.json")();
+  await settle();
+  el("views").buttons[0].listeners.click();
+  assert.ok(results().includes("https://b.notion.com/mcp") && results().includes("Listed because: Notion"));
+  assert.ok(!results().includes("https://a.notion.com/mcp"));
+});
+
+test("a shortlist that never answers does not hold up every server", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { el, server, results } = await open("hanging");
+    server.held.set("/v0/shortlist.json", null);
+    el("load-all").listeners.click();
+    await settle();
+    mock.timers.tick(3000);
+    await settle();
+    assert.equal(el("load-all").hidden, true, "the catalog is loaded");
+    assert.ok(results().includes("https://b.notion.com/mcp"));
+    assert.ok(!results().includes("Listed because"));
+    assert.equal(el("views").hidden, true);
+    assert.equal(server.asked.filter((p) => p === "/v0/origin.json").length, 1, "the catalog's own origin.json serves the shortlist");
+  } finally {
+    mock.timers.reset();
+  }
+});

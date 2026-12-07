@@ -4,7 +4,7 @@
 // is the view it opens on (shortlist.js, filters.js).
 import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
-import { loadShortlist, entryFor, orderMatches } from "./shortlist.js";
+import { loadShortlist, entryFor, orderMatches, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -12,7 +12,7 @@ import { initLanguage, refreshSwitch } from "./lang.js";
 const T = strings();
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
-const SHORTLIST_WAIT = 3000; // ms the first render waits for the shortlist after notable.json
+const SHORTLIST_WAIT = 3000; // ms a list waits for the optional shortlist once its own data is there
 
 const form = document.getElementById("filters");
 const qInput = document.getElementById("q");
@@ -165,24 +165,21 @@ function serverCard({ s, remotes }) {
     })));
 }
 
-// reloadNotable fetches notable.json past the browser's cache and keeps its full entries only if
-// it is now the publication at; otherwise it drops them.
+// reloadNotable fetches notable.json past the browser's cache and returns it only if it is now the
+// publication at. It changes nothing: the list on the page is still the old publication's.
 async function reloadNotable(at) {
   try {
     const nd = await fetchJSON("/v0/notable.json", { cache: "reload" });
-    if (nd.info.generatedAt === at) {
-      indexNotable(nd);
-      return;
-    }
+    if (nd.info.generatedAt === at) return nd;
   } catch {}
-  state.notable.clear();
-  state.notableAt = "";
+  return null;
 }
 
+// indexNotable keeps the full entries of a notable.json, or none.
 function indexNotable(nd) {
   state.notable.clear();
-  for (const s of nd.servers) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
-  state.notableAt = nd.info.generatedAt;
+  for (const s of nd?.servers || []) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
+  state.notableAt = nd?.info.generatedAt || "";
 }
 
 // useShortlist keeps a shortlist (or null) for the servers now listed.
@@ -226,10 +223,15 @@ async function loadAll() {
     const at = dump.info.generatedAt;
     // notable.json can come from another publication than the catalog (a deploy between the
     // fetches, or separately cached copies). A stale notable entry must never stand in for a
-    // newer remote, so its reasons and reading are used only from the same publication.
-    if (at !== state.notableAt) await reloadNotable(at);
-    // The shortlist too: one of another publication is replaced or dropped.
-    const shortlist = state.shortlist?.at === at ? state.shortlist : await loadShortlist(at, fetchJSON);
+    // newer remote, so its reasons and reading are used only from the same publication. The
+    // shortlist too: one of another publication is replaced or dropped.
+    const sameNotable = at === state.notableAt;
+    const [notable, shortlist] = await Promise.all([
+      sameNotable ? null : reloadNotable(at),
+      state.shortlist?.at === at ? state.shortlist : within(loadShortlist(at, fetchJSON, dump.info), SHORTLIST_WAIT),
+    ]);
+    // Everything of the page changes here at once: until now a redraw showed the old publication.
+    if (!sameNotable) indexNotable(notable);
     state.servers = dump.servers.map(indexServer).sort(byRank);
     state.all = true;
     useShortlist(shortlist);
@@ -327,7 +329,7 @@ async function main() {
     const nd = await notable;
     indexNotable(nd);
     state.servers = nd.servers.map(indexServer).sort(byRank);
-    useShortlist(await Promise.race([shortlist, new Promise((done) => setTimeout(done, SHORTLIST_WAIT, null))]));
+    useShortlist(await within(shortlist, SHORTLIST_WAIT));
     const i = nd.info;
     pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
     if (state.filters.pendingTier || state.filters.pendingWhy) {
