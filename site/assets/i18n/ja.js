@@ -43,7 +43,7 @@ export default {
   unconfirmedBy: {
     "status-not-active": {
       label: "ステータスが active 以外",
-      meaning: "名前とホスト（または組織）は揃っていますが、Registry のステータスが active ではありません（deprecated、その他のステータス、またはステータスなし）。mcporigin がチェックするのは active なサーバーの URL だけです。",
+      meaning: "名前とホスト（または組織）は揃っていますが、Registry のステータスが active ではありません（deprecated、その他のステータス、またはステータスなし）。mcporigin がチェックするのは active なサーバーが掲載している URL だけなので、認可サーバーが分からないままの場合があります。",
     },
     "github-namespace": {
       label: "GitHub の名前空間",

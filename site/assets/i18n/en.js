@@ -40,7 +40,7 @@ export default {
   unconfirmedBy: {
     "status-not-active": {
       label: "Not active",
-      meaning: "Its name and host (or an organisation) fit, but the Registry does not list it as active: it is deprecated, has another status, or has none. mcporigin reads only active servers' URLs.",
+      meaning: "Its name and host (or an organisation) fit, but the Registry does not list it as active: it is deprecated, has another status, or has none. mcporigin reads only URLs that an active server publishes, so an issuer may never be known for it.",
     },
     "github-namespace": {
       label: "GitHub account namespace",

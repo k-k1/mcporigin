@@ -83,11 +83,16 @@ func TestNotReadIsScheduled(t *testing.T) {
 		"com.example/variable":   judge.UnconfirmedIssuerUnknown,
 	}
 
-	scheduled := map[string]bool{}
-	for _, d := range schedule(entries, ov, map[string]reading.Reading{}, time.Now()) {
-		scheduled[d.url] = true
+	queue := schedule(entries, ov, map[string]reading.Reading{}, time.Now())
+	if len(queue) != 1 || queue[0].url != "https://mcp.example.com/mcp" {
+		t.Fatalf("schedule: %+v, want the shared URL once and nothing else", queue)
 	}
-	for _, s := range feed.Build(entries, ov, nil) {
+	scheduled := map[string]bool{queue[0].url: true}
+	servers := feed.Build(entries, ov, nil)
+	if len(servers) != len(entries) {
+		t.Fatalf("publish: %d servers, want %d", len(servers), len(entries))
+	}
+	for _, s := range servers {
 		r := s.Meta.Origin.Remotes[0]
 		if r.UnconfirmedBy != want[s.Server.Name] {
 			t.Errorf("publish: %s: unconfirmedBy %q, want %q", s.Server.Name, r.UnconfirmedBy, want[s.Server.Name])

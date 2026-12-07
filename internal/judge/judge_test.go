@@ -509,6 +509,8 @@ func TestUnconfirmedBy(t *testing.T) {
 		{"deprecated and unread: never read", "com.example/x", "deprecated", "https://mcp.example.com/mcp", nil, UnconfirmedStatus},
 		{"deprecated organisation, unread", "com.github/x", "deprecated", "https://mcp.githubcopilot.com/mcp", nil, UnconfirmedStatus},
 		{"no status, unread", "com.example/x", "", "https://mcp.example.com/mcp", nil, UnconfirmedStatus},
+		{"overlay-listed GitHub account, deprecated and unread: GitHub comes first", "io.github.github/x", "deprecated", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedGitHub},
+		{"variable in the fragment", "com.example/x", "active", "https://mcp.example.com/mcp#{tenant}", nil, UnconfirmedIssuerUnknown},
 		{"variable in the path", "com.example/x", "active", "https://mcp.example.com/{tenant}/mcp", nil, UnconfirmedIssuerUnknown},
 		{"variable in the query", "com.example/x", "active", "https://mcp.example.com/mcp?key={key}", nil, UnconfirmedIssuerUnknown},
 		{"organisation, variable in the path", "com.github/x", "active", "https://mcp.githubcopilot.com/{x}", nil, UnconfirmedIssuerUnknown},

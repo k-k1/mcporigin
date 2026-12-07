@@ -39,7 +39,8 @@ const (
 // are a stable interface: a client may count and filter by them.
 const (
 	// UnconfirmedStatus: the Registry status is not active, and everything else would make the
-	// remote first-party, or only an issuer is missing and the remote is never read.
+	// remote first-party, or only an issuer is missing and the remote is never read (an unread
+	// io.github.* one stays UnconfirmedGitHub).
 	UnconfirmedStatus = "status-not-active"
 	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
 	UnconfirmedGitHub = "github-namespace"
@@ -745,7 +746,7 @@ func unconfirmedBy(f *Facts, isGitHub, hasReading, selected bool) string {
 			// No reading will come, and S alone already keeps it from first-party.
 			return UnconfirmedStatus
 		default:
-			// Active, but never read (a variable in the URL's path or query): no issuer can be told.
+			// Active, but never read (a variable in the URL): no issuer can be told.
 			return UnconfirmedIssuerUnknown
 		}
 	default:
