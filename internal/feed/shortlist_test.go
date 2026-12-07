@@ -62,7 +62,7 @@ func shortlistFixture() ([]registry.Entry, map[string]*reading.Reading, *promine
 func TestShortlist(t *testing.T) {
 	es, rs, l := shortlistFixture()
 	ov := loadOverlay(t)
-	sl, cands := BuildShortlist(Build(es, ov, rs), ov, l, shortlistNow)
+	sl := BuildShortlist(Build(es, ov, rs), ov, l, shortlistNow)
 	var names []string
 	for _, s := range sl.Servers {
 		names = append(names, s.Name)
@@ -80,11 +80,6 @@ func TestShortlist(t *testing.T) {
 	}
 	if sl.Prominence != (ProminenceInfo{Source: "tranco", List: "TEST1", ListDate: "2026-12-06", URL: l.URL, Top: 100}) {
 		t.Errorf("prominence %+v", sl.Prominence)
-	}
-	wantCands := []Candidate{{Domain: "second.com", Servers: []string{"com.second/second-in"}},
-		{Domain: "fifth.com", Servers: []string{"com.fifth.mcp/more-in", "com.fifth/fifth-in"}}}
-	if !slices.EqualFunc(cands, wantCands, func(a, b Candidate) bool { return a.Domain == b.Domain && slices.Equal(a.Servers, b.Servers) }) {
-		t.Errorf("candidates %+v, want %+v", cands, wantCands)
 	}
 	// Prominence never changes a tier: the left-out servers keep theirs on the pages.
 	for _, s := range Build(es, ov, rs) {
@@ -105,7 +100,7 @@ func TestShortlistPublished(t *testing.T) {
 	es, rs, l := shortlistFixture()
 	ov := loadOverlay(t)
 	servers := Build(es, ov, rs)
-	sl, _ := BuildShortlist(servers, ov, l, shortlistNow)
+	sl := BuildShortlist(servers, ov, l, shortlistNow)
 	dir := filepath.Join(t.TempDir(), "public")
 	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: shortlistNow.Format(time.RFC3339),
 		Overlay: OverlayInfo{SHA256: strings.Repeat("ab", 32)}}

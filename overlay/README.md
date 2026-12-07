@@ -1,0 +1,84 @@
+# Reviewing the overlay
+
+`organisations.json` is an input to the facts: an entry makes its remotes `first-party` relative to
+the organisation (O) and puts them on the shortlist whatever their domain ranks, lets a token from
+any of its domains pass R for the others, and warns about others that claim or imitate its brand
+(C, L). So every entry is reviewed by a person, in a pull request. Nothing is added automatically.
+`SPEC.md` is the contract for what an entry does; this file says what it takes to add one.
+
+## Where candidates come from
+
+Each daily run lists the ranked first-party domains that are not an organisation yet
+(`SPEC.md`, Shortlist, Overlay candidates): the first 20 in the run's step summary, all of them in
+`overlay-candidates.json` in the run's `data` artifact, with the servers, remote URLs and issuer
+hosts that made each one a candidate.
+
+A candidate is not evidence. It is ranked and runs its own server, which a domain broker or a
+reseller does too. Review it, then either add an organisation or decline it. Leaving it for later
+is fine.
+
+## What an organisation entry needs
+
+**Evidence**: dated notes (`date`, `note`, `url` when there is a page to cite) that show that each
+domain belongs to the organisation.
+
+- The existing entries meet this with one note: the Registry entry's name, its remote URL and the
+  authorization server its protected resource metadata (PRM) names, on the organisation's own
+  domain. Publishing under a domain's namespace proves control of that domain; that the domain is
+  the organisation people mean by the name is the reviewer's judgement.
+- Other evidence that counts: the organisation's official site or documentation naming the MCP
+  endpoint, and a GitHub organisation verified for the domain.
+- A second domain needs its own tie to the organisation: for `githubcopilot.com` it is the issuer
+  on `github.com`. An issuer on a delegated identity provider (Supabase, Cloudflare Access) ties
+  nothing to anybody.
+- For a domain whose remotes use no OAuth, cite the official site or documentation. Every existing
+  entry has an issuer, so none has had to.
+
+**Domains**: registrable domains (eTLD+1, Public Suffix List private section included), lower case.
+
+- Never a public suffix (`vercel.app`, `googleapis.com`) or a shared platform: its subdomains
+  belong to other people. Where a vendor's hosts are under a suffix, list them one by one, as the
+  `google` entry does.
+- Only domains the organisation alone controls. A domain where others get hosts or issue tokens
+  would pass for the organisation.
+
+**`github`**: only accounts whose `io.github.<account>` namespace is the organisation's. Cite
+GitHub's verified-domain badge or a link from the official site. This asks more than the one
+existing account (`github`) records.
+
+**Brand terms**: the names people use for the organisation and its products. A term only ever
+lowers a verdict, and it lowers other people's.
+
+- Set `commonWord` when ordinary use of the word would be taken for a claim (`Linear`, `Stripe`):
+  C then matches it in the server part of the name only, and L takes it only as a whole part or
+  disguised. Not every dictionary word needs it (`Notion` and `Confluence` do not have it): measure.
+- L does not compare terms shorter than four letters, but C still matches them.
+- Measure before merging, as in `SPEC.md`, Calibration (`sync` asks the Registry only; no remote is
+  contacted). Run this on `main` and with the entry, and read every remote that newly fails L or C:
+
+  ```sh
+  go run ./cmd/mcporigin sync
+  go run ./cmd/mcporigin judge -readings none.json -out origin.json -summary summary.json
+  jq -r '.[] | select(.status=="active") | .name as $n | .remotes[]
+    | select(.facts.lookalike.result=="fail" or .facts.brandClaim.result=="fail")
+    | [$n, .url, .facts.lookalike.result, .facts.brandClaim.result] | @tsv' origin.json
+  ```
+
+  If the new fails are mostly ordinary words, names or products of their own, set `commonWord` or
+  leave the term out. State the counts in the pull request.
+
+`go test ./...` checks the file: registrable domains, evidence present, no domain or account in two
+entries.
+
+## Declining a candidate
+
+When a candidate should not be an organisation, add it to `declined.json`, so that it stops
+appearing:
+
+```json
+{ "domain": "example.com", "date": "2026-12-08", "reason": "A domain broker, not a service." }
+```
+
+`domain` is written as the candidates file writes it, and `reason` is one line. The file is no
+input to any fact, tier or the shortlist; `schema/declined.schema.json` and `go test ./...` check
+it. To reconsider, remove the line.

@@ -49,7 +49,8 @@ jobs:
       - run: ./mcporigin read --max "${{ inputs.max || '12000' }}" --budget 20m
       - run: ./mcporigin judge
 
-      # The prominence list the shortlist is selected with (SPEC.md, Shortlist). A failed download
+      # The prominence list the shortlist and the overlay candidates are selected with (SPEC.md,
+      # Shortlist). A failed download
       # keeps the cached list, which publish uses while it is at most 30 days old; with no usable
       # list, publish leaves out shortlist.json and publishes the rest.
       # The key names the attempt for the same reasons as the readings key above.
@@ -100,12 +101,6 @@ jobs:
           else:
               p = json.load(open("public/v0/shortlist.json"))["prominence"]
               print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
-              cands = json.load(open("data/overlay-candidates.json"))
-              print(f"\n<details><summary>Overlay candidates: {len(cands)} shortlisted domains that are not an organisation</summary>\n")
-              print("| domain | servers |\n|---|---|")
-              for c in cands:
-                  print(f"| {c['domain']} | {', '.join(c['servers'])} |")
-              print("\n</details>")
           PY
           gzip -k data/registry.json data/origin.json data/readings.json
           tar -czf data/public.tar.gz public
@@ -113,6 +108,31 @@ jobs:
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
 
       # For a reviewer only: its own step, so that no failure here stops the upload and the deploy.
+      # The counts and the first entries; the artifact holds the whole list (overlay/README.md).
+      - name: Overlay candidates
+        continue-on-error: true
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          if not os.path.exists("data/overlay-candidates.json"):
+              print("\nNo overlay candidates (no usable prominence list; see the publish step).")
+              raise SystemExit
+          f = json.load(open("data/overlay-candidates.json"))
+          p, cands = f["prominence"], f["candidates"]
+          remotes = lambda c: [r for s in c["servers"] for r in s["remotes"]]
+          oauth = sum(any(r["auth"] == "oauth" for r in remotes(c)) for c in cands)
+          first = cands[:20]
+          print(f"\n<details><summary>Overlay candidates: {len(cands)} domains, {oauth} with OAuth ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']})</summary>\n")
+          print(f"The first {len(first)} in rank order; all of them are in overlay-candidates.json in the artifact.\n")
+          print("| domain | servers | issuer hosts |\n|---|---|---|")
+          for c in first:
+              issuers = sorted({r["issuerHost"] for r in remotes(c) if r.get("issuerHost")})
+              more = f" and {len(issuers) - 3} more" if len(issuers) > 3 else ""
+              print(f"| {c['domain']} | {len(c['servers'])} | {', '.join(issuers[:3]).replace('|', ' ')}{more} |")
+          print("\n</details>")
+          PY
+
+      # For a reviewer only, as above.
       - name: Shared platform candidates
         continue-on-error: true
         run: |

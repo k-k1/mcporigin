@@ -1,0 +1,4 @@
+{
+  "$schema": "../schema/declined.schema.json",
+  "declined": []
+}

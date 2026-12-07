@@ -12,7 +12,8 @@ client that re-checks, follow it.
   (`type`, `url`, `variables`), and `_meta["io.modelcontextprotocol.registry/official"].status`.
   Text under `io.modelcontextprotocol.registry/publisher-provided` is never an input. It is the
   publisher's own claim.
-- **The overlay** (`overlay/organisations.json`).
+- **The overlay** (`overlay/organisations.json`). What an entry needs to be added is in
+  [`overlay/README.md`](overlay/README.md).
 - **One reading per remote**, made without credentials:
   1. `POST` an MCP `tools/list` to the remote URL;
   2. on a 401, the protected resource metadata (RFC 9728) named by `WWW-Authenticate:
@@ -253,13 +254,35 @@ PSL, so it never ranks a tenant on its own either.
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.
 
-*When there is no usable list.* The list is downloaded on each run and kept between runs. A list
-created more than 30 days before the publication, or none, publishes no `shortlist.json` (and no
-`shortlist` in `/v0/origin.json`); the rest of the feed is published as usual.
+*When there is no usable list.* The list's top 100,000 (for the overlay candidates, below; the
+shortlist uses its top 10,000) is downloaded on each run and kept between runs. A list created more
+than 30 days before the publication, or none, publishes no `shortlist.json` (and no `shortlist` in
+`/v0/origin.json`) and writes no overlay candidates; the rest of the feed is published as usual.
 
-*Overlay candidates.* Every run also writes, outside the feed, the shortlisted registrable domains
-that are not an overlay organisation, in rank order. A person reviews them for the overlay, whose
-brand terms then strengthen C and L.
+*Overlay candidates.* The shortlist's depth leaves out services that belong in the overlay, so the
+candidates have their own. Every run with a usable list also writes, outside the feed, each
+registrable domain (`relativeTo.registrableDomain`) that
+
+- has a remote that is `first-party` relative to a domain (not to an organisation) and meets (3),
+- is ranked within the prominence list's top **100,000**,
+- is not a domain of an overlay organisation, and
+- is not declined (`overlay/declined.json`: a domain, the date and a one-line reason for domains
+  reviewed as no organisation).
+
+A public suffix or a shared platform is never one, because it is no remote's registrable domain.
+They are in rank order, each with the servers and remotes that made it one (name, URL as published,
+`relativeTo`, authentication kind and the selected issuer's host). The file names the list as the
+shortlist does (`source`, `list`, `listDate`, `url`, `top`; `top` is lower than 100,000 when a
+cached list does not go that deep) and holds no ranks. The daily run shows the counts and the first
+20 in its step summary and keeps the file in its artifact; it opens no issue and writes nothing to
+the repository. A person reviews candidates for the overlay ([`overlay/README.md`](overlay/README.md)),
+whose brand terms then strengthen C and L; nothing is added automatically. The declined list is no
+input to any fact, tier or the shortlist, so it is not part of `organisations.json`, whose hash the
+feed states. A declined file that cannot be used is a warning and declines nothing.
+
+Measured on the readings of run 47832038163 with Tranco list `8PN5V`, nothing declined: 363
+domains (380 servers, 408 remotes), 299 of them with an OAuth remote. At the shortlist's depth
+there would be 72.
 
 *Why the top 10,000.* The aim is about a hundred entries. The depth was 100,000, which gave 131
 servers when it was chosen (issue #30); as more remotes were read, the same rule came to list 402
@@ -279,10 +302,9 @@ at most one server per domain the top 100,000 still listed 385. Not all eligible
 read; reading the rest was estimated to add about 4 servers at 10,000 and about 50 at 100,000.
 
 Services ranked below 10,000 are not listed by prominence, well-known ones among them. They are
-left to the overlay, which lists an organisation's remotes whatever its rank (issue #52), and to
-clients that select by `relativeTo.registrableDomain` at a depth of their own (issue #35). The
-overlay candidates (above) are shortlisted domains, so they do not propose these. A cached list
-deeper than 10,000 is cut to it before selecting.
+left to the overlay, which lists an organisation's remotes whatever its rank, and whose candidates
+go to 100,000 (above, issue #52), and to clients that select by `relativeTo.registrableDomain` at a
+depth of their own (issue #35). The list is cut to 10,000 before selecting the shortlist.
 
 *Shared platform candidates.* A platform is treated as one only once it is listed, so every run
 also writes, outside the feed, the registrable domains (Definitions) under which at least **5**

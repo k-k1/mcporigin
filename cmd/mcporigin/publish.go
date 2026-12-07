@@ -30,7 +30,8 @@ func runPublish(args []string) error {
 	out := fs.String("out", "public", "output directory, replaced whole")
 	pageSize := fs.Int("page-size", 100, "servers per page")
 	promPath := fs.String("prominence", "data/prominence.json", "prominence list from the prominence command; without it no shortlist is published")
-	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the shortlisted domains that are not overlay organisations yet")
+	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the ranked first-party domains that are not overlay organisations yet")
+	declPath := fs.String("declined", "overlay/declined.json", "reviewed domains that are not an organisation, left out of the candidates")
 	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
@@ -71,15 +72,25 @@ func runPublish(args []string) error {
 		Source:        feed.DataSource,
 	}
 	servers := feed.Build(entries, ov, byURL)
-	sl, cands := loadShortlist(*promPath, servers, ov, now, os.Stderr)
+	// Only the candidates use it: a file that cannot be read declines nothing.
+	declined, err := overlay.LoadDeclined(*declPath, ov)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "publish: warning: declined candidates not applied: %v\n", err)
+	}
+	sl, cands := loadShortlist(*promPath, servers, ov, declined, now, os.Stderr)
 	if err := feed.WriteWith(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}, sl); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
 	if sl != nil {
-		fmt.Fprintf(os.Stderr, "publish: shortlist of %d servers; %d overlay candidates in %s\n", len(sl.Servers), len(cands), *candPath)
+		fmt.Fprintf(os.Stderr, "publish: shortlist of %d servers\n", len(sl.Servers))
+	}
+	// For a reviewer, like the shared platform candidates below: failing to write them is a warning.
+	if cands != nil {
 		if err := writeJSON(*candPath, cands); err != nil {
-			return err
+			fmt.Fprintf(os.Stderr, "publish: warning: overlay candidates not written: %v\n", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "publish: %d overlay candidates in %s\n", len(cands.Candidates), *candPath)
 		}
 	}
 	// Needs no prominence list: written on every run. It is for a reviewer, not part of the

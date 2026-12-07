@@ -19,10 +19,13 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// Source names the ranking, and Top how deep into it a domain counts as prominent.
+// Source names the ranking, Top how deep into it a domain counts as prominent for the shortlist,
+// and CandidateTop how deep the overlay candidates are taken from, which is also the depth that is
+// downloaded (SPEC.md, Shortlist).
 const (
-	Source = "tranco"
-	Top    = 10000
+	Source       = "tranco"
+	Top          = 10000
+	CandidateTop = 100000
 )
 
 // DefaultAPI is Tranco's API base.
