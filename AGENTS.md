@@ -8,5 +8,6 @@
 - Every overlay domain needs evidence in its entry. Never add a domain that is a public suffix
   (for example `vercel.app`): its subdomains belong to other people.
 - Readings use no credentials and make no tool calls. A host gets one reading at a time, a second
-  apart, at most 20 per run, with one scheduled run a day (`SPEC.md`, Readings).
+  apart, at most 20 per run (the `--per-host` default). One run a day is scheduled, but the limit is
+  not per day: manual runs and re-runs add to it (`SPEC.md`, Readings).
 - Never commit secrets or tokens. The feed holds only what anyone can read without signing in.
