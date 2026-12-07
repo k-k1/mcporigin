@@ -92,7 +92,7 @@
             "properties": {
               "term": { "type": "string", "minLength": 2 },
               "commonWord": {
-                "description": "The term is also an ordinary word, so it is matched in the name and title only, never in the description.",
+                "description": "The term is also an ordinary word, so it is matched in the server part of the name only (SPEC.md, C).",
                 "type": "boolean"
               }
             }

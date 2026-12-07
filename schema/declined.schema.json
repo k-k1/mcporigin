@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcporigin.dev/schema/declined.schema.json",
+  "title": "mcporigin declined overlay candidates",
+  "description": "overlay/declined.json: reviewed overlay candidates that are not an organisation (overlay/README.md). No input to any fact or tier.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["declined"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "declined": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["domain", "date", "reason"],
+        "properties": {
+          "domain": {
+            "description": "The candidate's registrable domain, as the candidates file writes it.",
+            "type": "string",
+            "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$"
+          },
+          "date": { "type": "string", "format": "date" },
+          "reason": { "type": "string", "pattern": "^[^\\r\\n]*[^\\s][^\\r\\n]*$" }
+        }
+      }
+    }
+  }
+}

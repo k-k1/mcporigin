@@ -38,6 +38,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 |---|---|
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms kept off the shortlist |
+| [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
 | [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
@@ -127,7 +128,8 @@ not run). The daily workflow runs them directly.
 Open a pull request that edits `overlay/organisations.json`. Include evidence that every domain
 listed belongs to the organisation, for example the organisation's own documentation naming the
 MCP server's host. Brand terms only ever lower a verdict (see `SPEC.md`), so adding one cannot make
-anything first-party.
+anything first-party. [`overlay/README.md`](overlay/README.md) has the review rules, where the
+daily run lists candidates and how to decline one.
 
 ## Licence
 

@@ -75,26 +75,16 @@ type ShortlistInfo struct {
 	Bytes   int    `json:"bytes"`
 }
 
-// Candidate is a shortlisted domain that is not an overlay organisation yet: a person reviews it
-// for the overlay, which would add its brand terms to C and L.
-type Candidate struct {
-	Domain  string   `json:"domain"`
-	Servers []string `json:"servers"`
-}
-
 // BuildShortlist selects the shortlist from the judged servers (SPEC.md, Shortlist), ordered:
 // organisations' servers first, by organisation, then the others by their domain's rank. now is
-// the publication's time, from which a reading's age is counted. It also returns the overlay
-// candidates, in rank order.
-func BuildShortlist(servers []Server, ov *overlay.Overlay, list *prominence.List, now time.Time) (Shortlist, []Candidate) {
+// the publication's time, from which a reading's age is counted.
+func BuildShortlist(servers []Server, ov *overlay.Overlay, list *prominence.List, now time.Time) Shortlist {
 	type ranked struct {
 		item ShortlistItem
 		org  string // the first organisation listed, "" when none
 		rank int    // the best rank among the remotes listed by prominence
 	}
 	var items []ranked
-	byDomain := map[string]*Candidate{}
-	candRank := map[string]int{}
 	for _, s := range servers {
 		if s.Meta.Official.Status != "active" {
 			continue
@@ -122,14 +112,6 @@ func BuildShortlist(servers []Server, ov *overlay.Overlay, list *prominence.List
 				if r.rank == 0 || rank < r.rank {
 					r.rank = rank
 				}
-				c := byDomain[reg]
-				if c == nil {
-					c = &Candidate{Domain: reg}
-					byDomain[reg], candRank[reg] = c, rank
-				}
-				if !slices.Contains(c.Servers, s.Server.Name) {
-					c.Servers = append(c.Servers, s.Server.Name)
-				}
 			}
 			r.item.Remotes = append(r.item.Remotes, ShortlistRemote{CatalogRemote: catalogRemote(rem), ListedBy: by})
 		}
@@ -149,21 +131,17 @@ func BuildShortlist(servers []Server, ov *overlay.Overlay, list *prominence.List
 		return cmp.Or(cmp.Compare(a.rank, b.rank), strings.Compare(a.item.Name, b.item.Name))
 	})
 	sl := Shortlist{
-		Prominence: ProminenceInfo{Source: list.Source, List: list.ID, ListDate: list.Date, URL: list.URL, Top: list.Top},
+		Prominence: prominenceInfo(list),
 		Servers:    make([]ShortlistItem, len(items)),
 	}
 	for i, it := range items {
 		sl.Servers[i] = it.item
 	}
-	cands := make([]Candidate, 0, len(byDomain))
-	for _, c := range byDomain {
-		slices.Sort(c.Servers)
-		cands = append(cands, *c)
-	}
-	slices.SortFunc(cands, func(a, b Candidate) int {
-		return cmp.Or(cmp.Compare(candRank[a.Domain], candRank[b.Domain]), strings.Compare(a.Domain, b.Domain))
-	})
-	return sl, cands
+	return sl
+}
+
+func prominenceInfo(l *prominence.List) ProminenceInfo {
+	return ProminenceInfo{Source: l.Source, List: l.ID, ListDate: l.Date, URL: l.URL, Top: l.Top}
 }
 
 // shortlistable is condition (3) of SPEC.md, Shortlist, for a remote of an active server: it is

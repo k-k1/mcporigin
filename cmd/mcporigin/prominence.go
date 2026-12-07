@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,14 +16,14 @@ import (
 	"github.com/k-k1/mcporigin/internal/prominence"
 )
 
-// runProminence downloads the prominence list the shortlist is selected with (SPEC.md,
-// Shortlist): two requests to Tranco. It writes only on success, so a failed download leaves
+// runProminence downloads the prominence list the shortlist and the overlay candidates are selected
+// with (SPEC.md, Shortlist): two requests to Tranco. It writes only on success, so a failed download leaves
 // the previous list, which publish uses while it is recent enough.
 func runProminence(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("prominence", flag.ExitOnError)
 	api := fs.String("api", prominence.DefaultAPI, "Tranco base URL")
 	out := fs.String("out", "data/prominence.json", "output file")
-	top := fs.Int("top", prominence.Top, "keep the domains ranked within this")
+	top := fs.Int("top", prominence.CandidateTop, "keep the domains ranked within this")
 	_ = fs.Parse(args)
 
 	l, err := prominence.Fetch(ctx, &http.Client{Timeout: 2 * time.Minute}, *api, userAgent, *top)
@@ -33,14 +34,20 @@ func runProminence(ctx context.Context, args []string) error {
 	return writeJSON(*out, l)
 }
 
-// loadShortlist builds the shortlist from the prominence list at path, or returns nil with a
-// warning when there is no usable list: the rest of the feed is published either way.
-func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, now time.Time, warn io.Writer) (*feed.Shortlist, []feed.Candidate) {
+// loadShortlist builds the shortlist and the overlay candidates from the prominence list at path,
+// or returns nils with a warning when there is no usable list: the rest of the feed is published
+// either way. A nil declined excludes nothing.
+func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, declined []overlay.Declined, now time.Time, warn io.Writer) (*feed.Shortlist, *feed.Candidates) {
 	var l prominence.List
 	if err := readJSON(path, &l); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		var typeErr *json.UnmarshalTypeError
+		switch {
+		case errors.Is(err, os.ErrNotExist):
 			fmt.Fprintf(warn, "publish: warning: no prominence list at %s; shortlist not published\n", path)
-		} else {
+		case errors.As(err, &typeErr):
+			// The error quotes the value, which may be a rank.
+			fmt.Fprintf(warn, "publish: warning: prominence list at %s has a value of the wrong type; shortlist not published\n", path)
+		default:
 			fmt.Fprintf(warn, "publish: warning: prominence list: %v; shortlist not published\n", err)
 		}
 		return nil, nil
@@ -54,8 +61,16 @@ func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, now 
 			l.ID, l.Date, int(feed.ShortlistMaxListAge.Hours()/24))
 		return nil, nil
 	}
-	// A failed download keeps the cached list, which may be deeper than the shortlist now goes.
+	// Candidates first: the cuts remove ranks from the list, and the shortlist's is the shallower.
+	// A list cached by a run that downloaded less is used as deep as it goes, and says so.
+	l.Cut(prominence.CandidateTop)
+	if l.Top < prominence.CandidateTop {
+		fmt.Fprintf(warn, "publish: warning: prominence list %s goes only to %d; overlay candidates stop there, not at %d\n",
+			l.ID, l.Top, prominence.CandidateTop)
+	}
+	cands := feed.OverlayCandidates(servers, ov, declined, &l, now)
+	// A failed download keeps the cached list, which may be deeper than the shortlist goes.
 	l.Cut(prominence.Top)
-	sl, cands := feed.BuildShortlist(servers, ov, &l, now)
-	return &sl, cands
+	sl := feed.BuildShortlist(servers, ov, &l, now)
+	return &sl, &cands
 }
