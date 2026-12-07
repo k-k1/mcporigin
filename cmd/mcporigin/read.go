@@ -148,27 +148,32 @@ func runRead(ctx context.Context, args []string) error {
 }
 
 // pick takes up to max remotes off the queue, at most perHost per host, keeping the queue's order,
-// except that a host with a never-read remote due does not give its last slot to a re-read: only
-// organisations' re-reads come before first readings, and they are due daily, so perHost of them
-// would otherwise keep that remote waiting for ever. It returns the hosts in the order they were first
-// picked, each with its remotes.
+// with one exception at each limit: while a first reading is due and none is taken yet, a host (or
+// the run) does not give its last slot to a re-read. Only organisations' re-reads come before first
+// readings, and they are due daily, so enough of them would otherwise keep a never-read remote
+// waiting for ever. It returns the hosts in the order they were first picked, each with its remotes.
 func pick(queue []due, max, perHost int) (hosts []string, byHost map[string][]due, picked int) {
 	byHost = map[string][]due{}
 	waiting := map[string]bool{} // hosts with a never-read remote none of which is picked yet
+	runWaiting := false          // the same for the run as a whole
 	for _, d := range queue {
 		if d.lastAt == "" {
-			waiting[d.host] = true
+			waiting[d.host], runWaiting = true, true
 		}
 	}
 	for _, d := range queue {
 		if picked >= max {
 			break
 		}
-		if n := len(byHost[d.host]); n >= perHost || (n == perHost-1 && d.lastAt != "" && waiting[d.host]) {
+		reread := d.lastAt != ""
+		if n := len(byHost[d.host]); n >= perHost || (reread && n == perHost-1 && waiting[d.host]) {
 			continue
 		}
-		if d.lastAt == "" {
-			waiting[d.host] = false
+		if reread && picked == max-1 && runWaiting {
+			continue
+		}
+		if !reread {
+			waiting[d.host], runWaiting = false, false
 		}
 		if len(byHost[d.host]) == 0 {
 			hosts = append(hosts, d.host)

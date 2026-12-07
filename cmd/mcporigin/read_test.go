@@ -220,3 +220,22 @@ func TestPickBusyHost(t *testing.T) {
 		t.Errorf("candidates' re-reads and one other re-read: %d picked, other %v; want 20 without it", n, ok)
 	}
 }
+
+// TestPickKeepsAFirstReading checks both exceptions of SPEC.md, Readings: re-reads that alone would
+// fill a host's limit and the run's still leave one slot to a never-read remote, on that host or on
+// another.
+func TestPickKeepsAFirstReading(t *testing.T) {
+	read := func(host, path string) due { return due{url: host + path, host: host, lastAt: "2026-12-06T00:00:00Z"} }
+	full := []due{read("a", "/1"), read("a", "/2"), read("b", "/1"), read("b", "/2")}
+	for _, host := range []string{"a", "c"} {
+		unread := due{url: host + "/new", host: host}
+		_, byHost, n := pick(append(slices.Clone(full), unread), 4, 2)
+		if n != 4 || !slices.Contains(byHost[host], unread) {
+			t.Errorf("never-read on %s: %d picked, %v; want 4 with it", host, n, byHost)
+		}
+	}
+	// With none due, re-reads take every slot.
+	if _, _, n := pick(full, 4, 2); n != 4 {
+		t.Errorf("re-reads only: %d picked, want 4", n)
+	}
+}

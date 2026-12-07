@@ -172,10 +172,12 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
   organisation (never-read first, then oldest); then every never-read remote, candidates before the
   rest; then the other re-reads, candidates before the rest, oldest first (#41: with class before
   never-read, due re-reads held back first readings, on some hosts for good).
-- One exception to the order: while a host has a never-read remote due, its re-reads take at most
-  19 of its 20. Organisations' re-reads come first and are due daily, so 20 of them on one host would
-  otherwise hold that remote back for ever. This bounds the wait for a first reading as long as
-  organisations' remotes are far fewer than a run takes.
+- One exception to the order, at both limits: while a never-read remote of a host is due, re-reads
+  take at most 19 of that host's 20; and while any never-read remote is due, re-reads take at most
+  all but one of the run's. Organisations' re-reads come first and are due daily, so enough of them
+  would otherwise hold a never-read remote back for ever. So each run takes a first reading while one
+  is due, and on a Registry that stops growing every readable remote gets one, provided that runs
+  finish within their time budget (`--budget`; a run cut short drops the hosts it reaches last).
 - Re-reads have no such guarantee, and when more is due than a limit allows, the last in the order
   wait, for good if the demand does not fall. A host gets 20 readings a run: one with more than 140
   candidates cannot re-read them all weekly, one with 140 or more may never re-read its other
