@@ -251,15 +251,18 @@ func TestPublishOverlayCandidates(t *testing.T) {
 			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"),
 		}
 	}
-	publish := func(declined string) string {
-		if err := runPublish(args(path("prominence.json"), declined)); err != nil {
-			t.Fatal(err)
-		}
-		b, err := os.ReadFile(path("overlay-candidates.json"))
+	read := func(p string) string {
+		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return string(b)
+	}
+	publish := func(declined string) string {
+		if err := runPublish(args(path("prominence.json"), declined)); err != nil {
+			t.Fatal(err)
+		}
+		return read(path("overlay-candidates.json"))
 	}
 	got := publish(path("declined.json"))
 	for _, want := range []string{`"list": "AB12C"`, `"top": 100000`, `"domain": "kept-co.com"`, `"name": "com.kept-co/mcp"`,
@@ -301,6 +304,31 @@ func TestPublishOverlayCandidates(t *testing.T) {
 		}
 		if _, err := os.Stat(path("overlay-candidates.json")); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s: the earlier candidates file is still there (%v)", name, err)
+		}
+	}
+
+	// Only an earlier candidates file is removed, and only by a publish that succeeds.
+	publish(path("declined.json"))
+	earlier := read(path("overlay-candidates.json"))
+	bad := args(path("none.json"), path("declined.json"))
+	bad[1] = path("none.json") // -registry
+	if err := runPublish(bad); err == nil {
+		t.Fatal("published without a registry")
+	}
+	if got := read(path("overlay-candidates.json")); got != earlier {
+		t.Errorf("a failed publish touched the earlier candidates: %q", got)
+	}
+	if err := os.Mkdir(path("a-directory"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"registry.json", "readings.json", "prominence.json", "declined.json", "a-directory"} {
+		a := args(path("none.json"), path("declined.json"))
+		a = append(a, "-candidates", path(other))
+		if err := runPublish(a); err != nil {
+			t.Errorf("-candidates %s: %v", other, err)
+		}
+		if _, err := os.Stat(path(other)); err != nil {
+			t.Errorf("-candidates %s was removed: %v", other, err)
 		}
 	}
 }

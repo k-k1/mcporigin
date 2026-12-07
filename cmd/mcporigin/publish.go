@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/k-k1/mcporigin/internal/feed"
 	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/prominence"
 	"github.com/k-k1/mcporigin/internal/reading"
 	"github.com/k-k1/mcporigin/internal/registry"
 )
@@ -35,11 +38,6 @@ func runPublish(args []string) error {
 	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
-
-	// An earlier run's candidates must not pass for this run's when it writes none.
-	if err := os.Remove(*candPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(os.Stderr, "publish: warning: earlier overlay candidates not removed: %v\n", err)
-	}
 
 	var entries []registry.Entry
 	if err := readJSON(*regPath, &entries); err != nil {
@@ -91,11 +89,18 @@ func runPublish(args []string) error {
 		fmt.Fprintf(os.Stderr, "publish: shortlist of %d servers\n", len(sl.Servers))
 	}
 	// For a reviewer, like the shared platform candidates below: failing to write them is a warning.
+	written := false
 	if cands != nil {
 		if err := writeJSON(*candPath, cands); err != nil {
 			fmt.Fprintf(os.Stderr, "publish: warning: overlay candidates not written: %v\n", err)
 		} else {
+			written = true
 			fmt.Fprintf(os.Stderr, "publish: %d overlay candidates in %s\n", len(cands.Candidates), *candPath)
+		}
+	}
+	if !written {
+		if err := removeCandidates(*candPath); err != nil {
+			fmt.Fprintf(os.Stderr, "publish: warning: earlier overlay candidates not removed: %v\n", err)
 		}
 	}
 	// Needs no prominence list: written on every run. It is for a reviewer, not part of the
@@ -112,6 +117,30 @@ func runPublish(args []string) error {
 		fmt.Fprintf(os.Stderr, "publish: warning: could not check file sizes: %v\n", err)
 	}
 	return nil
+}
+
+// removeCandidates removes an earlier run's candidates, which must not pass for this run's. The
+// path comes from a flag, so only a file that reads as a candidates file is removed: whatever else
+// is there, an input named by mistake for one, is left alone.
+func removeCandidates(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !fi.Mode().IsRegular() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var c feed.Candidates
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&c) != nil || c.Prominence.Source != prominence.Source || c.Candidates == nil {
+		return nil
+	}
+	return os.Remove(path)
 }
 
 // warnLarge reports every file under dir larger than warnBytes.

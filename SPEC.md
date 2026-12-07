@@ -257,8 +257,8 @@ rank among their listed remotes, then name. A server lists only its listed remot
 *When there is no usable list.* The list's top 100,000 (for the overlay candidates, below; the
 shortlist uses its top 10,000) is downloaded on each run and kept between runs. A list created more
 than 30 days before the publication, or none, publishes no `shortlist.json` (and no `shortlist` in
-`/v0/origin.json`) and writes no overlay candidates, removing an earlier run's file; the rest of
-the feed is published as usual.
+`/v0/origin.json`) and writes no overlay candidates; the rest of the feed is published as usual,
+and an earlier run's candidates file is then removed.
 
 *Overlay candidates.* The shortlist's depth leaves out services that belong in the overlay, so the
 candidates have their own. Every run with a usable list also writes, outside the feed, each
