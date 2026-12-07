@@ -40,7 +40,7 @@ export default {
   unconfirmedBy: {
     "status-not-active": {
       label: "Not active",
-      meaning: "Its name and host (or an organisation) would bind it, but the Registry does not list it as active: it is deprecated, has another status, or has none.",
+      meaning: "Its name and host (or an organisation) fit, but the Registry does not list it as active: it is deprecated, has another status, or has none. mcporigin reads only URLs that an active server publishes, so an issuer may never be known for it.",
     },
     "github-namespace": {
       label: "GitHub account namespace",
@@ -52,7 +52,7 @@ export default {
     },
     "issuer-unknown": {
       label: "Issuer unknown",
-      meaning: "It was read, but no issuer could be told: it was not reached, answered with an error or a refusal without an OAuth challenge, or its OAuth metadata was not valid.",
+      meaning: "No issuer could be told: it was read but not reached, answered with an error or a refusal without an OAuth challenge, or had no valid OAuth metadata; or its URL has a variable, so it is not read.",
     },
     "host-not-in-namespace": {
       label: "Host outside the name's domain",

@@ -82,7 +82,7 @@ func TestJudge(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := registry.Entry{Name: c.name, Title: c.title, Status: c.status}
-		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, c.ov, c.rd)
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, c.ov, c.rd, nil)
 		if got.Tier != c.tier || got.RelativeTo != c.relativeTo {
 			t.Errorf("%s %s: got %s (%q), want %s (%q); reasons %v; facts %+v", c.name, c.url, got.Tier, got.RelativeTo, c.tier, c.relativeTo, got.Reasons, got.Facts)
 		}
@@ -207,7 +207,7 @@ func TestSharedPlatforms(t *testing.T) {
 			TierWarning, "", "not https, or an IP literal"},
 	}
 	for _, c := range cases {
-		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd)
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
 		if got.Tier != c.tier || got.RelativeTo != c.relativeTo {
 			t.Errorf("%s: got %s (%q), want %s (%q); reasons %v", c.label, got.Tier, got.RelativeTo, c.tier, c.relativeTo, got.Reasons)
 			continue
@@ -218,18 +218,18 @@ func TestSharedPlatforms(t *testing.T) {
 	}
 	// Facts, not only tiers: a host H refuses publishes no registrable domain, and O does not pass.
 	got := Judge(registry.Entry{Name: "com.notion/mcp", Status: "active"},
-		registry.Remote{Type: "streamable-http", URL: "https://mcp.notion.com../mcp"}, ov, oauth("https://mcp.notion.com"))
+		registry.Remote{Type: "streamable-http", URL: "https://mcp.notion.com../mcp"}, ov, oauth("https://mcp.notion.com"), nil)
 	if f := got.Facts; f.H.Result != Fail || f.O.Result == Pass || f.R.Result == Pass || f.R.HostDomain != "" || f.O.HostDomain != "" {
 		t.Errorf("mcp.notion.com..: H %s, O %s (%q), R %s (%q, %q)", f.H.Result, f.O.Result, f.O.HostDomain, f.R.Result, f.R.Match, f.R.HostDomain)
 	}
 	got = Judge(registry.Entry{Name: "site.chatgpt.alice.app/mcp", Status: "active"},
-		registry.Remote{Type: "streamable-http", URL: "https://app.alice.chatgpt.site/mcp"}, ov, oauth("https://auth.alice.chatgpt.site.."))
+		registry.Remote{Type: "streamable-http", URL: "https://app.alice.chatgpt.site/mcp"}, ov, oauth("https://auth.alice.chatgpt.site.."), nil)
 	if f := got.Facts.R; f.Result != Fail || f.IssuerDomain != "" || f.HostDomain != "alice.chatgpt.site" {
 		t.Errorf("issuer auth.alice.chatgpt.site..: R %s, issuerDomain %q, hostDomain %q", f.Result, f.IssuerDomain, f.HostDomain)
 	}
 	// C names the host when it has no registrable domain, not "an unknown host".
 	got = Judge(registry.Entry{Name: "io.sslip.13-62-217-51/notion", Title: "Notion", Status: "active"},
-		registry.Remote{Type: "streamable-http", URL: "https://13-62-217-51.sslip.io/mcp"}, ov, open)
+		registry.Remote{Type: "streamable-http", URL: "https://13-62-217-51.sslip.io/mcp"}, ov, open, nil)
 	if want := "run on 13-62-217-51.sslip.io, which has no registrable domain"; !strings.Contains(got.Facts.C.Detail, want) {
 		t.Errorf("C detail %q, want it to contain %q", got.Facts.C.Detail, want)
 	}
@@ -288,7 +288,7 @@ func TestOrganisationFact(t *testing.T) {
 		// Notion's namespace and host, an issuer outside Notion.
 		{"com.notion/mcp", "https://mcp.notion.com/mcp", oauth("https://auth.other.com"), Fail, "notion"},
 	} {
-		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd).Facts.O
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil).Facts.O
 		if got.Result != c.want || got.Organisation != c.org {
 			t.Errorf("%s %s: O %+v, want %s %q", c.name, c.url, got, c.want, c.org)
 		}
@@ -368,7 +368,7 @@ func TestLookalike(t *testing.T) {
 		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", "", ""},
 		{"com.fignma/x", "https://mcp.fignma.com/mcp", "", ""},
 	} {
-		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil)
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil, nil)
 		L := got.Facts.L
 		want := Pass
 		if c.match != "" {
@@ -414,7 +414,7 @@ func TestLookalikeIDNSpellings(t *testing.T) {
 	} {
 		var facts [2]Fact
 		for i, u := range []string{c.unicode, c.punycode} {
-			facts[i] = Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, nil).Facts.L
+			facts[i] = Judge(registry.Entry{Name: "com.example/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, nil, nil).Facts.L
 		}
 		if facts[0] != facts[1] {
 			t.Errorf("%s and %s differ: %+v, %+v", c.unicode, c.punycode, facts[0], facts[1])
@@ -451,7 +451,7 @@ func TestCalibration(t *testing.T) {
 		}
 		class, name, url, match, term := f[0], f[3], f[4], f[5], f[6]
 		n++
-		L := Judge(registry.Entry{Name: name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil).Facts.L
+		L := Judge(registry.Entry{Name: name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: url}, ov, nil, nil).Facts.L
 		got, gotTerm := L.Match, L.Term
 		if L.Result == Pass {
 			got, gotTerm = "pass", "-"
@@ -481,7 +481,7 @@ func TestIssuerSpellings(t *testing.T) {
 	} {
 		var got [2]Result
 		for i, iss := range []string{c.ascii, c.other} {
-			got[i] = Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, oauth(iss))
+			got[i] = Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, oauth(iss), nil)
 		}
 		for i, r := range got {
 			if r.Facts.R.Match != c.match || r.Tier != c.tier || r.Facts.R.IssuerDomain != got[0].Facts.R.IssuerDomain {
@@ -505,7 +505,18 @@ func TestUnconfirmedBy(t *testing.T) {
 	}{
 		{"deprecated, bound by namespace and issuer", "com.example/x", "deprecated", "https://mcp.example.com/mcp", open, UnconfirmedStatus},
 		{"deprecated, bound by an organisation", "io.github.github/x", "deprecated", "https://api.githubcopilot.com/mcp/", oauth("https://github.com/login/oauth"), UnconfirmedStatus},
-		{"deprecated and unread: the issuer is the missing piece", "com.example/x", "deprecated", "https://mcp.example.com/mcp", nil, UnconfirmedNotRead},
+		// No reading will come for a remote read never selects, so it is not "not-read".
+		{"deprecated and unread: never read", "com.example/x", "deprecated", "https://mcp.example.com/mcp", nil, UnconfirmedStatus},
+		{"deprecated organisation, unread", "com.github/x", "deprecated", "https://mcp.githubcopilot.com/mcp", nil, UnconfirmedStatus},
+		{"no status, unread", "com.example/x", "", "https://mcp.example.com/mcp", nil, UnconfirmedStatus},
+		{"overlay-listed GitHub account, deprecated and unread: GitHub comes first", "io.github.github/x", "deprecated", "https://api.githubcopilot.com/mcp/", nil, UnconfirmedGitHub},
+		{"variable in the fragment", "com.example/x", "active", "https://mcp.example.com/mcp#{tenant}", nil, UnconfirmedIssuerUnknown},
+		{"variable in the path", "com.example/x", "active", "https://mcp.example.com/{tenant}/mcp", nil, UnconfirmedIssuerUnknown},
+		{"variable in the query", "com.example/x", "active", "https://mcp.example.com/mcp?key={key}", nil, UnconfirmedIssuerUnknown},
+		{"organisation, variable in the path", "com.github/x", "active", "https://mcp.githubcopilot.com/{x}", nil, UnconfirmedIssuerUnknown},
+		{"deprecated with a variable in the path: S comes first", "com.example/x", "deprecated", "https://mcp.example.com/{tenant}", nil, UnconfirmedStatus},
+		{"variable in the path, host outside the namespace", "com.example/x", "active", "https://mcp.other.com/{tenant}", nil, UnconfirmedHost},
+		{"deprecated, host outside the namespace", "com.example/x", "deprecated", "https://mcp.other.com/mcp", nil, UnconfirmedHost},
 		{"deprecated, but the GitHub namespace binds nothing: that comes first", "io.github.someone/x", "deprecated", "https://x.example.org/mcp", open, UnconfirmedGitHub},
 		{"empty status binds like deprecated", "com.example/x", "", "https://mcp.example.com/mcp", open, UnconfirmedStatus},
 
@@ -539,7 +550,7 @@ func TestUnconfirmedBy(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := registry.Entry{Name: c.name, Status: c.status}
-		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd)
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
 		if got.Tier != TierUnconfirmed || got.UnconfirmedBy != c.want {
 			t.Errorf("%s: tier %s by %q, want unconfirmed by %q; facts %+v", c.what, got.Tier, got.UnconfirmedBy, c.want, got.Facts)
 		}
@@ -553,9 +564,43 @@ func TestUnconfirmedBy(t *testing.T) {
 		{"com.insightfulpipe/notion", "https://x.example.org/"}, // third-party
 	} {
 		e := registry.Entry{Name: c.name, Title: "Notion", Status: "active"}
-		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, open)
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, open, nil)
 		if got.Tier == TierUnconfirmed || got.UnconfirmedBy != "" {
 			t.Errorf("%s %s: tier %s by %q", c.name, c.url, got.Tier, got.UnconfirmedBy)
+		}
+	}
+}
+
+// A reading is kept by URL: a deprecated entry whose URL read selects through another entry is
+// "not-read" until it is. An unselected one says in R's detail that no reading will come.
+func TestUnreadRemote(t *testing.T) {
+	ov := loadOverlay(t)
+	rem := registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}
+	old := registry.Entry{Name: "com.example/old", Status: "deprecated", Remotes: []registry.Remote{rem}}
+	cur := registry.Entry{Name: "com.example/new", Status: "active", Remotes: []registry.Remote{rem}}
+	for _, c := range []struct {
+		what, by, detail string
+		read             ReadSet
+	}{
+		{"alone", UnconfirmedStatus, "not read: the server is not active", ReadURLs([]registry.Entry{old})},
+		{"URL shared with an active entry", UnconfirmedNotRead, "not read yet", ReadURLs([]registry.Entry{old, cur})},
+	} {
+		got := Judge(old, rem, ov, nil, c.read)
+		if got.Tier != TierUnconfirmed || got.UnconfirmedBy != c.by || got.Facts.R.Detail != c.detail {
+			t.Errorf("%s: %s by %q, R %q; want unconfirmed by %q, R %q", c.what, got.Tier, got.UnconfirmedBy, got.Facts.R.Detail, c.by, c.detail)
+		}
+	}
+
+	// Sharing with an active entry is not enough: that entry's remote must be one read selects.
+	rem.URL = "https://mcp.example.com/{tenant}"
+	old.Remotes, cur.Remotes = []registry.Remote{rem}, []registry.Remote{rem}
+	read := ReadURLs([]registry.Entry{old, cur})
+	for _, c := range []struct {
+		e  registry.Entry
+		by string
+	}{{old, UnconfirmedStatus}, {cur, UnconfirmedIssuerUnknown}} {
+		if got := Judge(c.e, rem, ov, nil, read); got.UnconfirmedBy != c.by {
+			t.Errorf("%s sharing a URL with a variable: %q, want %q", c.e.Name, got.UnconfirmedBy, c.by)
 		}
 	}
 }
