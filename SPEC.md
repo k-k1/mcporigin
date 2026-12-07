@@ -166,11 +166,31 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
   host (`--per-host`). A run started by hand can set another size, and the command's flags can
   change both. The limits are per run, not per day: a manual run or a re-run adds to that day's
   readings of a host.
-- The run size is 12,000 because, in an offline simulation on the data of 2026-12-07 01:39Z, 130
-  daily runs left 4,516 remotes never read at 6,000 a run and 854 at 12,000: the larger run eases
-  the wait of first readings behind candidate re-reads (#41) without raising any host's cap.
-- Remotes are re-read by class: those of an overlay organisation daily, first-party candidates
-  (N and H pass) weekly, the rest monthly. Within a class, never-read first, then oldest.
+- A remote that was never read is due; a read one is due again by class: those of an overlay
+  organisation daily, first-party candidates (N and H pass) weekly, the rest monthly.
+- A run takes the due remotes in this order, and fills each host's limit in it: those of an overlay
+  organisation (never-read first, then oldest); then every never-read remote, candidates before the
+  rest; then the other re-reads, candidates before the rest, oldest first (#41: with class before
+  never-read, due re-reads held back first readings, on some hosts for good).
+- One exception to the order, at both limits: while a never-read remote of a host is due, re-reads
+  take at most 19 of that host's 20; and while any never-read remote is due, re-reads take at most
+  all but one of the run's. Organisations' re-reads come first and are due daily, so enough of them
+  would otherwise hold a never-read remote back for ever. So each run takes a first reading while one
+  is due, and on a Registry that stops growing every readable remote gets one, provided that runs
+  finish within their time budget (`--budget`; a run cut short drops the hosts it reaches last).
+- Re-reads have no such guarantee, and when more is due than a limit allows, the last in the order
+  wait, for good if the demand does not fall. A host gets 20 readings a run: one with more than 140
+  candidates cannot re-read them all weekly, one with 140 or more may never re-read its other
+  remotes, and while it has 20 or more never-read remotes, its re-reads other than organisations'
+  wait.
+- The run size is 12,000. In an offline simulation on the data of 2026-12-07 01:39Z (run 1 at
+  2026-12-07 03:17Z and one every 24 hours, a Registry that does not change, every picked remote
+  read, a candidate counted late when after a run its last reading is more than 7 days old), the
+  last first reading came in run 120 at 12,000 a run and in run 122 at 6,000: the per-host limit
+  sets it. The larger run gets first readings sooner (9,378 never read after 3 runs, against 27,378)
+  and keeps weekly re-reads closer to time (at most 926 candidates late in a run, against 6,763). At
+  12,000 that number settled at 925, all on three hosts with more than 140 candidates; besides
+  those, one candidate waited up to 95 days behind its host's first readings.
 - Each reading records its time. A fact computed from a reading carries that time.
 - Errors are published as a kind ("timeout", "connection refused", "TLS certificate not valid
   for the host"), never as the transport's message, which carries the reader's own address.

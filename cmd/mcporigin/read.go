@@ -90,23 +90,7 @@ func runRead(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	// Pick up to max, at most perHost per host, keeping the queue's priority order.
-	byHost := map[string][]due{}
-	var hosts []string
-	picked := 0
-	for _, d := range queue {
-		if picked >= *max {
-			break
-		}
-		if len(byHost[d.host]) >= *perHost {
-			continue
-		}
-		if len(byHost[d.host]) == 0 {
-			hosts = append(hosts, d.host)
-		}
-		byHost[d.host] = append(byHost[d.host], d)
-		picked++
-	}
+	hosts, byHost, picked := pick(queue, *max, *perHost)
 
 	rd := reading.NewReader(userAgent, *timeout)
 	deadline := now.Add(*budget)
@@ -163,6 +147,43 @@ func runRead(ctx context.Context, args []string) error {
 	return writeJSON(*statePath, out)
 }
 
+// pick takes up to max remotes off the queue, at most perHost per host, keeping the queue's order,
+// with one exception at each limit: while a first reading is due and none is taken yet, a host (or
+// the run) does not give its last slot to a re-read. Only organisations' re-reads come before first
+// readings, and they are due daily, so enough of them would otherwise keep a never-read remote
+// waiting for ever. It returns the hosts in the order they were first picked, each with its remotes.
+func pick(queue []due, max, perHost int) (hosts []string, byHost map[string][]due, picked int) {
+	byHost = map[string][]due{}
+	waiting := map[string]bool{} // hosts with a never-read remote none of which is picked yet
+	runWaiting := false          // the same for the run as a whole
+	for _, d := range queue {
+		if d.lastAt == "" {
+			waiting[d.host], runWaiting = true, true
+		}
+	}
+	for _, d := range queue {
+		if picked >= max {
+			break
+		}
+		reread := d.lastAt != ""
+		if n := len(byHost[d.host]); n >= perHost || (reread && n == perHost-1 && waiting[d.host]) {
+			continue
+		}
+		if reread && picked == max-1 && runWaiting {
+			continue
+		}
+		if !reread {
+			waiting[d.host], runWaiting = false, false
+		}
+		if len(byHost[d.host]) == 0 {
+			hosts = append(hosts, d.host)
+		}
+		byHost[d.host] = append(byHost[d.host], d)
+		picked++
+	}
+	return hosts, byHost, picked
+}
+
 func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]reading.Reading, now time.Time) []due {
 	seen := map[string]bool{}
 	var q []due
@@ -196,15 +217,20 @@ func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]re
 			q = append(q, due{url: rem.URL, host: host, cls: cls, lastAt: last})
 		}
 	}
-	// Class first, then never-read before read, then oldest first; URL breaks ties so that a run
-	// is reproducible.
+	// Organisations first, then never-read before read, then by class, then oldest first (SPEC.md,
+	// Readings); URL breaks ties so that a run is reproducible. Class must not come before
+	// never-read: due re-reads of candidates fill every run, and every slot of a large host, so a
+	// never-read remote of a later class would wait for ever.
 	sort.Slice(q, func(i, j int) bool {
 		a, b := q[i], q[j]
-		if a.cls != b.cls {
-			return a.cls < b.cls
+		if (a.cls == classOrg) != (b.cls == classOrg) {
+			return a.cls == classOrg
 		}
 		if (a.lastAt == "") != (b.lastAt == "") {
 			return a.lastAt == ""
+		}
+		if a.cls != b.cls {
+			return a.cls < b.cls
 		}
 		if a.lastAt != b.lastAt {
 			return a.lastAt < b.lastAt

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,5 +125,117 @@ func TestNotReadIsScheduled(t *testing.T) {
 		if got := e.Remotes[0].UnconfirmedBy; got != want[e.Name] {
 			t.Errorf("judge: %s: unconfirmedBy %q, want %q", e.Name, got, want[e.Name])
 		}
+	}
+}
+
+// TestScheduleOrder checks the order of SPEC.md, Readings: organisations, then every never-read
+// remote whatever its class, then re-reads by class and oldest first; and that a host's slots
+// therefore go to its never-read remotes before its re-reads.
+func TestScheduleOrder(t *testing.T) {
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	var es []registry.Entry
+	state := map[string]reading.Reading{}
+	add := func(name, url string, daysAgo int) {
+		es = append(es, registry.Entry{Name: name, Status: "active", Remotes: []registry.Remote{{Type: "streamable-http", URL: url}}})
+		if daysAgo > 0 {
+			state[url] = reading.Reading{URL: url, At: now.AddDate(0, 0, -daysAgo).Format(time.RFC3339)}
+		}
+	}
+	// Listed against the wanted order. mcp.example.com has candidates (its own namespace) and
+	// others (another's).
+	add("org.other/read-old", "https://mcp.example.com/other-read", 90)
+	add("com.example/read-newer", "https://mcp.example.com/cand-read-newer", 8)
+	add("com.example/read-older", "https://mcp.example.com/cand-read-older", 9)
+	add("org.other/new", "https://mcp.example.com/other-new", 0)
+	add("com.example/new", "https://mcp.example.com/cand-new", 0)
+	add("com.notion/read", "https://mcp.notion.com/read", 2)
+	add("com.notion/new", "https://mcp.notion.com/new", 0)
+
+	want := []string{
+		"https://mcp.notion.com/new",
+		"https://mcp.notion.com/read",
+		"https://mcp.example.com/cand-new",
+		"https://mcp.example.com/other-new",
+		"https://mcp.example.com/cand-read-older",
+		"https://mcp.example.com/cand-read-newer",
+		"https://mcp.example.com/other-read",
+	}
+	queue := schedule(es, ov, state, now)
+	var got []string
+	for _, d := range queue {
+		got = append(got, d.url)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("queue:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// Two slots of the host: both never-read remotes, the other-class one included.
+	_, byHost, _ := pick(queue, 100, 2)
+	got = nil
+	for _, d := range byHost["mcp.example.com"] {
+		got = append(got, d.url)
+	}
+	if !slices.Equal(got, want[2:4]) {
+		t.Errorf("picked %v, want %v", got, want[2:4])
+	}
+}
+
+// TestPickBusyHost checks SPEC.md, Readings, on a host with more due than its limit: organisations'
+// daily re-reads leave one slot to a never-read remote, and re-reads that do not fit are dropped
+// from the last class up.
+func TestPickBusyHost(t *testing.T) {
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	picked := func(namespace string, daysAgo int, extra string, extraDaysAgo int) (n int, hasExtra bool) {
+		var es []registry.Entry
+		state := map[string]reading.Reading{}
+		add := func(name, url string, days int) {
+			es = append(es, registry.Entry{Name: name, Status: "active", Remotes: []registry.Remote{{Type: "streamable-http", URL: url}}})
+			if days > 0 {
+				state[url] = reading.Reading{URL: url, At: now.AddDate(0, 0, -days).Format(time.RFC3339)}
+			}
+		}
+		for i := range 20 {
+			add(fmt.Sprintf("%s/s%d", namespace, i), fmt.Sprintf("https://mcp.example.com/%d", i), daysAgo)
+		}
+		add("org.other/x", extra, extraDaysAgo)
+		_, byHost, n := pick(schedule(es, ov, state, now), 12000, 20)
+		for _, d := range byHost["mcp.example.com"] {
+			hasExtra = hasExtra || d.url == extra
+		}
+		return n, hasExtra
+	}
+	const extra = "https://mcp.example.com/extra"
+	if n, ok := picked("com.notion", 1, extra, 0); n != 20 || !ok {
+		t.Errorf("organisations' re-reads and one never-read: %d picked, never-read %v; want 20 with it", n, ok)
+	}
+	if n, ok := picked("com.example", 8, extra, 31); n != 20 || ok {
+		t.Errorf("candidates' re-reads and one other re-read: %d picked, other %v; want 20 without it", n, ok)
+	}
+}
+
+// TestPickKeepsAFirstReading checks both exceptions of SPEC.md, Readings: re-reads that alone would
+// fill a host's limit and the run's still leave one slot to a never-read remote, on that host or on
+// another.
+func TestPickKeepsAFirstReading(t *testing.T) {
+	read := func(host, path string) due { return due{url: host + path, host: host, lastAt: "2026-12-06T00:00:00Z"} }
+	full := []due{read("a", "/1"), read("a", "/2"), read("b", "/1"), read("b", "/2")}
+	for _, host := range []string{"a", "c"} {
+		unread := due{url: host + "/new", host: host}
+		_, byHost, n := pick(append(slices.Clone(full), unread), 4, 2)
+		if n != 4 || !slices.Contains(byHost[host], unread) {
+			t.Errorf("never-read on %s: %d picked, %v; want 4 with it", host, n, byHost)
+		}
+	}
+	// With none due, re-reads take every slot.
+	if _, _, n := pick(full, 4, 2); n != 4 {
+		t.Errorf("re-reads only: %d picked, want 4", n)
 	}
 }
