@@ -108,12 +108,15 @@ func TestRegistrable(t *testing.T) {
 		"agentproof.173.199.122.43.nip.io": "",
 		"nip.io":                           "",
 		// Root dots, ASCII or ideographic, and empty labels.
-		"alice.chatgpt.site。":     "alice.chatgpt.site",
-		"app.alice.chatgpt.site.": "alice.chatgpt.site",
-		"chatgpt.site..":          "",
-		"chatgpt.site。":           "",
-		".chatgpt.site":           "",
-		"app..chatgpt.site":       "",
+		"alice.chatgpt.site。":      "alice.chatgpt.site",
+		"app.alice.chatgpt.site.":  "alice.chatgpt.site",
+		"chatgpt.site..":           "",
+		"chatgpt.site。":            "",
+		".chatgpt.site":            "",
+		"app..chatgpt.site":        "",
+		"app..alice.chatgpt.site":  "",
+		"app.alice.chatgpt.site..": "",
+		"mcp.example.com..":        "",
 	} {
 		if got := Registrable(ov, in); got != want {
 			t.Errorf("Registrable(%q) = %q, want %q", in, got, want)
@@ -122,6 +125,7 @@ func TestRegistrable(t *testing.T) {
 	for in, want := range map[string]bool{
 		"1.2.3.4": true, "::1": true, "13-62-217-51.sslip.io": true, "docs.sslip.io": true,
 		"agentproof.173.199.122.43.nip.io。": true, "sslip.io": false, "sslip.io.": false,
+		"a..sslip.io":            false,
 		"app.alice.chatgpt.site": false, "mcp.notion.com": false,
 	} {
 		if got := IPLiteral(ov, in); got != want {
@@ -167,7 +171,15 @@ func TestSharedPlatforms(t *testing.T) {
 			TierWarning, "", "a name under sslip.io"},
 		// R names the host when it has no registrable domain, instead of an empty one.
 		{"IP wildcard, issuer on the same name", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
-			TierWarning, "", "is not on 149-56-208-69.sslip.io, which has no registrable domain"},
+			TierWarning, "", "the remote's host 149-56-208-69.sslip.io has no registrable domain to tie"},
+		// One root dot is dropped, not two; an empty label anywhere is not a host name, and an
+		// issuer on its tenant does not bind it.
+		{"two root dots", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site../mcp", open,
+			TierUnconfirmed, "", ""},
+		{"two root dots, plain domain", "com.example/x", "https://mcp.example.com../mcp", open,
+			TierUnconfirmed, "", ""},
+		{"empty label left of the tenant", "site.chatgpt.alice.app/mcp", "https://app..alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierWarning, "", "has no registrable domain to tie"},
 		// A root dot, ASCII or ideographic, changes nothing.
 		{"tenant with a root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site./mcp", oauth("https://auth.alice.chatgpt.site。"),
 			TierFirstParty, "app.alice.chatgpt.site", ""},

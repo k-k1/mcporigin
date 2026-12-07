@@ -147,17 +147,15 @@ type Result struct {
 // platform (an IP literal spelled as a name), a bare public suffix or shared platform.
 func Registrable(ov *overlay.Overlay, host string) string {
 	host = asciiHost(host)
+	if !validHost(host) {
+		return ""
+	}
 	if p, d := ov.SharedPlatform(host); p != nil {
 		if p.Kind == overlay.KindIPWildcard || host == d {
 			return ""
 		}
 		rest := strings.TrimSuffix(host, "."+d)
-		tenant := rest[strings.LastIndex(rest, ".")+1:]
-		if tenant == "" {
-			// An empty label (".chatgpt.site", "app..chatgpt.site") names no tenant.
-			return ""
-		}
-		return tenant + "." + d
+		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
 	}
 	r, err := publicsuffix.EffectiveTLDPlusOne(host)
 	if err != nil {
@@ -182,6 +180,9 @@ func IPLiteral(ov *overlay.Overlay, host string) bool {
 // (13-62-217-51.sslip.io), which SPEC.md treats as an IP literal: the platform resolves such
 // names for anyone. The platform's own domain is not one.
 func ipName(ov *overlay.Overlay, host string) (bool, string) {
+	if !validHost(host) {
+		return false, ""
+	}
 	p, d := ov.SharedPlatform(host)
 	if p == nil || p.Kind != overlay.KindIPWildcard || host == d {
 		return false, ""
@@ -189,16 +190,30 @@ func ipName(ov *overlay.Overlay, host string) (bool, string) {
 	return true, p.Name
 }
 
-// asciiHost lower-cases a host and spells an internationalised one in its ASCII (punycode) form,
-// so that a Unicode host and its punycode spelling give the same facts. A host IDNA refuses is
-// kept as written.
+// asciiHost lower-cases a host, spells an internationalised one in its ASCII (punycode) form, so
+// that a Unicode host and its punycode spelling give the same facts, and drops one root dot. IDNA
+// runs first because it maps an ideographic full stop to ".". A host IDNA refuses is kept as
+// written. What is left with an empty label ("x..com", "x.com.." ) is not a host name (validHost).
 func asciiHost(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	host = strings.ToLower(host)
 	if a, err := idna.Lookup.ToASCII(host); err == nil {
-		// IDNA maps an ideographic full stop to ".", so "x.com。" ends in a root dot only now.
-		return strings.TrimSuffix(a, ".")
+		host = a
 	}
-	return host
+	return strings.TrimSuffix(host, ".")
+}
+
+// validHost reports whether a host from asciiHost has no empty label: DNS cannot resolve
+// "app..example.com", and containment in D would otherwise accept it.
+func validHost(host string) bool {
+	return host != "" && !strings.Contains("."+host+".", "..")
+}
+
+// HostBinds reports whether a host passes H apart from the URL's scheme (SPEC.md, Facts): a
+// valid host name, not an IP literal, within the namespace domain d. read uses it to pick the
+// first-party candidates (SPEC.md, Readings), so it and H cannot disagree.
+func HostBinds(ov *overlay.Overlay, host, d string) bool {
+	host = asciiHost(host)
+	return d != "" && validHost(host) && !IPLiteral(ov, host) && within(host, d)
 }
 
 // IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
@@ -277,6 +292,9 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Fail, Detail: "an IP literal: a name under " + ipPlatform + ", wildcard DNS for IP addresses", Host: host, NamespaceDomain: d}
 	case !https || isIP:
 		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal", Host: host, NamespaceDomain: d}
+	case !validHost(host):
+		// After the scheme rule, so that tier()'s reason for an http URL stays H's detail.
+		f.H = Fact{Result: Fail, Detail: "not a host name: " + host + " has an empty label", Host: host, NamespaceDomain: d}
 	case d == "":
 		f.H = Fact{Result: NA, Detail: host, Host: host}
 	case within(host, d):
@@ -328,7 +346,11 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			f.R.Detail = rd.Issuer + " is delegated identity provider " + idp.Name
 		default:
 			f.R = base
-			f.R.Result, f.R.Detail = Fail, rd.Issuer+" is not on "+domainOf(hostReg, host)
+			f.R.Result, f.R.Detail = Fail, rd.Issuer+" is not on "+hostReg
+			if hostReg == "" {
+				// The issuer may be on the very same host: nothing ties them without a domain.
+				f.R.Detail = "the remote's host " + host + " has no registrable domain to tie " + rd.Issuer + " to"
+			}
 		}
 	}
 

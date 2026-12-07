@@ -48,10 +48,12 @@ Only `streamable-http` remotes are read. A remote whose URL contains a variable 
   in reverse (`com.figma.mcp` gives `mcp.figma.com`). An `io.github.<account>` namespace proves a
   GitHub account and has no D.
 - **Within D**: the host equals D, or ends with `.` followed by D.
-- Hosts (the remote's and the issuer's) and namespace domains are compared in lower case, without
-  a root dot (`.` or an ideographic `。`), and in their ASCII form: an internationalised or fullwidth host is converted by IDNA first, so
+- Hosts (the remote's and the issuer's) and namespace domains are compared in lower case and in
+  their ASCII form: an internationalised or fullwidth host is converted by IDNA first, so
   `gооgle.рф` and `xn--ggle-55da.xn--p1ai` are one domain with the same facts, and an issuer on
-  `team.ｓｕｐａｂａｓｅ.co` is on `team.supabase.co`.
+  `team.ｓｕｐａｂａｓｅ.co` is on `team.supabase.co`. Then one root dot is dropped (`.`, or an
+  ideographic `。` that IDNA maps to it). A host with an empty label left (`app..example.com`,
+  `example.com..`) is not a host name: H fails and it has no registrable domain.
 
 **Shared platforms count as suffixes** (decision 2026-12-07, issue #31). Without it, a tenant's
 remote whose token comes from another tenant of the same platform would pass R (`sameDomain`), as
