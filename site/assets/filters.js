@@ -48,3 +48,14 @@ export function loaded(s, offered) {
 export function linkParams(s) {
   return { tier: s.tier || s.pendingTier, why: s.why || s.pendingWhy };
 }
+
+/** shortlistView says whether the page shows the shortlist alone. `choice` is what the reader
+ * chose ("shortlist", "list" or ""). The shortlist holds only first-party remotes and nothing
+ * unconfirmed, so a tier or a reason filter shows the list. Without a choice it is the view of an
+ * untouched catalog only: a search or an auth filter covers the whole list, so that a look-alike
+ * with a warning is never missing from the results for a name. */
+export function shortlistView({ available, choice, query, auth, all, filters }) {
+  if (!available || choice === "list") return false;
+  if (filters.tier || filters.why || filters.pendingTier || filters.pendingWhy) return false;
+  return choice === "shortlist" || (!query && !auth && !all);
+}

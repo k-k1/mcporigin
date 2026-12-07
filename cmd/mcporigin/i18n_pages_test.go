@@ -377,7 +377,7 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 		t.Run(lang, func(t *testing.T) {
 			cat := cats[lang]
 			doc := parseRepoHTML(t, pagePathOf(lang, "home"))
-			badges, options, legends := 0, 0, 0
+			badges, options, legends, views := 0, 0, 0, 0
 			walk(doc, func(n *html.Node) {
 				switch {
 				case n.Data == "span" && hasClass(n, "badge"):
@@ -395,6 +395,11 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					if got, want := textOf(n), cat.str(t, group, mustAttr(n, "value")); got != want {
 						t.Errorf("%s option %q reads %q, the catalogue %q", group, mustAttr(n, "value"), got, want)
 					}
+				case n.Data == "button" && mustAttr(n, "data-view") != "":
+					views++
+					if got, want := textOf(n), cat.str(t, "views", mustAttr(n, "data-view")); got != want {
+						t.Errorf("view button %q reads %q, the catalogue %q", mustAttr(n, "data-view"), got, want)
+					}
 				case n.Data == "div" && n.Parent != nil && hasClass(n.Parent, "legend"):
 					legends++
 					dt, dd := firstElement(n, "dt"), firstElement(n, "dd")
@@ -404,8 +409,8 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					}
 				}
 			})
-			if badges != 4 || options != 16 || legends != 4 {
-				t.Errorf("found %d tier badges, %d filter options, %d legend rows; want 4, 16, 4", badges, options, legends)
+			if badges != 4 || options != 16 || legends != 4 || views != 3 {
+				t.Errorf("found %d tier badges, %d filter options, %d legend rows, %d view buttons; want 4, 16, 4, 3", badges, options, legends, views)
 			}
 		})
 	}

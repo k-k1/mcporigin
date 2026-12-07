@@ -1,0 +1,68 @@
+// v0/shortlist.json on the site (SPEC.md, Shortlist): which remotes it lists, why, and in what
+// order. It selects and orders; it never changes a tier or a fact. No DOM and no imports, so every
+// rule is tested with node (tests/js/shortlist.test.mjs).
+//
+// The shortlist is only ever combined with data of its own publication (the same generatedAt),
+// and without a usable one every page shows exactly what it shows without a shortlist.
+
+const keyOf = (name, index) => `${name}#${index}`;
+
+/** indexShortlist returns {at, entries} for a shortlist.json of the publication `at`, entries
+ * mapping "name#index" to {listedBy, position} (the server's place in the file, which is the
+ * shortlist's order); null for another publication or another shape. */
+export function indexShortlist(doc, at) {
+  if (!at || doc?.info?.generatedAt !== at || !Array.isArray(doc.servers)) return null;
+  const entries = new Map();
+  doc.servers.forEach((s, position) => {
+    for (const r of s.remotes || []) entries.set(keyOf(s.name, r.index), { listedBy: r.listedBy, position });
+  });
+  return { at, entries };
+}
+
+/** appliesTo says whether a reason may be shown on a remote: only on a first-party one, beside
+ * what its tier is relative to, and only a reason that matches it. A prominent host lends nothing
+ * to a warning, third-party or unconfirmed remote. */
+export function appliesTo(remote, listedBy) {
+  const rel = remote?.relativeTo;
+  if (remote?.tier !== "first-party" || !rel || !listedBy) return false;
+  if (listedBy.organisation) return rel.organisation === listedBy.organisation;
+  const p = listedBy.prominence;
+  return !rel.organisation && Boolean(p?.domain && p.source) && Number.isInteger(p.top) && p.top > 0;
+}
+
+/** entryFor is the shortlist's entry for a remote of a server, or null when it is not listed. */
+export function entryFor(shortlist, name, remote) {
+  const e = shortlist?.entries.get(keyOf(name, remote.index));
+  return e && appliesTo(remote, e.listedBy) ? e : null;
+}
+
+/** orderMatches puts the matches that show a listed remote first, in the shortlist's order, and
+ * leaves the rest as they were. A match is {position}, Infinity when it shows none. */
+export function orderMatches(matches) {
+  return [...matches].sort((a, b) => (a.position === b.position ? 0 : a.position < b.position ? -1 : 1));
+}
+
+/** loadShortlist fetches the shortlist of the publication `at` (a string or a promise of one), or
+ * returns null. It asks v0/origin.json first, which names the file only when it is published, so a
+ * publication without one makes no request that fails. A cached copy of another publication is
+ * fetched once more past the cache. It never throws: without a shortlist a page works as before. */
+export async function loadShortlist(at, fetchJSON) {
+  const reload = { cache: "reload" };
+  // Both are requested at once with whatever the caller takes `at` from.
+  const early = fetchJSON("/v0/origin.json")
+    .then(async (info) => ({ info, doc: info.shortlist ? await fetchJSON("/v0/shortlist.json").catch(() => null) : null }))
+    .catch(() => ({}));
+  try {
+    const want = await at;
+    let { info, doc } = await early;
+    if (info?.generatedAt !== want) {
+      info = await fetchJSON("/v0/origin.json", reload);
+      doc = null;
+    }
+    if (info.generatedAt !== want || !info.shortlist) return null;
+    if (doc?.info?.generatedAt !== want) doc = await fetchJSON("/v0/shortlist.json", reload);
+    return indexShortlist(doc, want);
+  } catch {
+    return null;
+  }
+}

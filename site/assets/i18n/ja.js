@@ -122,6 +122,20 @@ export default {
   },
 
   relativeTo: "基準:",
+  shortlist: {
+    because: (reason) => `掲載理由: ${reason}`,
+    sources: { tranco: "Tranco" },
+    prominence: (domain, source, top) => `${domain} · ${source} 上位 ${top % 10000 === 0 ? `${top / 10000} 万` : top.toLocaleString("ja")}位`,
+    organisationTip:
+      "ファーストパーティの基準が、mcporigin が手作業で管理している組織なので、ショートリストに載っています。ショートリストは最初に見せるものを選ぶだけで、分類は変わりません。サーバーが安全だという意味でもありません。",
+    prominenceTip:
+      "ファーストパーティの基準のドメインがよく使われているので、ショートリストに載っています。人気があることは安全という意味ではありません。人気は並び順と掲載の選定に使うだけで、分類は変わりません。",
+  },
+  views: {
+    shortlist: "ショートリスト",
+    "first-party": "ファーストパーティすべて",
+    all: "すべての分類",
+  },
   reading: {
     notRead: "未チェック",
     read: "チェック日時",
@@ -145,6 +159,7 @@ export default {
     remote: ["件のリモート", "件のリモート"],
     scopeAll: "全サーバー",
     scopeNotable: "注目のサーバー",
+    scopeShortlist: "ショートリストのサーバー",
     status: (servers, remotes, scope, among, shown) =>
       `${scope} ${among.toLocaleString("ja")} 件中、${servers}（${remotes}）が該当。${shown.toLocaleString("ja")} 件を表示しています。`,
     detailsOn: (link) => ["値と詳細は", link, "で確認できます。"],

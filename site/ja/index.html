@@ -89,8 +89,16 @@
       </select>
     </div>
   </form>
+  <div id="views" class="views" hidden>
+    <p class="view-buttons" role="group" aria-label="表示">
+      <button type="button" data-view="shortlist" aria-pressed="false">ショートリスト</button>
+      <button type="button" data-view="first-party" aria-pressed="false">ファーストパーティすべて</button>
+      <button type="button" data-view="all" aria-pressed="false">すべての分類</button>
+    </p>
+    <p class="muted">ショートリストは、mcporigin が管理する組織と、よく使われているドメインのファーストパーティのリモートを集めたものです。最初に見せるものを選んでいるだけで、人気があることは安全という意味ではありません。分類も変わりません。 <a href="/ja/docs/#shortlist">ショートリストについて</a></p>
+  </div>
   <div class="scope">
-    <p>一覧に出しているのは<em>注目の</em>リモートです。active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のものを載せています。</p>
+    <p id="notable-note">一覧に出しているのは<em>注目の</em>リモートです。active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のものを載せています。</p>
     <button id="load-all" type="button" disabled>全サーバーを検索 <span id="all-size" class="muted"></span></button>
     <p id="all-note" class="muted" aria-live="polite"></p>
   </div>
