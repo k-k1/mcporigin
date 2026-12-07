@@ -38,16 +38,18 @@ Only `streamable-http` remotes are read. A remote whose URL contains a variable 
   being in the PSL) count as private-section suffixes too, so `app.alice.chatgpt.site` has the
   registrable domain `alice.chatgpt.site`, never `chatgpt.site`. A platform's own domain, like a
   public suffix, has none.
-- **IP literal**: a host that is an IP address, or a name on a shared platform of kind
-  `ipWildcard`: wildcard DNS that resolves any name spelling an IP address to that address, for
-  anyone (`13-62-217-51.sslip.io`, `app.173.199.122.43.nip.io`). Such a name is controlled by
-  whoever holds the address, as the address itself is, and has no registrable domain.
+- **IP literal**: a host that is an IP address, or any name under a shared platform of kind
+  `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
+  an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
+  `app.173.199.122.43.nip.io`). Such a name is controlled by whoever holds the address, as the
+  address itself is, and has no registrable domain. A name under the platform that spells no
+  address is an IP literal too: the platform, not the spelling, is what is listed.
 - **Namespace domain D**: for a reverse-DNS namespace, the part of `server.name` before `/`, read
   in reverse (`com.figma.mcp` gives `mcp.figma.com`). An `io.github.<account>` namespace proves a
   GitHub account and has no D.
 - **Within D**: the host equals D, or ends with `.` followed by D.
-- Hosts (the remote's and the issuer's) and namespace domains are compared in lower case and in
-  their ASCII form: an internationalised or fullwidth host is converted by IDNA first, so
+- Hosts (the remote's and the issuer's) and namespace domains are compared in lower case, without
+  a root dot (`.` or an ideographic `。`), and in their ASCII form: an internationalised or fullwidth host is converted by IDNA first, so
   `gооgle.рф` and `xn--ggle-55da.xn--p1ai` are one domain with the same facts, and an issuer on
   `team.ｓｕｐａｂａｓｅ.co` is on `team.supabase.co`.
 
@@ -202,7 +204,8 @@ client can look the rank up itself.
 Public Suffix List (`chatgpt.site`). The overlay lists them under `sharedPlatforms`, with
 evidence, and the registrable domain of a tenant is its own subdomain (Definitions), so the
 platform's rank is never lent to it. Tranco may still rank the platform; like a listed public
-suffix, it is then a rank no registrable domain can match.
+suffix, it is then a rank no registrable domain can match. Tranco ranks pay-level domains by the
+PSL, so it never ranks a tenant on its own either.
 
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.

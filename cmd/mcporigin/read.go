@@ -186,7 +186,8 @@ func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]re
 			switch {
 			case ov.ByDomain(hostReg) != nil || (gh != "" && ov.ByGitHub(gh) != nil) || (d != "" && ov.ByDomain(judge.Registrable(ov, d)) != nil):
 				cls = classOrg
-			case d != "" && (host == d || strings.HasSuffix(host, "."+d)):
+			case d != "" && (host == d || strings.HasSuffix(host, "."+d)) && !judge.IPLiteral(ov, host):
+				// H passes (SPEC.md, Readings): within D, https (above), not an IP literal.
 				cls = classCandidate
 			}
 			last := state[rem.URL].At

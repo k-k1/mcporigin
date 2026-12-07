@@ -107,9 +107,25 @@ func TestRegistrable(t *testing.T) {
 		"13-62-217-51.sslip.io":            "",
 		"agentproof.173.199.122.43.nip.io": "",
 		"nip.io":                           "",
+		// Root dots, ASCII or ideographic, and empty labels.
+		"alice.chatgpt.site。":     "alice.chatgpt.site",
+		"app.alice.chatgpt.site.": "alice.chatgpt.site",
+		"chatgpt.site..":          "",
+		"chatgpt.site。":           "",
+		".chatgpt.site":           "",
+		"app..chatgpt.site":       "",
 	} {
 		if got := Registrable(ov, in); got != want {
 			t.Errorf("Registrable(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]bool{
+		"1.2.3.4": true, "::1": true, "13-62-217-51.sslip.io": true, "docs.sslip.io": true,
+		"agentproof.173.199.122.43.nip.io。": true, "sslip.io": false, "sslip.io.": false,
+		"app.alice.chatgpt.site": false, "mcp.notion.com": false,
+	} {
+		if got := IPLiteral(ov, in); got != want {
+			t.Errorf("IPLiteral(%q) = %v, want %v", in, got, want)
 		}
 	}
 	// Without the overlay the PSL alone decides.
@@ -143,9 +159,23 @@ func TestSharedPlatforms(t *testing.T) {
 		{"tenant imitating a brand", "site.chatgpt.gogle.app/mcp", "https://app.gogle.chatgpt.site/mcp", open,
 			TierWarning, "", "look-alike"},
 		{"IP wildcard, dashed", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
-			TierWarning, "", "an IP literal: a name on sslip.io that spells an IP address"},
+			TierWarning, "", "an IP literal: a name under sslip.io, wildcard DNS for IP addresses"},
 		{"IP wildcard, dotted", "io.nip.43.122.199.173.agentproof/x", "https://agentproof.173.199.122.43.nip.io/mcp", open,
-			TierWarning, "", "a name on nip.io that spells"},
+			TierWarning, "", "a name under nip.io"},
+		// Every name under the platform is one, not only those that spell an address.
+		{"IP wildcard, any name", "io.sslip.docs/x", "https://docs.sslip.io/mcp", open,
+			TierWarning, "", "a name under sslip.io"},
+		// R names the host when it has no registrable domain, instead of an empty one.
+		{"IP wildcard, issuer on the same name", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
+			TierWarning, "", "is not on 149-56-208-69.sslip.io, which has no registrable domain"},
+		// A root dot, ASCII or ideographic, changes nothing.
+		{"tenant with a root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site./mcp", oauth("https://auth.alice.chatgpt.site。"),
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		{"tenant with an ideographic root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site。/mcp", open,
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		// The platform's own domain is not a name under it, with or without a root dot.
+		{"IP wildcard apex", "io.sslip/x", "https://sslip.io。/mcp", open,
+			TierFirstParty, "sslip.io", ""},
 		{"IP wildcard over http", "io.nip.43.122.199.173/x", "http://173.199.122.43.nip.io/mcp", nil,
 			TierWarning, "", "not https, or an IP literal"},
 	}
@@ -158,6 +188,12 @@ func TestSharedPlatforms(t *testing.T) {
 		if c.reason != "" && !strings.Contains(strings.Join(got.Reasons, "\n"), c.reason) {
 			t.Errorf("%s: reasons %v, want one to contain %q", c.label, got.Reasons, c.reason)
 		}
+	}
+	// C names the host when it has no registrable domain, not "an unknown host".
+	got := Judge(registry.Entry{Name: "io.sslip.13-62-217-51/notion", Title: "Notion", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://13-62-217-51.sslip.io/mcp"}, ov, open)
+	if want := "run on 13-62-217-51.sslip.io, which has no registrable domain"; !strings.Contains(got.Facts.C.Detail, want) {
+		t.Errorf("C detail %q, want it to contain %q", got.Facts.C.Detail, want)
 	}
 }
 

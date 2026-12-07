@@ -152,7 +152,12 @@ func Registrable(ov *overlay.Overlay, host string) string {
 			return ""
 		}
 		rest := strings.TrimSuffix(host, "."+d)
-		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
+		tenant := rest[strings.LastIndex(rest, ".")+1:]
+		if tenant == "" {
+			// An empty label (".chatgpt.site", "app..chatgpt.site") names no tenant.
+			return ""
+		}
+		return tenant + "." + d
 	}
 	r, err := publicsuffix.EffectiveTLDPlusOne(host)
 	if err != nil {
@@ -161,9 +166,21 @@ func Registrable(ov *overlay.Overlay, host string) string {
 	return r
 }
 
-// ipName reports whether host is a name on an IP wildcard platform of the overlay
-// (13-62-217-51.sslip.io), which SPEC.md treats as the IP literal it spells. The platform's own
-// domain is not one.
+// IPLiteral reports whether host is an IP literal (SPEC.md, Definitions): an IP address, or a
+// name under an IP wildcard platform of the overlay. H fails for one, so it is never a
+// first-party candidate (SPEC.md, Readings).
+func IPLiteral(ov *overlay.Overlay, host string) bool {
+	host = asciiHost(host)
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	ok, _ := ipName(ov, host)
+	return ok
+}
+
+// ipName reports whether host is a name under an IP wildcard platform of the overlay
+// (13-62-217-51.sslip.io), which SPEC.md treats as an IP literal: the platform resolves such
+// names for anyone. The platform's own domain is not one.
 func ipName(ov *overlay.Overlay, host string) (bool, string) {
 	p, d := ov.SharedPlatform(host)
 	if p == nil || p.Kind != overlay.KindIPWildcard || host == d {
@@ -178,7 +195,8 @@ func ipName(ov *overlay.Overlay, host string) (bool, string) {
 func asciiHost(host string) string {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if a, err := idna.Lookup.ToASCII(host); err == nil {
-		return a
+		// IDNA maps an ideographic full stop to ".", so "x.com。" ends in a root dot only now.
+		return strings.TrimSuffix(a, ".")
 	}
 	return host
 }
@@ -256,7 +274,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Fail, Detail: "no host"}
 	case https && onIPName:
 		// The host is in the fact, not the detail: reasons are counted by their text (summary).
-		f.H = Fact{Result: Fail, Detail: "an IP literal: a name on " + ipPlatform + " that spells an IP address", Host: host, NamespaceDomain: d}
+		f.H = Fact{Result: Fail, Detail: "an IP literal: a name under " + ipPlatform + ", wildcard DNS for IP addresses", Host: host, NamespaceDomain: d}
 	case !https || isIP:
 		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal", Host: host, NamespaceDomain: d}
 	case d == "":
@@ -310,12 +328,12 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			f.R.Detail = rd.Issuer + " is delegated identity provider " + idp.Name
 		default:
 			f.R = base
-			f.R.Result, f.R.Detail = Fail, rd.Issuer+" is not on "+hostReg
+			f.R.Result, f.R.Detail = Fail, rd.Issuer+" is not on "+domainOf(hostReg, host)
 		}
 	}
 
 	f.O = organisationFact(ov, d, gh, hostReg, issuerReg, f.R)
-	f.C = brandClaim(ov, e, hostReg)
+	f.C = brandClaim(ov, e, host, hostReg)
 	f.L = lookalike(ov, d, hostReg)
 
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
@@ -390,7 +408,7 @@ func wordRe(term string) *regexp.Regexp {
 // brandClaim looks only at what an entry says it *is*: its name and title, and the site it points
 // to. Descriptions are left out because a vendor's own server routinely names the services it
 // works with, and that is not a claim to be them.
-func brandClaim(ov *overlay.Overlay, e registry.Entry, hostReg string) Fact {
+func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fact {
 	// The namespace is left out: it is a domain, which H and L judge. "app.vercel.x" names the
 	// platform it is hosted on, not a claim to be the platform.
 	_, server, _ := strings.Cut(e.Name, "/")
@@ -410,23 +428,28 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, hostReg string) Fact {
 				text = server
 			}
 			if wordRe(b.Term).MatchString(text) {
-				return Fact{Result: Fail, Detail: "named for " + org.Name + " (" + b.Term + "), run on " + orNone(hostReg),
+				return Fact{Result: Fail, Detail: "named for " + org.Name + " (" + b.Term + "), run on " + domainOf(hostReg, host),
 					Match: "term", Organisation: org.ID, Term: b.Term, HostDomain: hostReg}
 			}
 		}
 		if siteReg != "" && org.Owns(siteReg) {
-			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + orNone(hostReg),
+			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + domainOf(hostReg, host),
 				Match: "websiteUrl", Organisation: org.ID, WebsiteDomain: siteReg, HostDomain: hostReg}
 		}
 	}
 	return Fact{Result: Pass, HostDomain: hostReg}
 }
 
-func orNone(s string) string {
-	if s == "" {
-		return "an unknown host"
+// domainOf names what a fact compared the remote with: its registrable domain, or the host
+// itself when it has none (an IP literal, a bare public suffix or shared platform).
+func domainOf(hostReg, host string) string {
+	switch {
+	case hostReg != "":
+		return hostReg
+	case host != "":
+		return host + ", which has no registrable domain"
 	}
-	return s
+	return "an unknown host"
 }
 
 // label returns the registrable domain without its public suffix: "notion" for "notion.com",
