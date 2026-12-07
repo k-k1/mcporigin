@@ -247,6 +247,7 @@
       "domains": [
         "nip.io"
       ],
+      "kind": "ipWildcard",
       "evidence": [
         {
           "date": "2026-12-07",
@@ -261,6 +262,7 @@
       "domains": [
         "sslip.io"
       ],
+      "kind": "ipWildcard",
       "evidence": [
         {
           "date": "2026-12-07",

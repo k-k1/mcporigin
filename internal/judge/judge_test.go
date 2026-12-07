@@ -90,16 +90,148 @@ func TestJudge(t *testing.T) {
 }
 
 func TestRegistrable(t *testing.T) {
+	ov := loadOverlay(t)
 	for in, want := range map[string]string{
 		"mcp.notion.com":           "notion.com",
 		"stripecheckup.vercel.app": "stripecheckup.vercel.app",
 		"x.workers.dev":            "x.workers.dev",
 		"vercel.app":               "",
 		"MCP.Linear.App.":          "linear.app",
+		// Shared platforms of the overlay count as private-section suffixes.
+		"accessgraph.snugguppy5.chatgpt.site": "snugguppy5.chatgpt.site",
+		"Snugguppy5.ChatGPT.site.":            "snugguppy5.chatgpt.site",
+		"chatgpt.site":                        "",
+		"aval.srv1024618.hstgr.cloud":         "srv1024618.hstgr.cloud",
+		"notchatgpt.site":                     "notchatgpt.site",
+		// A name on an IP wildcard platform is an IP literal and has none.
+		"13-62-217-51.sslip.io":            "",
+		"agentproof.173.199.122.43.nip.io": "",
+		"nip.io":                           "",
+		// Root dots, ASCII or ideographic, and empty labels.
+		"alice.chatgpt.site。":      "alice.chatgpt.site",
+		"app.alice.chatgpt.site.":  "alice.chatgpt.site",
+		"chatgpt.site..":           "",
+		"chatgpt.site。":            "",
+		".chatgpt.site":            "",
+		"app..chatgpt.site":        "",
+		"app..alice.chatgpt.site":  "",
+		"app.alice.chatgpt.site..": "",
+		"mcp.example.com..":        "",
 	} {
-		if got := Registrable(in); got != want {
+		if got := Registrable(ov, in); got != want {
 			t.Errorf("Registrable(%q) = %q, want %q", in, got, want)
 		}
+	}
+	for in, want := range map[string]bool{
+		"1.2.3.4": true, "::1": true, "13-62-217-51.sslip.io": true, "docs.sslip.io": true,
+		"agentproof.173.199.122.43.nip.io。": true, "sslip.io": false, "sslip.io.": false,
+		"a..sslip.io":            false,
+		"app.alice.chatgpt.site": false, "mcp.notion.com": false,
+	} {
+		if got := IPLiteral(ov, in); got != want {
+			t.Errorf("IPLiteral(%q) = %v, want %v", in, got, want)
+		}
+	}
+	// Without the overlay the PSL alone decides.
+	if got := Registrable(nil, "a.b.chatgpt.site"); got != "chatgpt.site" {
+		t.Errorf("Registrable(nil, a.b.chatgpt.site) = %q, want chatgpt.site", got)
+	}
+}
+
+// TestSharedPlatforms covers issue #31: a shared platform outside the PSL must not bind its
+// tenants to each other, as vercel.app's PSL entry keeps x.vercel.app from binding to y.vercel.app.
+func TestSharedPlatforms(t *testing.T) {
+	ov := loadOverlay(t)
+	cases := []struct {
+		label, name, url string
+		rd               *reading.Reading
+		tier, relativeTo string
+		reason           string // a substring of one of the reasons, when not first-party
+	}{
+		{"tenant, no OAuth", "site.chatgpt.snugguppy5.accessgraph/mcp", "https://accessgraph.snugguppy5.chatgpt.site/mcp", open,
+			TierFirstParty, "accessgraph.snugguppy5.chatgpt.site", ""},
+		{"issuer on the same tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		{"issuer on another tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.mallory.chatgpt.site"),
+			TierWarning, "", "is not on alice.chatgpt.site"},
+		{"issuer on the platform itself", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://chatgpt.site"),
+			TierWarning, "", "token issuer"},
+		{"VPS host name", "cloud.hstgr.srv1024618.aval/trust", "https://aval.srv1024618.hstgr.cloud/mcp", open,
+			TierFirstParty, "aval.srv1024618.hstgr.cloud", ""},
+		// The tenant's own label is what L reads, not the platform's: "gogle" is one edit from
+		// Google, "gogle.chatgpt" is not.
+		{"tenant imitating a brand", "site.chatgpt.gogle.app/mcp", "https://app.gogle.chatgpt.site/mcp", open,
+			TierWarning, "", "look-alike"},
+		{"IP wildcard, dashed", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
+			TierWarning, "", "an IP literal: a name under sslip.io, wildcard DNS for IP addresses"},
+		{"IP wildcard, dotted", "io.nip.43.122.199.173.agentproof/x", "https://agentproof.173.199.122.43.nip.io/mcp", open,
+			TierWarning, "", "a name under nip.io"},
+		// Every name under the platform is one, not only those that spell an address.
+		{"IP wildcard, any name", "io.sslip.docs/x", "https://docs.sslip.io/mcp", open,
+			TierWarning, "", "a name under sslip.io"},
+		// R names the host when it has no registrable domain, instead of an empty one.
+		{"IP wildcard, issuer on the same name", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
+			TierWarning, "", "the remote's host 149-56-208-69.sslip.io has no registrable domain to tie"},
+		// One root dot is dropped, not two; an empty label anywhere is not a host name, and an
+		// issuer on its tenant does not bind it.
+		{"two root dots", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site../mcp", open,
+			TierUnconfirmed, "", ""},
+		{"two root dots, plain domain", "com.example/x", "https://mcp.example.com../mcp", open,
+			TierUnconfirmed, "", ""},
+		// Judge normalises once: a second root dot is never dropped by the registrable domain,
+		// so neither R nor O binds a host or an issuer that H refuses.
+		{"two root dots, issuer on the tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site../mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierWarning, "", "has no registrable domain to tie"},
+		{"issuer with two root dots", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site.."),
+			TierWarning, "", "token issuer"},
+		{"organisation host with two root dots", "com.notion/mcp", "https://mcp.notion.com../mcp", open,
+			TierUnconfirmed, "", ""},
+		// A delegated identity provider matches a valid issuer host only.
+		{"identity provider, empty label", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team..supabase.co/auth/v1"),
+			TierWarning, "", "token issuer"},
+		{"identity provider, two root dots", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team.supabase.co../auth/v1"),
+			TierWarning, "", "token issuer"},
+		{"identity provider, one root dot", "com.example/x", "https://mcp.example.com/mcp", oauth("https://team.supabase.co./auth/v1"),
+			TierFirstParty, "example.com", ""},
+		{"empty label left of the tenant", "site.chatgpt.alice.app/mcp", "https://app..alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierWarning, "", "has no registrable domain to tie"},
+		// A root dot, ASCII or ideographic, changes nothing.
+		{"tenant with a root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site./mcp", oauth("https://auth.alice.chatgpt.site。"),
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		{"tenant with an ideographic root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site。/mcp", open,
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		// The platform's own domain is not a name under it, with or without a root dot.
+		{"IP wildcard apex", "io.sslip/x", "https://sslip.io。/mcp", open,
+			TierFirstParty, "sslip.io", ""},
+		{"IP wildcard over http", "io.nip.43.122.199.173/x", "http://173.199.122.43.nip.io/mcp", nil,
+			TierWarning, "", "not https, or an IP literal"},
+	}
+	for _, c := range cases {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd)
+		if got.Tier != c.tier || got.RelativeTo != c.relativeTo {
+			t.Errorf("%s: got %s (%q), want %s (%q); reasons %v", c.label, got.Tier, got.RelativeTo, c.tier, c.relativeTo, got.Reasons)
+			continue
+		}
+		if c.reason != "" && !strings.Contains(strings.Join(got.Reasons, "\n"), c.reason) {
+			t.Errorf("%s: reasons %v, want one to contain %q", c.label, got.Reasons, c.reason)
+		}
+	}
+	// Facts, not only tiers: a host H refuses publishes no registrable domain, and O does not pass.
+	got := Judge(registry.Entry{Name: "com.notion/mcp", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://mcp.notion.com../mcp"}, ov, oauth("https://mcp.notion.com"))
+	if f := got.Facts; f.H.Result != Fail || f.O.Result == Pass || f.R.Result == Pass || f.R.HostDomain != "" || f.O.HostDomain != "" {
+		t.Errorf("mcp.notion.com..: H %s, O %s (%q), R %s (%q, %q)", f.H.Result, f.O.Result, f.O.HostDomain, f.R.Result, f.R.Match, f.R.HostDomain)
+	}
+	got = Judge(registry.Entry{Name: "site.chatgpt.alice.app/mcp", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://app.alice.chatgpt.site/mcp"}, ov, oauth("https://auth.alice.chatgpt.site.."))
+	if f := got.Facts.R; f.Result != Fail || f.IssuerDomain != "" || f.HostDomain != "alice.chatgpt.site" {
+		t.Errorf("issuer auth.alice.chatgpt.site..: R %s, issuerDomain %q, hostDomain %q", f.Result, f.IssuerDomain, f.HostDomain)
+	}
+	// C names the host when it has no registrable domain, not "an unknown host".
+	got = Judge(registry.Entry{Name: "io.sslip.13-62-217-51/notion", Title: "Notion", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://13-62-217-51.sslip.io/mcp"}, ov, open)
+	if want := "run on 13-62-217-51.sslip.io, which has no registrable domain"; !strings.Contains(got.Facts.C.Detail, want) {
+		t.Errorf("C detail %q, want it to contain %q", got.Facts.C.Detail, want)
 	}
 }
 

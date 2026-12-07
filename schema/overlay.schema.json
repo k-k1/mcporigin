@@ -12,7 +12,7 @@
       "items": { "$ref": "#/$defs/organisation" }
     },
     "sharedPlatforms": {
-      "description": "Registrable domains that hand out subdomains to unrelated people but are not public suffixes. They change no fact or tier: they keep a platform's prominence off its tenants' servers in the shortlist. An entry needs measured tenants.",
+      "description": "Registrable domains that hand out subdomains to unrelated people but are not public suffixes. Registrable domains are computed as if they were private-section suffixes (SPEC.md, Definitions), so each tenant is its own registrable domain; a name on an ipWildcard platform is an IP literal. An entry needs measured tenants.",
       "type": "array",
       "items": {
         "type": "object",
@@ -22,6 +22,10 @@
           "id": { "$ref": "#/$defs/id" },
           "name": { "type": "string", "minLength": 1 },
           "domains": { "$ref": "#/$defs/domains" },
+          "kind": {
+            "description": "Absent: each tenant is the label below the platform's domain (<user>.chatgpt.site). ipWildcard: wildcard DNS that resolves any name spelling an IP address to that address, for anyone (sslip.io, nip.io).",
+            "enum": ["ipWildcard"]
+          },
           "evidence": { "$ref": "#/$defs/evidence" }
         }
       }

@@ -181,12 +181,13 @@ func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]re
 			}
 			seen[rem.URL] = true
 			host := strings.ToLower(u.Hostname())
-			hostReg := judge.Registrable(host)
+			hostReg := judge.Registrable(ov, host)
 			cls := classOther
 			switch {
-			case ov.ByDomain(hostReg) != nil || (gh != "" && ov.ByGitHub(gh) != nil) || (d != "" && ov.ByDomain(judge.Registrable(d)) != nil):
+			case ov.ByDomain(hostReg) != nil || (gh != "" && ov.ByGitHub(gh) != nil) || (d != "" && ov.ByDomain(judge.Registrable(ov, d)) != nil):
 				cls = classOrg
-			case d != "" && (host == d || strings.HasSuffix(host, "."+d)):
+			case judge.HostBinds(ov, host, d):
+				// H passes (SPEC.md, Readings): https (above), and the host binds to D.
 				cls = classCandidate
 			}
 			last := state[rem.URL].At

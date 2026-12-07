@@ -43,7 +43,10 @@ func shortlistFixture() ([]registry.Entry, map[string]*reading.Reading, *promine
 	add("com.fifth.mcp/more-in", "active", "https://mcp.fifth.com/mcp", &reading.Reading{At: recent, Status: 204})
 	// Left out.
 	add("com.unranked/unranked", "active", "https://mcp.unranked.com/mcp", &reading.Reading{At: recent, Status: 200})
-	add("io.sslip.1-2-3-4/platform", "active", "https://1-2-3-4.sslip.io/mcp", &reading.Reading{At: recent, Status: 200})
+	// A tenant of a ranked shared platform is first-party relative to its own registrable domain,
+	// alice.chatgpt.site, which is not ranked; a name on an IP wildcard platform is a warning.
+	add("site.chatgpt.alice.app/platform", "active", "https://app.alice.chatgpt.site/mcp", &reading.Reading{At: recent, Status: 200})
+	add("io.sslip.1-2-3-4/ipname", "active", "https://1-2-3-4.sslip.io/mcp", &reading.Reading{At: recent, Status: 200})
 	add("com.stale/stale", "active", "https://mcp.stale.com/mcp", &reading.Reading{At: "2026-11-01T00:00:00Z", Status: 200})
 	add("com.nos256/nos256", "active", "https://mcp.nos256.com/mcp", oauth("https://auth.nos256.com", false))
 	add("com.deprecated/deprecated", "deprecated", "https://mcp.deprecated.com/mcp", &reading.Reading{At: recent, Status: 200})
@@ -51,7 +54,7 @@ func shortlistFixture() ([]registry.Entry, map[string]*reading.Reading, *promine
 	add("com.refused/refused", "active", "https://mcp.refused.com/mcp", &reading.Reading{At: recent, Status: 404})
 	add("com.other/thirdparty", "active", "https://mcp.elsewhere.com/mcp", &reading.Reading{At: recent, Status: 200})
 	l := &prominence.List{Source: prominence.Source, ID: "TEST1", Date: "2026-12-06", URL: "https://tranco-list.eu/list/TEST1/1000000", Top: 100,
-		Ranks: map[string]int{"second.com": 2, "fifth.com": 5, "sslip.io": 1, "stale.com": 3, "nos256.com": 4,
+		Ranks: map[string]int{"second.com": 2, "fifth.com": 5, "chatgpt.site": 1, "sslip.io": 1, "stale.com": 3, "nos256.com": 4,
 			"deprecated.com": 6, "unread.com": 7, "refused.com": 8, "elsewhere.com": 9, "other.com": 10, "notion.com": 50}}
 	return es, rs, l
 }
@@ -85,8 +88,15 @@ func TestShortlist(t *testing.T) {
 	}
 	// Prominence never changes a tier: the left-out servers keep theirs on the pages.
 	for _, s := range Build(es, ov, rs) {
-		if s.Server.Name == "com.stale/stale" && s.Meta.Origin.Remotes[0].Tier != "first-party" {
-			t.Errorf("stale is %s on its page", s.Meta.Origin.Remotes[0].Tier)
+		switch s.Server.Name {
+		case "com.stale/stale", "site.chatgpt.alice.app/platform":
+			if tier := s.Meta.Origin.Remotes[0].Tier; tier != "first-party" {
+				t.Errorf("%s is %s on its page", s.Server.Name, tier)
+			}
+		case "io.sslip.1-2-3-4/ipname":
+			if tier := s.Meta.Origin.Remotes[0].Tier; tier != "warning" {
+				t.Errorf("%s is %s on its page, want warning", s.Server.Name, tier)
+			}
 		}
 	}
 }

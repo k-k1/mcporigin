@@ -72,7 +72,31 @@ func TestSharedPlatformNotAnOrganisation(t *testing.T) {
 	if err := o.index(); err != nil {
 		t.Fatal(err)
 	}
-	if o.SharedPlatform("Acme.Site") == nil || o.SharedPlatform("acme.com") != nil {
-		t.Error("SharedPlatform does not answer by registrable domain, case-insensitively")
+	for host, want := range map[string]string{
+		"Acme.Site":          "acme.site",
+		"x.y.acme.site.":     "acme.site",
+		"acme.com":           "",
+		"notacme.site":       "",
+		"acme.site.evil.com": "",
+	} {
+		p, d := o.SharedPlatform(host)
+		if d != want || (p != nil) != (want != "") {
+			t.Errorf("SharedPlatform(%q) = %v, %q; want %q", host, p, d, want)
+		}
+	}
+	var none *Overlay
+	if p, _ := none.SharedPlatform("x.acme.site"); p != nil {
+		t.Error("a nil overlay lists a shared platform")
+	}
+}
+
+func TestSharedPlatformKind(t *testing.T) {
+	o := &Overlay{SharedPlatforms: []SharedPlatform{{ID: "x", Domains: []string{"x.io"}, Kind: "ipwildcard"}}}
+	if err := o.index(); err == nil {
+		t.Fatal("an unknown shared platform kind was accepted")
+	}
+	o.SharedPlatforms[0].Kind = KindIPWildcard
+	if err := o.index(); err != nil {
+		t.Fatal(err)
 	}
 }
