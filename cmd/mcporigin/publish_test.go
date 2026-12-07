@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/registry"
 )
 
 // publish warns about any file over warnBytes, whatever its name, and about nothing else.
@@ -42,5 +46,74 @@ func TestWarnLarge(t *testing.T) {
 	}
 	if n := strings.Count(got, "warning"); n != 2 {
 		t.Errorf("%d warnings, want 2: %q", n, got)
+	}
+}
+
+// The shared platform candidates are written on every run, with no prominence list too.
+func TestPublishWritesPlatformCandidates(t *testing.T) {
+	dir := t.TempDir()
+	var entries []registry.Entry
+	for i := range feed.PlatformMinPublishers {
+		entries = append(entries, registry.Entry{Name: fmt.Sprintf("io.github.u%d/a", i), Version: "1", Status: "active",
+			Remotes: []registry.Remote{{Type: "streamable-http", URL: fmt.Sprintf("https://a%d.new.example/mcp", i)}}})
+	}
+	reg := filepath.Join(dir, "registry.json")
+	if err := writeJSON(reg, entries); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "platform-candidates.json")
+	if err := runPublish([]string{
+		"-registry", reg, "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
+		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
+		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
+		"-platform-candidates", out,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []feed.PlatformCandidate
+	if err := readJSON(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Domain != "new.example" || got[0].Publishers != feed.PlatformMinPublishers {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// The candidates are for a reviewer: failing to write them must not fail the publication.
+func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
+	dir := t.TempDir()
+	reg := filepath.Join(dir, "registry.json")
+	if err := writeJSON(reg, []registry.Entry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runPublish([]string{
+		"-registry", reg, "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
+		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
+		"-out", filepath.Join(dir, "public"),
+		"-platform-candidates", dir, // a directory
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Whatever the candidate list holds, showing it must not stop the upload and the deploy: the
+// workflow reads it only in steps that may fail.
+func TestWorkflowPlatformCandidatesCannotStopDeploy(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers := 0
+	for _, step := range strings.Split(string(b), "\n      - ") {
+		if !strings.Contains(step, `open("data/platform-candidates.json")`) {
+			continue
+		}
+		readers++
+		if !strings.Contains(step, "\n        continue-on-error: true\n") {
+			t.Errorf("step reads the candidates without continue-on-error:\n%s", step)
+		}
+	}
+	if readers == 0 {
+		t.Fatal("no step shows the shared platform candidates")
 	}
 }

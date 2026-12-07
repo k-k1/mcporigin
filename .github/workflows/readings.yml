@@ -107,6 +107,20 @@ jobs:
           tar -czf data/dist.tar.gz dist
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
 
+      # For a reviewer only: its own step, so that no failure here stops the upload and the deploy.
+      - name: Shared platform candidates
+        continue-on-error: true
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          plats = json.load(open("data/platform-candidates.json"))
+          print(f"\n<details><summary>Shared platform candidates: {len(plats)} domains with many publishers</summary>\n")
+          print("| domain | publishers | hosts | sample hosts |\n|---|---|---|---|")
+          for c in plats:
+              print(f"| {c['domain']} | {c['publishers']} | {c['hosts']} | {', '.join(c['sampleHosts'])} |")
+          print("\n</details>")
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: data
@@ -116,6 +130,7 @@ jobs:
             data/readings.json.gz
             data/summary.json
             data/overlay-candidates.json
+            data/platform-candidates.json
             data/public.tar.gz
             data/dist.tar.gz
           retention-days: 14
