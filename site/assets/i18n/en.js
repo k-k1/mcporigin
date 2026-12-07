@@ -251,12 +251,13 @@ export default {
       vscode: "Save as .vscode/mcp.json in your workspace (or add the entry to your user mcp.json).",
       cursor: "Save as .cursor/mcp.json in your project, or ~/.cursor/mcp.json for every project.",
       codex: "Add to ~/.codex/config.toml, or .codex/config.toml in a trusted project.",
-      gemini: "Merge into .gemini/settings.json in your project, or ~/.gemini/settings.json. httpUrl is its Streamable HTTP field.",
+      antigravity: (posix) =>
+        `Run in a terminal. ${posix} It writes to ~/.gemini/config/mcp_config.json. To edit by hand instead, add the server under mcpServers with the URL as serverUrl, in that file or in .agents/mcp_config.json in your workspace. Still on Gemini CLI (Enterprise or a paid API key)? Use .gemini/settings.json and the field httpUrl.`,
     },
     refuse: {
       needsHttps: "Claude's custom connectors need an https URL, so there is nothing to paste here.",
       port: (port) => `Claude's custom connectors reach only the standard HTTPS port 443, and this URL names port ${port}.`,
-      envVar: "Gemini CLI would replace the $NAME in this URL with a value from your environment, so no snippet is given for it.",
+      envVar: "A client may replace the $NAME in this URL with a value from your environment (Gemini CLI does; the Antigravity docs do not say), so no snippet is given for it.",
     },
   },
 

@@ -247,12 +247,13 @@ export default {
       vscode: "ワークスペースの .vscode/mcp.json に保存します（ユーザー設定の mcp.json にエントリを追加しても構いません）。",
       cursor: "プロジェクトの .cursor/mcp.json に保存します。すべてのプロジェクトで使う場合は ~/.cursor/mcp.json です。",
       codex: "~/.codex/config.toml に追加します。信頼済みのプロジェクトなら .codex/config.toml でも構いません。",
-      gemini: "プロジェクトの .gemini/settings.json か ~/.gemini/settings.json にマージします。Streamable HTTP 用のフィールドは httpUrl です。",
+      antigravity: (posix) =>
+        `ターミナルで実行します。${posix}書き込み先は ~/.gemini/config/mcp_config.json です。手で書く場合は、このファイルかワークスペースの .agents/mcp_config.json の mcpServers にサーバーを追加し、URL は serverUrl に指定します。Gemini CLI を使い続けている場合（Enterprise や有料の API キー）は、.gemini/settings.json の httpUrl に指定してください。`,
     },
     refuse: {
       needsHttps: "Claude のカスタムコネクタには https の URL が必要なので、貼り付けられるものはありません。",
       port: (port) => `Claude のカスタムコネクタが接続できるのは標準の HTTPS ポート 443 だけですが、この URL はポート ${port} を指定しています。`,
-      envVar: "Gemini CLI はこの URL の $NAME を環境変数の値に置き換えてしまうので、この URL のスニペットは出していません。",
+      envVar: "この URL の $NAME は、クライアントが環境変数の値に置き換えるおそれがあるので、スニペットは出していません（Gemini CLI は置き換えます。Antigravity のドキュメントには記載がありません）。",
     },
   },
 

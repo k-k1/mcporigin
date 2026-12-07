@@ -145,7 +145,7 @@ test("the catalogue knows every tier, fact and auth kind the site uses", () => {
     assert.deepEqual(Object.keys(c.facts), ["N", "H", "R", "O", "C", "L", "S"], lang);
     assert.deepEqual(Object.keys(c.authOptions), ["", "oauth", "none", "other", "unknown"], lang);
     assert.deepEqual(Object.keys(c.tierOptions), ["", ...Object.keys(c.tiers)], lang);
-    assert.deepEqual(Object.keys(c.snippets.where), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "gemini"], lang);
+    assert.deepEqual(Object.keys(c.snippets.where), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "antigravity"], lang);
     // A tier's label is the same wherever it is shown.
     for (const t of Object.keys(c.tiers)) assert.equal(c.tierOptions[t].startsWith(c.tiers[t]), true, `${lang} ${t}`);
   }
