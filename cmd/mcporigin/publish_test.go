@@ -78,3 +78,20 @@ func TestPublishWritesPlatformCandidates(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// The candidates are for a reviewer: failing to write them must not fail the publication.
+func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
+	dir := t.TempDir()
+	reg := filepath.Join(dir, "registry.json")
+	if err := writeJSON(reg, []registry.Entry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runPublish([]string{
+		"-registry", reg, "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
+		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
+		"-out", filepath.Join(dir, "public"),
+		"-platform-candidates", dir, // a directory
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -33,6 +33,8 @@ func TestPlatformCandidates(t *testing.T) {
 		))
 	}
 	es = append(es, platformEntry("io.github.USER0/b", "active", "https://APP0.new.example./mcp", "https://z.new.example/mcp"))
+	// The same account again, with the namespace's prefix in another case.
+	es = append(es, platformEntry("IO.GitHub.User0/c", "active", "https://z.new.example/mcp"))
 	for i := range n {
 		// Exactly n publishers, all on one host: a candidate that a reviewer can dismiss.
 		es = append(es, platformEntry(fmt.Sprintf("com.p%d/a", i), "active", "https://mcp.gateway.example/mcp"))

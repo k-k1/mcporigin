@@ -101,12 +101,17 @@ jobs:
               for c in cands:
                   print(f"| {c['domain']} | {', '.join(c['servers'])} |")
               print("\n</details>")
-          plats = json.load(open("data/platform-candidates.json"))
-          print(f"\n<details><summary>Shared platform candidates: {len(plats)} domains with many publishers</summary>\n")
-          print("| domain | publishers | hosts | sample hosts |\n|---|---|---|---|")
-          for c in plats:
-              print(f"| {c['domain']} | {c['publishers']} | {c['hosts']} | {', '.join(c['sampleHosts'])} |")
-          print("\n</details>")
+          # For a reviewer only: a missing file must not stop the artifact upload and the deploy.
+          try:
+              plats = json.load(open("data/platform-candidates.json"))
+          except OSError:
+              print("\nShared platform candidates were not written (see the publish step).")
+          else:
+              print(f"\n<details><summary>Shared platform candidates: {len(plats)} domains with many publishers</summary>\n")
+              print("| domain | publishers | hosts | sample hosts |\n|---|---|---|---|")
+              for c in plats:
+                  print(f"| {c['domain']} | {c['publishers']} | {c['hosts']} | {', '.join(c['sampleHosts'])} |")
+              print("\n</details>")
           PY
           gzip -k data/registry.json data/origin.json data/readings.json
           tar -czf data/public.tar.gz public

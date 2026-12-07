@@ -82,11 +82,13 @@ func runPublish(args []string) error {
 			return err
 		}
 	}
-	// Needs no prominence list: written on every run.
+	// Needs no prominence list: written on every run. It is for a reviewer, not part of the
+	// publication, which is already in place: failing to write it is a warning.
 	plats := feed.PlatformCandidates(servers)
-	fmt.Fprintf(os.Stderr, "publish: %d shared platform candidates in %s\n", len(plats), *platPath)
 	if err := writeJSON(*platPath, plats); err != nil {
-		return err
+		fmt.Fprintf(os.Stderr, "publish: warning: shared platform candidates not written: %v\n", err)
+	} else {
+		fmt.Fprintf(os.Stderr, "publish: %d shared platform candidates in %s\n", len(plats), *platPath)
 	}
 	// Write refuses a file over the host's cap; warn well before any file gets there.
 	// The publication is already in place: a failed walk is a missed warning, not a failed publish.

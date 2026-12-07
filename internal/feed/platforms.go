@@ -39,10 +39,11 @@ func PlatformCandidates(servers []Server) []PlatformCandidate {
 			continue
 		}
 		// A publisher is a namespace: its domain, or its GitHub account.
-		d, account := judge.NamespaceDomain(s.Server.Name)
+		// Lower case first: NamespaceDomain matches the io.github. prefix as written.
+		d, account := judge.NamespaceDomain(strings.ToLower(s.Server.Name))
 		publisher := d
 		if account != "" {
-			publisher = "io.github." + strings.ToLower(account)
+			publisher = "io.github." + account
 		}
 		if publisher == "" {
 			continue
