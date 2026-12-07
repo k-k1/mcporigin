@@ -141,3 +141,26 @@ test("a shortlist that never answers does not hold up every server", async () =>
     mock.timers.reset();
   }
 });
+
+async function searchAll(instance, files) {
+  const loaded = await open(instance);
+  loaded.server.files = files;
+  loaded.el("load-all").listeners.click();
+  await settle();
+  return loaded;
+}
+
+test("a notable entry that is not the catalog's remote is not drawn in its place", async () => {
+  const other = publication(B["/v0/origin.json"].generatedAt, "https://c.notion.com/mcp");
+  const { el, results } = await searchAll("mismatch", { ...B, "/v0/notable.json": other["/v0/notable.json"] });
+  el("views").buttons[0].listeners.click();
+  assert.ok(results().includes("https://b.notion.com/mcp") && results().includes("Listed because: Notion"));
+  assert.ok(!results().includes("https://c.notion.com/mcp"));
+});
+
+test("a broken notable.json leaves every server reachable", async () => {
+  const broken = { info: B["/v0/notable.json"].info, servers: [{ name: NAME }] };
+  const { el, results } = await searchAll("broken", { ...B, "/v0/notable.json": broken });
+  assert.equal(el("load-all").hidden, true, el("all-note").textContent);
+  assert.ok(results().includes("https://b.notion.com/mcp"));
+});

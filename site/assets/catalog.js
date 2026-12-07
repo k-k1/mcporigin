@@ -4,7 +4,7 @@
 // is the view it opens on (shortlist.js, filters.js).
 import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
-import { loadShortlist, entryFor, orderMatches, within } from "./shortlist.js";
+import { loadShortlist, entryFor, orderMatches, sameRemote, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -159,27 +159,36 @@ function serverCard({ s, remotes }) {
       // The catalog's remote and notable.json's have the same facts (their results); a notable
       // remote adds why its tier is what it is and what its reading got. Values and details are
       // on the server's page for both.
-      const full = state.notable.get(`${s.name}#${r.index}`);
+      const notable = state.notable.get(`${s.name}#${r.index}`);
+      // Only for the remote the list matched on: otherwise what is shown is that one itself.
+      const full = notable && sameRemote(notable, r) ? notable : null;
       const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: serverHref(s.name), text: T.catalog.serverPage })));
       return remoteBlock(full || r, { note, listedBy: entryFor(state.shortlist, s.name, r)?.listedBy });
     })));
 }
 
-// reloadNotable fetches notable.json past the browser's cache and returns it only if it is now the
-// publication at. It changes nothing: the list on the page is still the old publication's.
+// reloadNotable fetches notable.json past the browser's cache and returns its index only if it is
+// now the publication at and can be read whole. It changes nothing: the list on the page is still
+// the old publication's.
 async function reloadNotable(at) {
   try {
     const nd = await fetchJSON("/v0/notable.json", { cache: "reload" });
-    if (nd.info.generatedAt === at) return nd;
+    if (nd.info.generatedAt === at) return indexNotable(nd);
   } catch {}
   return null;
 }
 
-// indexNotable keeps the full entries of a notable.json, or none.
+// indexNotable maps a notable.json's remotes; it throws on one it cannot read.
 function indexNotable(nd) {
-  state.notable.clear();
-  for (const s of nd?.servers || []) for (const r of s.remotes) state.notable.set(`${s.name}#${r.index}`, r);
-  state.notableAt = nd?.info.generatedAt || "";
+  const remotes = new Map();
+  for (const s of nd.servers) for (const r of s.remotes) remotes.set(`${s.name}#${r.index}`, r);
+  return { remotes, at: nd.info.generatedAt };
+}
+
+// useNotable keeps an index's full entries, or none.
+function useNotable(index) {
+  state.notable = index?.remotes || new Map();
+  state.notableAt = index?.at || "";
 }
 
 // useShortlist keeps a shortlist (or null) for the servers now listed.
@@ -231,7 +240,7 @@ async function loadAll() {
       state.shortlist?.at === at ? state.shortlist : within(loadShortlist(at, fetchJSON, dump.info), SHORTLIST_WAIT),
     ]);
     // Everything of the page changes here at once: until now a redraw showed the old publication.
-    if (!sameNotable) indexNotable(notable);
+    if (!sameNotable) useNotable(notable);
     state.servers = dump.servers.map(indexServer).sort(byRank);
     state.all = true;
     useShortlist(shortlist);
@@ -327,7 +336,7 @@ async function main() {
   const shortlist = loadShortlist(notable.then((nd) => nd.info.generatedAt), fetchJSON);
   try {
     const nd = await notable;
-    indexNotable(nd);
+    useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
     useShortlist(await within(shortlist, SHORTLIST_WAIT));
     const i = nd.info;

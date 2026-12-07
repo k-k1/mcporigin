@@ -30,14 +30,20 @@ export function appliesTo(remote, listedBy) {
   return !rel.organisation && Boolean(p?.domain && p.source) && Number.isInteger(p.top) && p.top > 0;
 }
 
+/** sameRemote says whether two files describe one remote: the same URL, tier and thing the tier is
+ * relative to. Name and index alone do not prove it. */
+export function sameRemote(a, b) {
+  return a.url === b.url && a.tier === b.tier &&
+    a.relativeTo?.organisation === b.relativeTo?.organisation && a.relativeTo?.domain === b.relativeTo?.domain;
+}
+
 /** entryFor is the shortlist's entry for a remote of a server, or null when it is not listed. The
  * remote must be the one the shortlist lists: its name and index, its URL, and the same thing its
  * tier is relative to. */
 export function entryFor(shortlist, name, remote) {
   const e = shortlist?.entries.get(keyOf(name, remote.index));
-  if (!e || e.url !== remote.url || !appliesTo(remote, e.listedBy)) return null;
-  const { organisation, domain } = remote.relativeTo;
-  return e.relativeTo?.organisation === organisation && e.relativeTo?.domain === domain ? e : null;
+  // The shortlist lists only first-party remotes, so its entry's tier is not repeated.
+  return e && appliesTo(remote, e.listedBy) && sameRemote({ ...e, tier: "first-party" }, remote) ? e : null;
 }
 
 /** orderMatches puts the matches that show a listed remote first, in the shortlist's order, and
@@ -61,18 +67,15 @@ export function within(promise, ms) {
  * passes it as `origin`. It never throws: without a shortlist a page works as before. */
 export async function loadShortlist(at, fetchJSON, origin = null) {
   const reload = { cache: "reload" };
-  // Both are requested at once with whatever the caller takes `at` from.
-  const early = Promise.resolve(origin || fetchJSON("/v0/origin.json"))
-    .then(async (info) => ({ info, doc: info.shortlist ? await fetchJSON("/v0/shortlist.json").catch(() => null) : null }))
-    .catch(() => ({}));
+  // origin.json is requested at once, beside whatever the caller takes `at` from; the shortlist
+  // only after an origin.json of that publication names it, never on a stale one's word.
+  const early = Promise.resolve(origin || fetchJSON("/v0/origin.json")).catch(() => null);
   try {
     const want = await at;
-    let { info, doc } = await early;
-    if (info?.generatedAt !== want) {
-      info = await fetchJSON("/v0/origin.json", reload);
-      doc = null;
-    }
+    let info = await early;
+    if (info?.generatedAt !== want) info = await fetchJSON("/v0/origin.json", reload);
     if (info.generatedAt !== want || !info.shortlist) return null;
+    let doc = await fetchJSON("/v0/shortlist.json").catch(() => null);
     if (doc?.info?.generatedAt !== want) doc = await fetchJSON("/v0/shortlist.json", reload);
     return indexShortlist(doc, want);
   } catch {

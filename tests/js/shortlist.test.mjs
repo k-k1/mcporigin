@@ -87,6 +87,12 @@ test("a publication without a shortlist: nothing is asked for and nothing fails"
   assert.equal(await loadShortlist(Promise.reject(new Error("no notable.json")), host({}).fetchJSON), null);
 });
 
+test("a stale origin.json that names a shortlist does not send a request for a withdrawn one", async () => {
+  const { fetchJSON, asked } = host({ "/v0/origin.json": origin(OLD) }, { "/v0/origin.json": origin(AT, false) });
+  assert.equal(await loadShortlist(Promise.resolve(AT), fetchJSON), null);
+  assert.deepEqual(asked, ["/v0/origin.json", "/v0/origin.json reload"]);
+});
+
 test("a cached copy of another publication is fetched again, and dropped if it still differs", async () => {
   const same = host({ "/v0/origin.json": origin(AT), "/v0/shortlist.json": doc() });
   assert.equal((await loadShortlist(Promise.resolve(AT), same.fetchJSON)).entries.size, 2);
