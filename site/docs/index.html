@@ -145,7 +145,7 @@
     <thead><tr><th scope="col">Field</th><th scope="col">Show it as</th></tr></thead>
     <tbody>
       <tr><td><code>tier</code></td><td><code>first-party</code>, <code>third-party</code>, <code>warning</code> or <code>unconfirmed</code>, in words as well as a colour. <a href="#meaning">What each means</a>.</td></tr>
-      <tr><td><code>relativeTo</code></td><td>With a first-party tier, always: "first-party <em>relative to Notion</em>" (<code>name</code>) or "relative to <code>notion.com</code>" (<code>domain</code>). It is present exactly when the tier is first-party.</td></tr>
+      <tr><td><code>relativeTo</code></td><td>With a first-party tier, always: "first-party <em>relative to Notion</em>" (<code>name</code>) or "relative to <code>notion.com</code>" (<code>domain</code>). It is present exactly when the tier is first-party. Beside <code>domain</code>, <code>registrableDomain</code> is for <a href="#popularity">filtering by popularity</a>, not for display in its place.</td></tr>
       <tr><td><code>auth.kind</code></td><td>How a client signs in (<code>oauth</code>, <code>none</code>, <code>other</code>, <code>unknown</code>), not who runs the server. With <code>oauth</code>: <code>issuer</code>, <code>metadataValid</code>, <code>s256</code>, <code>registration</code>.</td></tr>
       <tr><td><code>readAt</code></td><td>When the reading was taken, as "read 2026-12-05", so that nobody mistakes it for now. Absent when the remote has not been read: say "not read yet".</td></tr>
       <tr><td><code>reasons</code></td><td>When the tier is not first-party: one line each, as text.</td></tr>
@@ -154,6 +154,16 @@
   </table>
   </div>
   <p><strong>First-party is not an endorsement.</strong> It means the name, the host and the issuer are tied together by what was read. Say that where you show it, and see <a href="#meaning">below</a> before a client decides where a token goes.</p>
+
+  <h3 id="popularity">Filtering by popularity</h3>
+  <p>To offer only well-known services at a threshold of your own, look up <code>relativeTo.registrableDomain</code> in a domain ranking you choose, under that ranking's licence. It is the registrable domain of <code>domain</code> (<code>cloudflare.com</code> for <code>mcp.cloudflare.com</code>), computed with the Public Suffix List, private section included, and with the shared platforms of the overlay, so a tenant never gets its platform's domain. mcporigin publishes no rank or bucket: the only depth it states is the <code>top</code> of <a href="/v0/shortlist.json"><code>shortlist.json</code></a>.</p>
+  <ul>
+    <li>Every remote that is first-party relative to a <code>domain</code> that has a registrable domain has it, ranked anywhere or not: that it is there says nothing about popularity.</li>
+    <li>It is absent when <code>domain</code> has none: a public suffix, a shared platform's own domain, or an IP address. Do not look <code>domain</code> up in its place: a suffix's or platform's rank would be its tenants', and an address is not a domain.</li>
+    <li>A remote that is first-party relative to an organisation has <code>organisation</code> instead: select it by that, as the shortlist does without a rank.</li>
+    <li>Other tiers have no <code>relativeTo</code>. Do not rank them by their host: a third-party server on a popular host is not the popular service.</li>
+  </ul>
+  <p><strong>Popular is not trustworthy.</strong> Prominence orders and selects; it never changes a tier or a fact.</p>
 
   <h2 id="static">Without the lookup: the shards</h2>
   <p>The lookup is a thin function over static files, which stay: use them where a function cannot run (a plain file host, a mirror, a build step).</p>

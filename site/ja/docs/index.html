@@ -145,7 +145,7 @@
     <thead><tr><th scope="col">フィールド</th><th scope="col">表示のしかた</th></tr></thead>
     <tbody>
       <tr><td><code>tier</code></td><td><code>first-party</code>、<code>third-party</code>、<code>warning</code>、<code>unconfirmed</code> を、色だけでなく文字でも表示します。<a href="#meaning">それぞれの意味</a></td></tr>
-      <tr><td><code>relativeTo</code></td><td>ファーストパーティのときは必ず表示します。「Notion を基準にファーストパーティ」（<code>name</code>）や「<code>notion.com</code> を基準に」（<code>domain</code>）のように示します。このフィールドは分類がファーストパーティのときだけ入っています。</td></tr>
+      <tr><td><code>relativeTo</code></td><td>ファーストパーティのときは必ず表示します。「Notion を基準にファーストパーティ」（<code>name</code>）や「<code>notion.com</code> を基準に」（<code>domain</code>）のように示します。このフィールドは分類がファーストパーティのときだけ入っています。<code>domain</code> と一緒に入る <code>registrableDomain</code> は<a href="#popularity">人気で絞り込む</a>ためのもので、基準のドメインとして表示するものではありません。</td></tr>
       <tr><td><code>auth.kind</code></td><td>クライアントの認証方式（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）で、サーバーの運営元とは関係ありません。<code>oauth</code> のときは <code>issuer</code>、<code>metadataValid</code>、<code>s256</code>、<code>registration</code> もあります。</td></tr>
       <tr><td><code>readAt</code></td><td>チェックした日時を「2026-12-05 にチェック」のように表示し、現在の状態だと誤解されないようにします。未チェックのリモートには入っていないので、その場合は「未チェック」と表示します。</td></tr>
       <tr><td><code>reasons</code></td><td>ファーストパーティ以外のとき、1 行ずつテキストで表示します。</td></tr>
@@ -154,6 +154,16 @@
   </table>
   </div>
   <p><strong>ファーストパーティと判定されたサーバーでも、おすすめという意味ではありません。</strong>判定が示すのは、チェックの結果、名前・ホスト・認可サーバーが揃っていたことだけです。表示する場所ではそのことも伝えてください。また、クライアントがトークンの送り先を決める前に、<a href="#meaning">後の節</a>も読んでください。</p>
+
+  <h3 id="popularity">人気で絞り込む</h3>
+  <p>よく知られたサービスだけを独自のしきい値で提示したい場合は、<code>relativeTo.registrableDomain</code> を、自分で選んだドメインランキングで、そのランキングのライセンスに従って調べてください。これは <code>domain</code> のベースドメイン（eTLD+1）です（<code>mcp.cloudflare.com</code> なら <code>cloudflare.com</code>）。Public Suffix List（private セクションを含む）と、オーバーレイの共有プラットフォームを使って求めるので、利用者のサブドメインがプラットフォームのドメインになることはありません。mcporigin は順位も順位帯も公開しません。公開している範囲は <a href="/v0/shortlist.json"><code>shortlist.json</code></a> の <code>top</code> だけです。</p>
+  <ul>
+    <li>基準の <code>domain</code> にベースドメインがあるファーストパーティのリモートには、順位があるかどうかに関係なくすべて入っています。入っていることは人気を意味しません。</li>
+    <li><code>domain</code> にベースドメインがないとき（公開サフィックス、共有プラットフォーム自体のドメイン、IP アドレス）は入っていません。代わりに <code>domain</code> を調べないでください。サフィックスやプラットフォームの順位は利用者たちのものですし、IP アドレスはドメインではありません。</li>
+    <li>組織を基準にファーストパーティのリモートには、代わりに <code>organisation</code> が入っています。ショートリストが順位を使わないのと同じように、これで選んでください。</li>
+    <li>ほかの分類には <code>relativeTo</code> がありません。ホストで順位を付けないでください。有名なホストにあるサードパーティのサーバーは、その有名なサービスではありません。</li>
+  </ul>
+  <p><strong>人気があることは信頼できるという意味ではありません。</strong>人気は並び順と掲載の選定に使うだけで、分類や判定項目は変わりません。</p>
 
   <h2 id="static">lookup を使わずに取得する（シャード）</h2>
   <p>lookup は静的ファイルを読む薄い関数で、静的ファイル自体もそのまま公開しています。関数を動かせない環境（静的ファイルのホスティング、ミラー、ビルド処理など）ではファイルを直接使ってください。</p>
