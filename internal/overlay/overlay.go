@@ -37,14 +37,25 @@ type IdentityProvider struct {
 }
 
 // SharedPlatform is a registrable domain that hands out subdomains to unrelated people without
-// being a public suffix, so its tenants' servers share its registrable domain. It changes no fact
-// or tier; it keeps the platform's prominence from being lent to its tenants (SPEC.md, Shortlist).
+// being a public suffix. Registrable domains are computed as if it were one (SPEC.md,
+// Definitions), so each tenant is its own registrable domain, as on vercel.app; a host on an
+// IPWildcard platform names an IP address and is treated as an IP literal.
 type SharedPlatform struct {
 	ID       string     `json:"id"`
 	Name     string     `json:"name"`
 	Domains  []string   `json:"domains"`
+	Kind     string     `json:"kind,omitempty"`
 	Evidence []Evidence `json:"evidence"`
 }
+
+// The kinds of shared platform. KindSubdomains, the default, gives each tenant the label below
+// the platform's domain (<user>.chatgpt.site). KindIPWildcard is wildcard DNS that resolves any
+// name spelling an IP address to that address, for anyone (sslip.io, nip.io): who controls such a
+// host is whoever holds the address.
+const (
+	KindSubdomains = ""
+	KindIPWildcard = "ipWildcard"
+)
 
 type Overlay struct {
 	Organisations              []Organisation     `json:"organisations"`
@@ -93,6 +104,9 @@ func (o *Overlay) index() error {
 	o.platform = map[string]*SharedPlatform{}
 	for i := range o.SharedPlatforms {
 		p := &o.SharedPlatforms[i]
+		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
+			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
+		}
 		for _, d := range p.Domains {
 			d = strings.ToLower(d)
 			if org, ok := o.byDomain[d]; ok {
@@ -137,9 +151,26 @@ func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
 	return nil
 }
 
-// SharedPlatform returns the shared platform that lists a registrable domain, or nil.
-func (o *Overlay) SharedPlatform(registrable string) *SharedPlatform {
-	return o.platform[strings.ToLower(registrable)]
+// SharedPlatform returns the shared platform whose domain host is or is within, and that
+// domain; nil and "" when there is none. host is expected in lower-case ASCII form.
+func (o *Overlay) SharedPlatform(host string) (*SharedPlatform, string) {
+	if o == nil {
+		return nil, ""
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	// A platform's domain is a registrable domain by the PSL (overlay_test.go), so no listed
+	// domain is within another and the first match is the only one.
+	for d := host; d != ""; {
+		if p, ok := o.platform[d]; ok {
+			return p, d
+		}
+		_, rest, ok := strings.Cut(d, ".")
+		if !ok {
+			break
+		}
+		d = rest
+	}
+	return nil, ""
 }
 
 // Owns reports whether the organisation lists the registrable domain.

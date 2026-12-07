@@ -140,15 +140,36 @@ type Result struct {
 	ReadAt        string `json:"readAt,omitempty"`
 }
 
-// Registrable returns the eTLD+1 of host by the Public Suffix List, private section included, or
-// "" when host has none (an IP literal, a bare public suffix).
-func Registrable(host string) string {
+// Registrable returns the registrable domain of host (SPEC.md, Definitions): its eTLD+1 by the
+// Public Suffix List, private section included, with the overlay's shared platforms counted as
+// further private-section suffixes, so that <app>.<user>.chatgpt.site gives <user>.chatgpt.site as
+// x.vercel.app gives itself. It is "" when host has none: an IP literal, a host on an IP wildcard
+// platform (an IP literal spelled as a name), a bare public suffix or shared platform.
+func Registrable(ov *overlay.Overlay, host string) string {
 	host = asciiHost(host)
+	if p, d := ov.SharedPlatform(host); p != nil {
+		if p.Kind == overlay.KindIPWildcard || host == d {
+			return ""
+		}
+		rest := strings.TrimSuffix(host, "."+d)
+		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
+	}
 	r, err := publicsuffix.EffectiveTLDPlusOne(host)
 	if err != nil {
 		return ""
 	}
 	return r
+}
+
+// ipName reports whether host is a name on an IP wildcard platform of the overlay
+// (13-62-217-51.sslip.io), which SPEC.md treats as the IP literal it spells. The platform's own
+// domain is not one.
+func ipName(ov *overlay.Overlay, host string) (bool, string) {
+	p, d := ov.SharedPlatform(host)
+	if p == nil || p.Kind != overlay.KindIPWildcard || host == d {
+		return false, ""
+	}
+	return true, p.Name
 }
 
 // asciiHost lower-cases a host and spells an internationalised one in its ASCII (punycode) form,
@@ -209,9 +230,10 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	if err == nil && !hostVar {
 		host = asciiHost(u.Hostname())
 	}
-	hostReg := Registrable(host)
+	hostReg := Registrable(ov, host)
 	_, ipErr := netip.ParseAddr(host)
-	isIP := host != "" && ipErr == nil
+	onIPName, ipPlatform := ipName(ov, host)
+	isIP := host != "" && (ipErr == nil || onIPName)
 	https := err == nil && u.Scheme == "https"
 
 	d, gh := NamespaceDomain(e.Name)
@@ -232,6 +254,9 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Unknown, Detail: "variable in host"}
 	case host == "":
 		f.H = Fact{Result: Fail, Detail: "no host"}
+	case https && onIPName:
+		// The host is in the fact, not the detail: reasons are counted by their text (summary).
+		f.H = Fact{Result: Fail, Detail: "an IP literal: a name on " + ipPlatform + " that spells an IP address", Host: host, NamespaceDomain: d}
 	case !https || isIP:
 		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal", Host: host, NamespaceDomain: d}
 	case d == "":
@@ -266,7 +291,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 			// The same ASCII form as the remote's host, or a fullwidth or Unicode spelling of a
 			// delegated identity provider's domain would fail containment and R with it.
 			issuerHost = asciiHost(iu.Hostname())
-			issuerReg = Registrable(issuerHost)
+			issuerReg = Registrable(ov, issuerHost)
 		}
 		base := Fact{Issuer: rd.Issuer, IssuerDomain: issuerReg, HostDomain: hostReg}
 		switch {
@@ -312,7 +337,7 @@ func hostPart(raw string) string {
 func organisationFact(ov *overlay.Overlay, d, gh, hostReg, issuerReg string, r Fact) Fact {
 	var nsOrg *overlay.Organisation
 	if d != "" {
-		nsOrg = ov.ByDomain(Registrable(d))
+		nsOrg = ov.ByDomain(Registrable(ov, d))
 	} else {
 		nsOrg = ov.ByGitHub(gh)
 	}
@@ -372,7 +397,7 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, hostReg string) Fact {
 	nameTitle := server + " " + e.Title
 	siteReg := ""
 	if su, err := url.Parse(e.WebsiteURL); err == nil {
-		siteReg = Registrable(su.Hostname())
+		siteReg = Registrable(ov, su.Hostname())
 	}
 	for i := range ov.Organisations {
 		org := &ov.Organisations[i]
@@ -404,9 +429,13 @@ func orNone(s string) string {
 	return s
 }
 
-// label returns the registrable domain without its public suffix: "notion" for "notion.com".
-func label(reg string) string {
+// label returns the registrable domain without its public suffix: "notion" for "notion.com",
+// "alice" for "alice.chatgpt.site" (a shared platform of the overlay counts as a suffix).
+func label(ov *overlay.Overlay, reg string) string {
 	suffix, _ := publicsuffix.PublicSuffix(reg)
+	if p, d := ov.SharedPlatform(reg); p != nil && reg != d {
+		suffix = d
+	}
 	return strings.TrimSuffix(strings.TrimSuffix(reg, suffix), ".")
 }
 
@@ -430,13 +459,13 @@ const maxJoin = 3
 // (confusables folded), never against the organisations' other domain labels: those include
 // generic Google API names such as "compute", which a look-alike of Google does not imitate.
 func lookalike(ov *overlay.Overlay, d, hostReg string) Fact {
-	for _, reg := range []string{Registrable(d), hostReg} {
+	for _, reg := range []string{Registrable(ov, d), hostReg} {
 		if reg == "" || ov.ByDomain(reg) != nil {
 			continue
 		}
 		// Registrable returns the ASCII form, so a Unicode host and its punycode spelling reach
 		// this point identically and are both reported as an IDN.
-		l := label(reg)
+		l := label(ov, reg)
 		idn := false
 		if strings.HasPrefix(l, "xn--") || strings.Contains(l, ".xn--") {
 			u, err := idna.ToUnicode(l)
@@ -597,7 +626,8 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 		warn = append(warn, "token issuer: "+f.R.Detail)
 	}
 	if !hostVar && !noHost && (!https || isIP) {
-		warn = append(warn, "not https, or an IP literal")
+		// H failed for the same reason, and its detail says which.
+		warn = append(warn, f.H.Detail)
 	}
 	if len(warn) > 0 {
 		return TierWarning, "", warn

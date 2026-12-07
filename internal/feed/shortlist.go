@@ -111,9 +111,11 @@ func BuildShortlist(servers []Server, ov *overlay.Overlay, list *prominence.List
 					r.org = org
 				}
 			} else {
-				reg := judge.Registrable(rem.RelativeTo.Domain)
+				// A tenant of a shared platform is its own registrable domain, so the
+				// platform's rank is never lent to it (SPEC.md, Shortlist).
+				reg := judge.Registrable(ov, rem.RelativeTo.Domain)
 				rank := list.Rank(reg)
-				if reg == "" || rank == 0 || ov.SharedPlatform(reg) != nil {
+				if reg == "" || rank == 0 {
 					continue
 				}
 				by.Prominence = &ListedProminence{Source: list.Source, Domain: reg, Top: list.Top}

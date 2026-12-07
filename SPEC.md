@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.5-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.6-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -33,7 +33,15 @@ Only `streamable-http` remotes are read. A remote whose URL contains a variable 
 ## Definitions
 
 - **Registrable domain**: eTLD+1 by the Public Suffix List, **private section included**. So
-  `x.vercel.app` is its own registrable domain, never `vercel.app`'s.
+  `x.vercel.app` is its own registrable domain, never `vercel.app`'s. The overlay's *shared
+  platforms* (`sharedPlatforms`: domains that hand out subdomains to unrelated people without
+  being in the PSL) count as private-section suffixes too, so `app.alice.chatgpt.site` has the
+  registrable domain `alice.chatgpt.site`, never `chatgpt.site`. A platform's own domain, like a
+  public suffix, has none.
+- **IP literal**: a host that is an IP address, or a name on a shared platform of kind
+  `ipWildcard`: wildcard DNS that resolves any name spelling an IP address to that address, for
+  anyone (`13-62-217-51.sslip.io`, `app.173.199.122.43.nip.io`). Such a name is controlled by
+  whoever holds the address, as the address itself is, and has no registrable domain.
 - **Namespace domain D**: for a reverse-DNS namespace, the part of `server.name` before `/`, read
   in reverse (`com.figma.mcp` gives `mcp.figma.com`). An `io.github.<account>` namespace proves a
   GitHub account and has no D.
@@ -43,6 +51,16 @@ Only `streamable-http` remotes are read. A remote whose URL contains a variable 
   `gооgle.рф` and `xn--ggle-55da.xn--p1ai` are one domain with the same facts, and an issuer on
   `team.ｓｕｐａｂａｓｅ.co` is on `team.supabase.co`.
 
+**Shared platforms count as suffixes** (decision 2026-12-07, issue #31). Without it, a tenant's
+remote whose token comes from another tenant of the same platform would pass R (`sameDomain`), as
+`x.vercel.app` would with `y.vercel.app` if the PSL did not list `vercel.app`, and L would read the
+platform's label instead of the tenant's. Only the platform's owner can propose it to the PSL, so
+the overlay lists it, with measured tenants as evidence. Rejudged on the readings of 2026-12-07,
+the change touched only remotes on the four listed platforms: the 18 tenants of `chatgpt.site`
+and `hstgr.cloud` that were `first-party` stay so (relative to their namespace domain, as
+before); the 59 remotes on `sslip.io` and `nip.io` are `warning` like any IP literal, 13 of them
+previously `first-party`. No remote had an issuer on another tenant.
+
 ## Facts
 
 Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed from.
@@ -50,7 +68,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | Fact | `pass` when |
 |---|---|
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
-| **H** host | The URL scheme is `https`, the host is not an IP literal, and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
+| **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not read or reached, or whose host is not known, leaves R `unknown`, and so does any reading from which no valid issuer could be selected and which does not meet the `n/a` condition (a 404 without a challenge, say), whatever the HTTP status. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means none of the three matched: the token comes from a domain that neither the registrable domain, the overlay's organisations nor its identity providers tie to the server. That is the shape of a server that collects tokens for a service it is not; it is also the shape of an operator that uses another domain for its login and is not in the overlay. R does not judge who operates either. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation; a remote with no issuer (R `n/a`) passes when its namespace and host belong to one. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not, or to different organisations (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and R is `unknown`, whatever the reason the issuer is not known. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
@@ -180,12 +198,11 @@ republication under CC0, so each listed remote states the source, the ranked dom
 (`top`), and the file states the list (`source`, `list`, `listDate`, `url`, `top`), from which a
 client can look the rank up itself.
 
-*Shared platforms.* Some registrable domains hand out subdomains to unrelated people without
-being in the Public Suffix List (`chatgpt.site`, `sslip.io`). Their tenants' servers are
-first-party relative to their own namespace domain, but that domain's registrable domain is the
-platform's, whose rank says nothing about them. The overlay lists such platforms under
-`sharedPlatforms`, with evidence; they take part in nothing else (whether they should change the
-facts is issue #31).
+*Shared platforms.* Some domains hand out subdomains to unrelated people without being in the
+Public Suffix List (`chatgpt.site`). The overlay lists them under `sharedPlatforms`, with
+evidence, and the registrable domain of a tenant is its own subdomain (Definitions), so the
+platform's rank is never lent to it. Tranco may still rank the platform; like a listed public
+suffix, it is then a rank no registrable domain can match.
 
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.
@@ -500,6 +517,10 @@ Adding `/v0/by-url/`, `/v0/lookup`, the Registry-shaped `/v0/servers/{name}/vers
 
 Adding `/v0/shortlist.json` and `shortlist` in `origin.json` (spec `0.5-draft`) changed no
 existing field, so `schemaVersion` stays 3.
+
+Counting the overlay's shared platforms as suffixes (spec `0.6-draft`) changed values, not fields:
+`hostDomain` and `issuerDomain` of a tenant name its subdomain, and a name on an IP wildcard
+platform is an IP literal with neither, so `schemaVersion` stays 3.
 
 Adding `unconfirmedBy` to a remote (pages, shards, the catalog and the Functions' answers, which
 return an entry as stored) changed no existing field either: it is an optional field, present

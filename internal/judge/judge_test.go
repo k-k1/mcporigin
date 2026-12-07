@@ -90,15 +90,73 @@ func TestJudge(t *testing.T) {
 }
 
 func TestRegistrable(t *testing.T) {
+	ov := loadOverlay(t)
 	for in, want := range map[string]string{
 		"mcp.notion.com":           "notion.com",
 		"stripecheckup.vercel.app": "stripecheckup.vercel.app",
 		"x.workers.dev":            "x.workers.dev",
 		"vercel.app":               "",
 		"MCP.Linear.App.":          "linear.app",
+		// Shared platforms of the overlay count as private-section suffixes.
+		"accessgraph.snugguppy5.chatgpt.site": "snugguppy5.chatgpt.site",
+		"Snugguppy5.ChatGPT.site.":            "snugguppy5.chatgpt.site",
+		"chatgpt.site":                        "",
+		"aval.srv1024618.hstgr.cloud":         "srv1024618.hstgr.cloud",
+		"notchatgpt.site":                     "notchatgpt.site",
+		// A name on an IP wildcard platform is an IP literal and has none.
+		"13-62-217-51.sslip.io":            "",
+		"agentproof.173.199.122.43.nip.io": "",
+		"nip.io":                           "",
 	} {
-		if got := Registrable(in); got != want {
+		if got := Registrable(ov, in); got != want {
 			t.Errorf("Registrable(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// Without the overlay the PSL alone decides.
+	if got := Registrable(nil, "a.b.chatgpt.site"); got != "chatgpt.site" {
+		t.Errorf("Registrable(nil, a.b.chatgpt.site) = %q, want chatgpt.site", got)
+	}
+}
+
+// TestSharedPlatforms covers issue #31: a shared platform outside the PSL must not bind its
+// tenants to each other, as vercel.app's PSL entry keeps x.vercel.app from binding to y.vercel.app.
+func TestSharedPlatforms(t *testing.T) {
+	ov := loadOverlay(t)
+	cases := []struct {
+		label, name, url string
+		rd               *reading.Reading
+		tier, relativeTo string
+		reason           string // a substring of one of the reasons, when not first-party
+	}{
+		{"tenant, no OAuth", "site.chatgpt.snugguppy5.accessgraph/mcp", "https://accessgraph.snugguppy5.chatgpt.site/mcp", open,
+			TierFirstParty, "accessgraph.snugguppy5.chatgpt.site", ""},
+		{"issuer on the same tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
+			TierFirstParty, "app.alice.chatgpt.site", ""},
+		{"issuer on another tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.mallory.chatgpt.site"),
+			TierWarning, "", "is not on alice.chatgpt.site"},
+		{"issuer on the platform itself", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://chatgpt.site"),
+			TierWarning, "", "token issuer"},
+		{"VPS host name", "cloud.hstgr.srv1024618.aval/trust", "https://aval.srv1024618.hstgr.cloud/mcp", open,
+			TierFirstParty, "aval.srv1024618.hstgr.cloud", ""},
+		// The tenant's own label is what L reads, not the platform's: "gogle" is one edit from
+		// Google, "gogle.chatgpt" is not.
+		{"tenant imitating a brand", "site.chatgpt.gogle.app/mcp", "https://app.gogle.chatgpt.site/mcp", open,
+			TierWarning, "", "look-alike"},
+		{"IP wildcard, dashed", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
+			TierWarning, "", "an IP literal: a name on sslip.io that spells an IP address"},
+		{"IP wildcard, dotted", "io.nip.43.122.199.173.agentproof/x", "https://agentproof.173.199.122.43.nip.io/mcp", open,
+			TierWarning, "", "a name on nip.io that spells"},
+		{"IP wildcard over http", "io.nip.43.122.199.173/x", "http://173.199.122.43.nip.io/mcp", nil,
+			TierWarning, "", "not https, or an IP literal"},
+	}
+	for _, c := range cases {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd)
+		if got.Tier != c.tier || got.RelativeTo != c.relativeTo {
+			t.Errorf("%s: got %s (%q), want %s (%q); reasons %v", c.label, got.Tier, got.RelativeTo, c.tier, c.relativeTo, got.Reasons)
+			continue
+		}
+		if c.reason != "" && !strings.Contains(strings.Join(got.Reasons, "\n"), c.reason) {
+			t.Errorf("%s: reasons %v, want one to contain %q", c.label, got.Reasons, c.reason)
 		}
 	}
 }
