@@ -152,8 +152,17 @@
             "name"
           ],
           "not": {
-            "required": [
-              "domain"
+            "anyOf": [
+              {
+                "required": [
+                  "domain"
+                ]
+              },
+              {
+                "required": [
+                  "registrableDomain"
+                ]
+              }
             ]
           }
         },
@@ -189,6 +198,11 @@
         "domain": {
           "description": "The namespace domain D.",
           "type": "string"
+        },
+        "registrableDomain": {
+          "description": "The registrable domain of domain (the Public Suffix List, private section included, with the overlay's shared platforms as further suffixes). Only beside domain; absent when it has none. No ranking decides it: a client that wants a popularity threshold looks it up in a list it chooses (SPEC.md, A remote).",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

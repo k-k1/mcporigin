@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.7-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.8-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -236,6 +236,12 @@ websites are not a prominence signal) are in issue #30.
 republication under CC0, so each listed remote states the source, the ranked domain and the depth
 (`top`), and the file states the list (`source`, `list`, `listDate`, `url`, `top`), from which a
 client can look the rank up itself.
+
+A client that wants another threshold than the shortlist's does not need the shortlist: every
+remote that is `first-party` relative to a domain carries `relativeTo.registrableDomain` (A remote),
+which the client looks up in a list it chooses, under that list's licence. mcporigin publishes no
+rank or bucket beyond the shortlist's `top`. What holds here holds there: prominence orders and
+selects; it never changes a tier or a fact.
 
 *Shared platforms.* Some domains hand out subdomains to unrelated people without being in the
 Public Suffix List (`chatgpt.site`). The overlay lists them under `sharedPlatforms`, with
@@ -516,13 +522,37 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 |---|---|
 | `url` | The remote URL, redacted (below). |
 | `tier` | The tier. |
-| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain}`, the namespace domain D. |
+| `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain, registrableDomain}`: the namespace domain D and its registrable domain (below). |
 | `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
 | `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
 | `readAt` | When the reading was taken; absent when the remote has not been read. |
 | `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
+
+`relativeTo.registrableDomain` is D's registrable domain (Definitions), computed as everywhere
+else here, overlay shared platforms included: `cloudflare.com` for D `mcp.cloudflare.com`, and
+`alice.chatgpt.site`, never `chatgpt.site`, for a tenant of that platform. It is for a client that
+wants its own popularity threshold: it looks this domain up in a list it chooses, under that
+list's licence. Every remote that is `first-party` relative to a domain has it, whether or not any
+list ranks the domain, and no ranking is consulted to compute it: its presence says nothing about
+popularity. mcporigin publishes no rank or bucket, beyond the depth (`top`) the shortlist states
+(Shortlist).
+
+- It is absent when D has no registrable domain, being a public suffix or a shared platform
+  itself. Such a domain is not looked up: its rank would be its tenants', not this server's.
+- A remote that is `first-party` relative to an organisation has none. The tier is relative to the
+  organisation, which a client selects by `relativeTo.organisation`, as the shortlist does without
+  a rank. One of its domains would answer a different question, and could drop an organisation
+  because the domain its server happens to be on ranks low. The overlay lists every organisation's
+  domains for a client that wants them.
+- A remote of any other tier has no `relativeTo` at all, so a third-party server on a popular host
+  cannot borrow the host's rank.
+
+Measured on 2026-12-07 (60,201 servers): 20,236 of 20,260 first-party remotes have it (the other 24
+are an organisation's), on 17,483 domains; on 19,227 it equals `domain`. It took `notable.json`
+from 8.8 to 9.5 MiB and the seven catalog parts from 23.1 to 23.8 MiB together (the largest part
+from 4.1 to 4.3 MiB), about 80 KiB more of each when gzipped.
 
 Each fact has `result` (`pass`, `fail`, `unknown`, `n/a`), a `detail` for people (not a stable
 interface), and the values it was computed from, when they exist:
@@ -594,6 +624,9 @@ conditions widened to hold them, and no remote changed tier. `schemaVersion` sta
 Adding `unconfirmedBy` to a remote (pages, shards, the catalog and the Functions' answers, which
 return an entry as stored) changed no existing field either: it is an optional field, present
 only on an `unconfirmed` remote, so `schemaVersion` stays 3.
+
+Adding `relativeTo.registrableDomain` (spec `0.8-draft`) changed no existing field: it is an
+optional field beside `domain`, so `schemaVersion` stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

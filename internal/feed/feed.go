@@ -19,7 +19,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.7-draft"
+const SpecVersion = "0.8-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -146,6 +146,9 @@ type RelativeTo struct {
 	Organisation string `json:"organisation,omitempty"`
 	Name         string `json:"name,omitempty"`
 	Domain       string `json:"domain,omitempty"`
+	// RegistrableDomain is Domain's registrable domain (SPEC.md, Definitions), for a client to
+	// look up in a ranking of its own choosing. No ranking decides it or whether it is there.
+	RegistrableDomain string `json:"registrableDomain,omitempty"`
 }
 
 // Outcome is what a reading's first request got: the HTTP status, and where and how it stopped.
@@ -219,7 +222,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 		if res.Facts.O.Result == judge.Pass {
 			ro.RelativeTo = &RelativeTo{Organisation: res.Facts.O.Organisation, Name: res.RelativeTo}
 		} else {
-			ro.RelativeTo = &RelativeTo{Domain: res.RelativeTo}
+			ro.RelativeTo = &RelativeTo{Domain: res.RelativeTo, RegistrableDomain: judge.Registrable(ov, res.RelativeTo)}
 		}
 	}
 	return ro
