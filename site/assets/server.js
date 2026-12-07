@@ -1,6 +1,7 @@
 // One server's page: its entry comes from the by-name shard SPEC.md defines, so a lookup is one
 // small file rather than the whole catalog.
-import { h, fetchJSON, shardOf, remoteBlock, formatTime, pagePath } from "./common.js";
+import { h, fetchJSON, shardOf, remoteBlock, listedBadge, formatTime, pagePath } from "./common.js";
+import { loadShortlist, entryFor } from "./shortlist.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
 import { snippetPanel } from "./snippet-panel.js";
@@ -57,6 +58,8 @@ async function main() {
   const others = s.remotes.map((r, i) => ({ ...r, i })).filter((r) => !judged.has(r.i));
   const registryURL = `${REGISTRY}/v0.1/servers/${encodeURIComponent(s.name)}/versions/${encodeURIComponent(s.version)}`;
 
+  const blocks = new Map(); // remote index -> its element, for the shortlist's reason below
+
   // replaceChildren would print a skipped (null) part as "null"; h() skips them, so wrap.
   root.replaceChildren(...h("div", {},
     h("h1", { text: s.title || s.name }),
@@ -73,6 +76,7 @@ async function main() {
       // The panel goes between the remote's reading line and its "why" disclosure.
       const li = remoteBlock(r, { open: true });
       li.insertBefore(snippetPanel(s.name, r), li.querySelector("details.why"));
+      blocks.set(r.index, li);
       return li;
     })),
     others.length
@@ -81,6 +85,15 @@ async function main() {
           h("ul", {}, others.map((r) => h("li", {}, h("code", { text: r.type }), " ", h("code", { class: "url", text: r.url })))))
       : null,
   ).childNodes);
+
+  // The page does not wait for the shortlist: its reason is added beside the tier when it is of
+  // this publication. Only a first-party remote can be listed, so other pages do not fetch it.
+  if (!origin.remotes.some((r) => r.tier === "first-party")) return;
+  const shortlist = await loadShortlist(shard.info.generatedAt, fetchJSON);
+  for (const r of origin.remotes) {
+    const entry = entryFor(shortlist, name, r);
+    if (entry) blocks.get(r.index).querySelector(".badges .tier").append(listedBadge(r, entry.listedBy));
+  }
 }
 
 main();

@@ -3,6 +3,7 @@
 // textContent, and the CSP forbids inline script besides.
 
 import { strings, pageLang, pathFor } from "./i18n/index.js";
+import { appliesTo } from "./shortlist.js";
 
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
@@ -108,7 +109,21 @@ export function unconfirmedMeaning(why) {
   return Object.hasOwn(known, why) ? known[why].meaning : "";
 }
 
-export function tierBadge(remote) {
+/** listedBadge says why a remote is in the shortlist, or is null where no reason may be shown
+ * (appliesTo). It says what selected the remote and vouches for nothing. */
+export function listedBadge(remote, listedBy) {
+  if (!appliesTo(remote, listedBy)) return null;
+  const t = strings().shortlist;
+  const p = listedBy.prominence;
+  const org = listedBy.organisation;
+  const source = p && (Object.hasOwn(t.sources, p.source) ? t.sources[p.source] : p.source);
+  const reason = org ? remote.relativeTo.name || org : t.prominence(p.domain, source, p.top);
+  return h("span", { class: "listed", title: org ? t.organisationTip : t.prominenceTip }, t.because(reason));
+}
+
+/** tierBadge is the tier with what it is relative to (or why it is unconfirmed) and, for a
+ * shortlisted remote, why it is listed, which is never shown anywhere else. */
+export function tierBadge(remote, listedBy = null) {
   const badge = h("span", { class: `badge tier-${remote.tier}`, text: tierLabel(remote.tier) });
   // An unconfirmed remote says why, beside its tier (SPEC.md, Tiers).
   if (remote.tier === "unconfirmed" && remote.unconfirmedBy) {
@@ -119,7 +134,8 @@ export function tierBadge(remote) {
   if (!rel) return badge;
   // SPEC.md: a client must show what a first-party tier is relative to.
   const what = rel.organisation ? rel.name || rel.organisation : rel.domain;
-  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { text: what })));
+  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { text: what })),
+    listedBadge(remote, listedBy));
 }
 
 /** authLabel describes auth as far as the reading showed it. A catalog remote (a catalog part) leaves
@@ -221,7 +237,7 @@ export function whyBlock(remote, { open = false, note = null } = {}) {
 export function remoteBlock(remote, opts = {}) {
   const auth = remote.auth || { kind: "unknown" };
   return h("li", { class: "remote" },
-    h("div", { class: "badges" }, tierBadge(remote), authBadge(auth)),
+    h("div", { class: "badges" }, tierBadge(remote, opts.listedBy), authBadge(auth)),
     h("code", { class: "url", text: remote.url }),
     h("div", { class: "meta" }, readingLine(remote)),
     whyBlock(remote, opts));

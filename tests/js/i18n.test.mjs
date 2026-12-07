@@ -115,7 +115,7 @@ test("the Japanese catalogue has exactly the keys of the English one", () => {
 });
 
 // Entries that are the same in both languages on purpose: product names and feed vocabulary.
-const SAME = new Set(["auth.oauth", "auth.oauthDetail", "authOptions.oauth", "server.title", "reading.http", "catalog.count", "catalog.whyCount"]);
+const SAME = new Set(["auth.oauth", "auth.oauthDetail", "authOptions.oauth", "server.title", "reading.http", "catalog.count", "catalog.whyCount", "shortlist.sources.tranco"]);
 
 /** sample returns a leaf as text: a function is called with placeholders. */
 function sample(key, v) {
