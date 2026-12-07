@@ -101,6 +101,12 @@ jobs:
               for c in cands:
                   print(f"| {c['domain']} | {', '.join(c['servers'])} |")
               print("\n</details>")
+          plats = json.load(open("data/platform-candidates.json"))
+          print(f"\n<details><summary>Shared platform candidates: {len(plats)} domains with many publishers</summary>\n")
+          print("| domain | publishers | hosts | sample hosts |\n|---|---|---|---|")
+          for c in plats:
+              print(f"| {c['domain']} | {c['publishers']} | {c['hosts']} | {', '.join(c['sampleHosts'])} |")
+          print("\n</details>")
           PY
           gzip -k data/registry.json data/origin.json data/readings.json
           tar -czf data/public.tar.gz public
@@ -116,6 +122,7 @@ jobs:
             data/readings.json.gz
             data/summary.json
             data/overlay-candidates.json
+            data/platform-candidates.json
             data/public.tar.gz
             data/dist.tar.gz
           retention-days: 14

@@ -224,6 +224,31 @@ Measured on the feed of 2026-12-07 with Tranco list `8PN5V`: 131 servers, 146 re
 them `oauth`), 74.5 KiB; 22 servers by organisation, 109 by prominence on 105 domains. The four
 shared platforms would have added 31 servers, the 18 on `chatgpt.site` among them.
 
+*Shared platform candidates.* A platform is treated as one only once it is listed, so every run
+also writes, outside the feed, the registrable domains (Definitions) under which at least **5**
+distinct publishers have a remote, whether or not a prominence list is usable. It counts the
+streamable-http remotes of `active` servers, of any tier, read or not. A publisher is a namespace:
+a namespace domain, or one GitHub account, however many servers it has. Each domain comes with the
+number of publishers, the number of distinct hosts and up to five of the hosts, the most
+publishers first. A listed shared platform is never among them, because it is no remote's
+registrable domain, and a host that is an IP literal or has a variable has none. The count only
+proposes: it changes no tier or fact, and a person adds a platform to `sharedPlatforms` with
+evidence that it hands out subdomains to unrelated people. One publisher with a namespace per
+subdomain counts as many, and so do unrelated publishers who share one host (a gateway), so the
+count alone is not evidence.
+
+*Why 5*, measured on the feed of 2026-12-07 (59,817 servers, `/v0/catalog/`):
+
+- The listed platforms, counted as if they were not listed: `chatgpt.site` 73 publishers,
+  `sslip.io` 35, `nip.io` 6, `hstgr.cloud` 1. No threshold finds a platform with one publisher.
+- The domains with the most servers run by one operator stay below it:
+  `nolimit-observatory.workers.dev` (2,365 servers), `pipeworx.io` (2,144) and `usefulapi.io`
+  (1,902) have 1 publisher, `mcp.ai` (1,122) has 2. `lipmichal.workers.dev` (508) has exactly 5.
+- 47 domains reach 5; 35 would reach 6, which leaves `nip.io` no margin. Among the 47 are likely
+  platforms (`apify.actor` 110, `lhr.life` 81, `alpic.live` 59, `mcpize.run` 30) and domains a
+  reviewer dismisses: one operator with a namespace per subdomain (`clauxel.com` 74), 14 account
+  subdomains of `workers.dev`, and gateways (`apify.com`, 316 publishers on one host).
+
 ## Calibration
 
 **L, 2026-12-06**, on the full Registry: a `mcporigin sync` that finished at 01:04 JST (59,358

@@ -31,6 +31,7 @@ func runPublish(args []string) error {
 	pageSize := fs.Int("page-size", 100, "servers per page")
 	promPath := fs.String("prominence", "data/prominence.json", "prominence list from the prominence command; without it no shortlist is published")
 	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the shortlisted domains that are not overlay organisations yet")
+	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
 
@@ -80,6 +81,12 @@ func runPublish(args []string) error {
 		if err := writeJSON(*candPath, cands); err != nil {
 			return err
 		}
+	}
+	// Needs no prominence list: written on every run.
+	plats := feed.PlatformCandidates(servers)
+	fmt.Fprintf(os.Stderr, "publish: %d shared platform candidates in %s\n", len(plats), *platPath)
+	if err := writeJSON(*platPath, plats); err != nil {
+		return err
 	}
 	// Write refuses a file over the host's cap; warn well before any file gets there.
 	// The publication is already in place: a failed walk is a missed warning, not a failed publish.
