@@ -733,11 +733,11 @@ The catalog is for clients that want every server at once, to search them. The R
 repeats much (each name and URL twice, the official metadata, descriptions of up to a few hundred
 bytes): on 2026-12-06 it came to 33 MiB even without facts and descriptions, over the host's 25
 MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `version`, `title`,
-`websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `tier`, `relativeTo`,
+`descriptionExcerpt`, `websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `tier`, `relativeTo`,
 `auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
 `{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. A remote of
 the `unconfirmed` tier also has `unconfirmedBy`, so that the catalog can say why without the pages: on
-2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. Descriptions,
+2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. Full descriptions,
 fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
 the reasons and the reading outcome in `notable.json`.
 
@@ -750,10 +750,17 @@ servers alone, and the catalog grows by one file every 10,000 servers instead of
 size. An empty feed has one empty part.
 
 `notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
-list shows: for each server `name`, `title` and `status`, and for each notable remote what the
+list shows: for each server `name`, `title`, `descriptionExcerpt` and `status`, and for each notable remote what the
 catalog has (`index`, `url`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
 letter) plus `reasons` and `reading`; it holds no `unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
 values and detail, are on its page and in its shard.
+
+The two list formats include `descriptionExcerpt` when the redacted Registry description has text.
+The excerpt collapses whitespace and takes at most 120 Unicode code points, including an ellipsis
+when truncated. It is publisher-provided text. The cards show its source and link to the full
+description on the server page. The excerpt travels with the list so that drawing or filtering
+cards makes no additional feed requests. In a replay of the 2026-12-08 publication, the excerpts
+added about 1.3 MiB gzipped to `notable.json` and 2.4 MiB gzipped across all catalog parts.
 
 Measured on 2026-12-06 (59,399 servers, 60,835 remotes): the catalog 20.1 MiB in 6 parts of 3.2
 to 3.6 MiB (2.0 MiB gzipped in all), where `api.json` was 20.1 MiB; `notable.json` 4.6 MiB

@@ -2,7 +2,7 @@
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them. v0/shortlist.json, when published, orders the list and
 // is the view it opens on (shortlist.js, filters.js).
-import { h, fetchJSON, hostOf, serverHref, remoteBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
+import { h, fetchJSON, hostOf, serverHref, tierBadge, authBadge, authLabel, listedBadge, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
 import { loadShortlist, entryFor, orderMatches, sameRemote, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
@@ -19,7 +19,11 @@ const qInput = document.getElementById("q");
 const tierSel = document.getElementById("tier");
 const authSel = document.getElementById("auth");
 const whySel = document.getElementById("why");
+const toggleFilters = document.getElementById("toggle-filters");
+const advancedFilters = document.getElementById("advanced-filters");
+const activeFilters = document.getElementById("active-filters");
 const breakdown = document.getElementById("why-breakdown");
+const whyCounts = document.getElementById("why-counts");
 const list = document.getElementById("results");
 const status = document.getElementById("status");
 const more = document.getElementById("more");
@@ -37,6 +41,7 @@ const state = {
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
   all: false,
+  notableReady: false,
   shortlist: null, // shortlist.js's index, only of the publication that is listed
   listed: 0, // servers of the list with a shortlisted remote; none means no shortlist view or order
   view: "", // the reader's choice: "shortlist", "list" or none
@@ -90,6 +95,10 @@ function remoteMatches(r, tier, auth, why) {
 }
 
 function apply() {
+  showActiveFilters();
+  writeParams();
+  // Keep the query and filter selections while leaving the loading or failure message visible.
+  if (!state.notableReady && !state.all) return;
   const terms = qInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tier = tierSel.value;
   const auth = authSel.value;
@@ -108,8 +117,10 @@ function apply() {
   state.shown = 0;
   list.replaceChildren();
   showViews(only);
+  for (const button of whyCounts.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.reason === why));
+  }
   render();
-  writeParams();
 }
 
 function showsShortlist() {
@@ -120,11 +131,18 @@ function showsShortlist() {
 // shortlist alone.
 function showViews(only) {
   views.hidden = state.listed === 0;
-  notableNote.hidden = only;
+  notableNote.hidden = only || state.all;
   const { tier, why, pendingTier, pendingWhy } = state.filters;
   const unfiltered = !tier && !why && !pendingTier && !pendingWhy;
   const pressed = only ? "shortlist" : tier === "first-party" ? "first-party" : unfiltered ? "all" : "";
   for (const b of viewButtons) b.setAttribute("aria-pressed", String(b.dataset.view === pressed));
+}
+
+function showActiveFilters() {
+  const labels = [tierSel, whySel, authSel].filter((select) => select.value).map((select) =>
+    select.selectedOptions[0]?.textContent || select.value);
+  activeFilters.hidden = !advancedFilters.hidden || !labels.length;
+  activeFilters.textContent = labels.length ? T.catalog.activeFilters(labels.join(" · ")) : "";
 }
 
 // viewChosen is a view button: the shortlist, every first-party remote, or every tier.
@@ -150,11 +168,17 @@ function render() {
 
 function serverCard({ s, remotes }) {
   const title = s.title && s.title !== s.name ? s.title : null;
+  const description = typeof s.descriptionExcerpt === "string" ? s.descriptionExcerpt.trim() : "";
+  const href = serverHref(s.name);
   return h("li", { class: "server" },
-    h("div", { class: "server-head" },
-      h("h3", {}, h("a", { href: serverHref(s.name), text: title || s.name })),
-      s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
-    title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
+    h("div", { class: "server-card-head" },
+      h("div", { class: "server-head" },
+        h("h3", {}, h("a", { href, text: title || s.name })),
+        s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
+      title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
+      description ? h("p", { class: "publisher-description" },
+        h("span", { class: "source", text: T.catalog.publisherDescription }),
+        h("span", { class: "excerpt", text: description })) : null),
     h("ul", { class: "remotes" }, remotes.map((r) => {
       // The catalog's remote and notable.json's have the same facts (their results); a notable
       // remote adds why its tier is what it is and what its reading got. Values and details are
@@ -162,9 +186,22 @@ function serverCard({ s, remotes }) {
       const notable = state.notable.get(`${s.name}#${r.index}`);
       // Only for the remote the list matched on: otherwise what is shown is that one itself.
       const full = notable && sameRemote(notable, r) ? notable : null;
-      const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: serverHref(s.name), text: T.catalog.serverPage })));
-      return remoteBlock(full || r, { note, listedBy: entryFor(state.shortlist, s.name, r)?.listedBy });
+      const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href, text: T.catalog.serverPage })));
+      return catalogRemote(full || r, note, entryFor(state.shortlist, s.name, r)?.listedBy);
     })));
+}
+
+function catalogRemote(remote, note, listedBy) {
+  const auth = remote.auth;
+  const context = h("div", { class: "meta" },
+    h("div", {}, readingLine(remote)),
+    h("div", { class: "badges" },
+      listedBadge(remote, listedBy),
+      auth?.metadataValid && authLabel(auth) !== T.auth.oauth ? authBadge(auth) : null));
+  return h("li", { class: "remote" },
+    h("div", { class: "remote-header" }, h("code", { class: "url", text: remote.url }),
+      h("div", { class: "badges" }, tierBadge(remote), authBadge(auth, { compact: true }))),
+    whyBlock(remote, { context, note }));
 }
 
 // reloadNotable fetches notable.json past the browser's cache and returns its index only if it is
@@ -286,20 +323,25 @@ function showBreakdown() {
       if (r.tier === "unconfirmed" && r.unconfirmedBy) counts.set(r.unconfirmedBy, (counts.get(r.unconfirmedBy) || 0) + 1);
     }
   }
-  breakdown.replaceChildren(h("p", { class: "muted", text: T.catalog.whyBreakdown }),
-    h("ul", { class: "why-counts" }, [...counts].map(([v, n]) =>
-      h("li", {}, h("button", { type: "button", class: "link", onclick: () => {
-        if (![...whySel.options].some((o) => o.value === v)) whySel.append(h("option", { value: v, text: unconfirmedLabel(v) }));
+  whyCounts.replaceChildren(...[...counts].map(([v, n]) => {
+    if (![...whySel.options].some((o) => o.value === v)) whySel.append(h("option", { value: v, text: unconfirmedLabel(v) }));
+    return h("li", {}, h("button", {
+      type: "button",
+      "data-reason": v,
+      text: T.catalog.whyCount(unconfirmedLabel(v), n),
+      onclick: () => {
         whySel.value = v;
         reasonChosen();
-      }, text: T.catalog.whyCount(unconfirmedLabel(v), n) })))));
+      },
+    }));
+  }));
   breakdown.hidden = false;
 }
 
 // The size of "search all" is the catalog's, from origin.json, never written into the page.
-async function showCatalogSize() {
+async function showCatalogSize(origin) {
   try {
-    const info = await fetchJSON("/v0/origin.json");
+    const info = await origin;
     allSize.textContent = T.catalog.size(formatBytes(info.catalog.reduce((n, p) => n + p.bytes, 0)));
   } catch {}
 }
@@ -309,7 +351,8 @@ async function main() {
   readParams();
   initCheck();
   refreshSwitch(); // initCheck removed its query and fragment from the address
-  showCatalogSize();
+  const origin = fetchJSON("/v0/origin.json");
+  showCatalogSize(origin);
   let timer;
   qInput.addEventListener("input", () => {
     clearTimeout(timer);
@@ -321,6 +364,12 @@ async function main() {
   });
   authSel.addEventListener("change", apply);
   whySel.addEventListener("change", reasonChosen);
+  toggleFilters.addEventListener("click", () => {
+    const open = advancedFilters.hidden;
+    advancedFilters.hidden = !open;
+    toggleFilters.setAttribute("aria-expanded", String(open));
+    showActiveFilters();
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     apply();
@@ -333,12 +382,13 @@ async function main() {
   // arrive first, the late notable response would replace the full list and its matched entries.
   status.textContent = T.catalog.loadingNotable;
   const notable = fetchJSON("/v0/notable.json");
-  const shortlist = loadShortlist(notable.then((nd) => nd.info.generatedAt), fetchJSON);
+  const shortlist = loadShortlist(notable.then((nd) => nd.info.generatedAt), fetchJSON, origin);
   try {
     const nd = await notable;
     useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
     useShortlist(await within(shortlist, SHORTLIST_WAIT));
+    state.notableReady = true;
     const i = nd.info;
     pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
     if (state.filters.pendingTier || state.filters.pendingWhy) {

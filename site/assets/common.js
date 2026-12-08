@@ -160,9 +160,10 @@ export function authLabel(auth) {
   }
 }
 
-export function authBadge(auth) {
+export function authBadge(auth, { compact = false } = {}) {
   const kind = auth?.kind || "unknown";
-  return h("span", { class: `badge auth auth-${kind}`, title: strings().auth.tooltip }, authLabel(auth));
+  const label = compact && kind === "oauth" && auth.metadataValid ? strings().auth.oauth : authLabel(auth);
+  return h("span", { class: `badge auth auth-${kind}`, title: strings().auth.tooltip }, label);
 }
 
 function words(key) {
@@ -217,7 +218,7 @@ export function readingLine(remote) {
 }
 
 /** whyBlock is the disclosure behind a remote's tier: the facts and the reasons. */
-export function whyBlock(remote, { open = false, note = null } = {}) {
+export function whyBlock(remote, { open = false, note = null, context = null } = {}) {
   const t = strings().why;
   const reasons = remote.reasons?.length
     ? h("div", {}, h("h4", { text: t.notFirstParty }), h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))),
@@ -229,8 +230,8 @@ export function whyBlock(remote, { open = false, note = null } = {}) {
         h("p", {}, h("strong", { text: unconfirmedLabel(remote.unconfirmedBy) }), unconfirmedMeaning(remote.unconfirmedBy) ? ": " + unconfirmedMeaning(remote.unconfirmedBy) : ""))
     : null;
   return h("details", { class: "why", open },
-    h("summary", {}, t.summary + " ", h("span", { class: "muted", text: t.factsHint })),
-    factsTable(remote.facts || {}), why, reasons, note);
+    h("summary", {}, t.summary, h("span", { class: "muted facts-hint", text: " " + t.factsHint })),
+    context, factsTable(remote.facts || {}), why, reasons, note);
 }
 
 /** remoteBlock renders one remote with its badges and its why disclosure. */

@@ -161,7 +161,11 @@ export default {
     "First-party means the published name, the host and the OAuth issuer belong to one party. It is not an endorsement: neither mcporigin, the vendor nor the MCP project vouches for the server, and it says nothing about whether the server is safe.",
   loading: "Loading…",
 
+  theme: { system: "System", light: "Light", dark: "Dark" },
   catalog: {
+    moreFilters: "More filters",
+    activeFilters: (labels) => `Active filters: ${labels}`,
+    publisherDescription: "Publisher description",
     count: (n, one, many) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`,
     server: ["server", "servers"],
     remote: ["remote", "remotes"],
@@ -176,10 +180,10 @@ export default {
     loadingAll: "Loading every server…",
     published: (time, servers, remotes) =>
       `Published ${time} from ${servers.toLocaleString("en")} servers and ${remotes.toLocaleString("en")} remotes in the Registry.`,
-    pendingTier: "This link filters unconfirmed remotes, which only the full catalog has: search all servers to see them.",
-    whyBreakdown: "Unconfirmed remotes by reason (all servers)",
+    pendingTier: "This link filters unconfirmed remotes. Load all servers to see them.",
+    whyBreakdown: "Unconfirmed counts (all servers)",
     whyCount: (label, n) => `${label}: ${n.toLocaleString("en")}`,
-    searchingAll: (n, time) => `Searching all ${n.toLocaleString("en")} servers, published ${time}.`,
+    searchingAll: (n, time) => `All ${n.toLocaleString("en")} servers loaded · Published ${time}`,
     couldNotLoadAll: (message) => `Could not load every server: ${message}`,
     couldNotLoad: (message) => `Could not load the catalog: ${message}`,
     size: (size) => `(${size} uncompressed)`,

@@ -11,6 +11,7 @@
 <link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/docs/">
 <link rel="canonical" href="https://mcporigin.dev/ja/docs/">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/style.css">
 <script type="module" src="/assets/docs.js"></script>
 </head>
@@ -19,6 +20,14 @@
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
   <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/" aria-current="page">JSON の使い方</a> <a class="lang-switch" href="/docs/" hreflang="en" lang="en">English</a></nav>
+  <label class="theme-control" hidden>
+    テーマ
+    <select id="theme">
+      <option value="system">端末設定</option>
+      <option value="light">ライト</option>
+      <option value="dark">ダーク</option>
+    </select>
+  </label>
 </header>
 <main id="main" class="prose">
   <h1>JSON の使い方</h1>

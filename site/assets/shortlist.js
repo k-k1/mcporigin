@@ -63,8 +63,8 @@ export function within(promise, ms) {
 /** loadShortlist fetches the shortlist of the publication `at` (a string or a promise of one), or
  * returns null. It asks v0/origin.json first, which names the file only when it is published, so a
  * publication without one makes no request that fails. A cached copy of another publication is
- * fetched once more past the cache. A caller that already holds origin.json of that publication
- * passes it as `origin`. It never throws: without a shortlist a page works as before. */
+ * fetched once more past the cache. A caller can share an existing origin.json or the promise
+ * for it as `origin`. It never throws: without a shortlist a page works as before. */
 export async function loadShortlist(at, fetchJSON, origin = null) {
   const reload = { cache: "reload" };
   // origin.json is requested at once, beside whatever the caller takes `at` from; the shortlist

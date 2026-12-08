@@ -7,6 +7,7 @@ package feed
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"github.com/k-k1/mcporigin/internal/judge"
 	"github.com/k-k1/mcporigin/internal/overlay"
@@ -228,15 +229,15 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 	return ro
 }
 
-// CatalogServer is one server in a catalog part: what a catalog lists, flat, without the Registry's
-// nesting and without anything a page already repeats. SPEC.md, Feed, says why.
+// CatalogServer is one server in a catalog part, with the fields the list shows.
 type CatalogServer struct {
-	Name       string          `json:"name"`
-	Version    string          `json:"version"`
-	Title      string          `json:"title,omitempty"`
-	WebsiteURL string          `json:"websiteUrl,omitempty"`
-	Status     string          `json:"status"`
-	Remotes    []CatalogRemote `json:"remotes"`
+	Name               string          `json:"name"`
+	Version            string          `json:"version"`
+	Title              string          `json:"title,omitempty"`
+	DescriptionExcerpt string          `json:"descriptionExcerpt,omitempty"`
+	WebsiteURL         string          `json:"websiteUrl,omitempty"`
+	Status             string          `json:"status"`
+	Remotes            []CatalogRemote `json:"remotes"`
 }
 
 // CatalogRemote is one remote in a catalog part: the facts are reduced to their results, and auth is
@@ -268,12 +269,24 @@ type CatalogResults struct {
 func Catalog(s Server) CatalogServer {
 	c := CatalogServer{
 		Name: s.Server.Name, Version: s.Server.Version, Title: s.Server.Title, WebsiteURL: s.Server.WebsiteURL,
-		Status: s.Meta.Official.Status, Remotes: make([]CatalogRemote, len(s.Meta.Origin.Remotes)),
+		DescriptionExcerpt: descriptionExcerpt(s.Server.Description),
+		Status:             s.Meta.Official.Status, Remotes: make([]CatalogRemote, len(s.Meta.Origin.Remotes)),
 	}
 	for i, r := range s.Meta.Origin.Remotes {
 		c.Remotes[i] = catalogRemote(r)
 	}
 	return c
+}
+
+// descriptionExcerpt fits the redacted Registry description on a result card.
+func descriptionExcerpt(description string) string {
+	const limit = 120
+	text := strings.Join(strings.Fields(description), " ")
+	runes := []rune(text)
+	if len(runes) > limit {
+		return strings.TrimSpace(string(runes[:limit-1])) + "…"
+	}
+	return text
 }
 
 func catalogRemote(r RemoteOrigin) CatalogRemote {
@@ -290,15 +303,16 @@ func catalogRemote(r RemoteOrigin) CatalogRemote {
 }
 
 // NotableServer is one server in notable.json: the fields the catalog's list shows, for its
-// remotes that are first-party, third-party or a warning. Everything else about it (version,
-// website, description, each fact's values and detail) is on its page and in its by-name shard.
+// remotes that are first-party, third-party or a warning. Its version, website, full description
+// and each fact's values and detail are in its page and by-name shard.
 // Deleted servers are left out: notable.json is what to show, and a deleted entry is not; pages,
 // shards and the catalog keep it as a warning.
 type NotableServer struct {
-	Name    string          `json:"name"`
-	Title   string          `json:"title,omitempty"`
-	Status  string          `json:"status"`
-	Remotes []NotableRemote `json:"remotes"`
+	Name               string          `json:"name"`
+	Title              string          `json:"title,omitempty"`
+	DescriptionExcerpt string          `json:"descriptionExcerpt,omitempty"`
+	Status             string          `json:"status"`
+	Remotes            []NotableRemote `json:"remotes"`
 }
 
 // NotableRemote is a catalog remote with the two things only a notable remote shows beside it:
@@ -320,7 +334,10 @@ func Notable(s Server) (n NotableServer, ok bool, omitted int) {
 		}
 		return NotableServer{}, false, omitted
 	}
-	n = NotableServer{Name: s.Server.Name, Title: s.Server.Title, Status: s.Meta.Official.Status}
+	n = NotableServer{
+		Name: s.Server.Name, Title: s.Server.Title, Status: s.Meta.Official.Status,
+		DescriptionExcerpt: descriptionExcerpt(s.Server.Description),
+	}
 	for _, r := range s.Meta.Origin.Remotes {
 		if r.Tier != judge.TierUnconfirmed {
 			n.Remotes = append(n.Remotes, NotableRemote{CatalogRemote: catalogRemote(r), Reasons: r.Reasons, Reading: r.Reading})

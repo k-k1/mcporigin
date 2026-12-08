@@ -10,6 +10,7 @@
 <link rel="alternate" hreflang="ja" href="https://mcporigin.dev/ja/server/">
 <link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/server/">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/snippets.css">
 <script type="module" src="/assets/server.js"></script>
@@ -19,6 +20,14 @@
 <header class="site">
   <a class="brand" href="/">mcporigin</a>
   <nav aria-label="Site"><a href="/">Catalog</a> <a href="/facts/">What the facts mean</a> <a href="/docs/">Using the JSON</a> <a class="lang-switch" href="/ja/server/" hreflang="ja" lang="ja">日本語</a></nav>
+  <label class="theme-control" hidden>
+    Theme
+    <select id="theme">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
 </header>
 <main id="main">
   <div id="server" aria-live="polite"><p class="status">Loading…</p></div>

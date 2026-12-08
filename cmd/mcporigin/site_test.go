@@ -40,8 +40,8 @@ func TestAssembleCombinesBoth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 6 { // the five copied and sitemap.xml
-		t.Errorf("files = %d, want 6", n)
+	if n != 7 { // the five copied, one versioned asset and sitemap.xml
+		t.Errorf("files = %d, want 7", n)
 	}
 	for _, rel := range []string{"index.html", "_routes.json", "assets/a.js", feed.InfoFile, "api.json"} {
 		if _, err := os.Stat(filepath.Join(out, rel)); err != nil {
@@ -55,6 +55,68 @@ func TestAssembleCombinesBoth(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "api.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stale api.json kept: %v", err)
+	}
+}
+
+func TestAssembleVersionsAssetGraph(t *testing.T) {
+	dir, site, pub := sources(t)
+	const module = `import "./i18n/en.js";`
+	writeFiles(t, site, map[string]string{
+		"index.html":        `<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/main.css"><script type="module" src="/assets/a.js"></script><a href="/assets/a.js">Source</a>`,
+		"ja/index.html":     `<script src="/assets/theme.js"></script><script type="module" src="/assets/a.js"></script><a href="/assets/a.js">ソース</a>`,
+		"assets/a.js":       module,
+		"assets/i18n/en.js": `export const label = "old";`,
+		"assets/main.css":   "body { color: red; }",
+		"assets/theme.js":   "/* Bootstrap */",
+	})
+	out := filepath.Join(dir, "dist")
+	build := func(label string) string {
+		t.Helper()
+		if _, err := assemble(out, site, pub); err != nil {
+			t.Fatal(err)
+		}
+		releases, err := os.ReadDir(filepath.Join(out, siteAssetDir))
+		if err != nil || len(releases) != 1 {
+			t.Fatalf("asset releases = %v, err = %v, want one", releases, err)
+		}
+		release := releases[0].Name()
+		prefix := "/" + siteAssetDir + "/" + release + "/"
+		read := func(rel string) string {
+			t.Helper()
+			b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(rel)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		for _, page := range []string{"index.html", "ja/index.html"} {
+			html := read(page)
+			if !strings.Contains(html, `src="`+prefix+`a.js"`) {
+				t.Errorf("%s did not use the versioned script: %s", page, html)
+			}
+			if !strings.Contains(html, `src="/assets/theme.js"`) || !strings.Contains(html, `<a href="/assets/a.js">`) {
+				t.Errorf("%s did not keep the stable bootstrap and source link: %s", page, html)
+			}
+		}
+		if html := read("index.html"); !strings.Contains(html, `href="`+prefix+`main.css"`) {
+			t.Errorf("index.html did not use the versioned style: %s", html)
+		}
+		if got := read(prefix + "a.js"); got != module {
+			t.Errorf("versioned module changed its relative import: %q", got)
+		}
+		if got := read(prefix + "i18n/en.js"); !strings.Contains(got, label) {
+			t.Errorf("versioned dependency = %q, want %q", got, label)
+		}
+		return release
+	}
+	before := build("old")
+	writeFiles(t, site, map[string]string{"assets/i18n/en.js": `export const label = "new";`})
+	after := build("new")
+	if before == after {
+		t.Errorf("changing only a dependency reused asset release %s", before)
+	}
+	if got := build("new"); got != after {
+		t.Errorf("unchanged assets produced release %s, want %s", got, after)
 	}
 }
 

@@ -2,6 +2,8 @@
 // what only its order of loading decides: "Search all" while a new publication replaces the files.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 class FakeNode {
   constructor(tag = "") {
@@ -163,4 +165,100 @@ test("a broken notable.json leaves every server reachable", async () => {
   const { el, results } = await searchAll("broken", { ...B, "/v0/notable.json": broken });
   assert.equal(el("load-all").hidden, true, el("all-note").textContent);
   assert.ok(results().includes("https://b.notion.com/mcp"));
+});
+
+test("cards show the title fallback and the publisher's excerpt as text", async () => {
+  const el = page();
+  const server = host();
+  const files = publication(A["/v0/origin.json"].generatedAt, "https://a.notion.com/mcp");
+  const description = "Search, read and update your <workspace>.";
+  files["/v0/notable.json"].servers[0].descriptionExcerpt = description;
+  server.files = files;
+  await import("../../site/assets/catalog.js?description");
+  await settle();
+
+  const card = el("results").children[0];
+  const header = card.children[0];
+  assert.equal(header.children[0].children[0].textContent, NAME);
+  assert.equal(header.children[1].className, "publisher-description");
+  assert.equal(header.children[1].children[0].textContent, "Publisher description");
+  assert.deepEqual(header.children[1].children[1].children, [description]);
+  assert.equal(server.asked.filter((path) => path === "/v0/origin.json").length, 1);
+
+  // Older catalog parts have no excerpt, so there is no empty description row after loading them.
+  el("load-all").listeners.click();
+  await settle();
+  assert.equal(el("results").children[0].children[0].children.length, 1);
+});
+
+test("a search during loading keeps the status and takes effect once data arrives", async () => {
+  const el = page();
+  el("notable-note").hidden = true;
+  const server = host();
+  server.held.set("/v0/notable.json", null);
+  await import("../../site/assets/catalog.js?loading");
+  await settle();
+
+  el("q").value = "unmatched server";
+  el("filters").listeners.submit({ preventDefault() {} });
+  assert.equal(el("status").textContent, "Loading notable servers…");
+  assert.equal(el("notable-note").hidden, true);
+
+  server.held.get("/v0/notable.json")();
+  await settle();
+  assert.match(el("status").textContent, /0 servers/);
+  assert.equal(el("results").children.length, 0, "the search entered during loading is respected");
+});
+
+test("a search after notable fails leaves the error and full catalog recovery available", async () => {
+  const el = page();
+  el("notable-note").hidden = true;
+  host();
+  const fetchFile = globalThis.fetch;
+  globalThis.fetch = (path, ...args) => path === "/v0/notable.json"
+    ? Promise.resolve({ ok: false, status: 503 })
+    : fetchFile(path, ...args);
+  await import("../../site/assets/catalog.js?notable-error");
+  await settle();
+
+  el("q").value = "notion";
+  el("filters").listeners.submit({ preventDefault() {} });
+  assert.match(el("status").textContent, /Could not load the catalog: .*503/);
+  assert.equal(el("notable-note").hidden, true);
+  assert.equal(el("load-all").disabled, false);
+  el("load-all").listeners.click();
+  await settle();
+  assert.match(el("status").textContent, /1 server/);
+  assert.match(el("results").textContent, /notion/);
+});
+
+test("the stable bootstrap retries a versioned asset failure only once", () => {
+  const source = readFileSync(new URL("../../site/assets/theme.js", import.meta.url), "utf8");
+  const storage = new Map();
+  const origin = "https://catalog.example";
+  let reloads = 0;
+  const open = () => {
+    const listeners = new Map();
+    runInNewContext(source, {
+      URL,
+      document: {
+        documentElement: { dataset: {} },
+        addEventListener: (name, listener) => listeners.set(name, listener),
+      },
+      localStorage: { getItem: () => null },
+      sessionStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      location: { origin, reload: () => reloads++ },
+    });
+    return listeners.get("error");
+  };
+  const missing = { tagName: "SCRIPT", src: `${origin}/site-assets/${"a".repeat(64)}/catalog.js` };
+  const onError = open();
+  onError({ target: { tagName: "SCRIPT", src: `${origin}/assets/theme.js` } });
+  onError({ target: { ...missing, src: missing.src.replace(origin, "https://another.example") } });
+  assert.equal(reloads, 0);
+  onError({ target: missing });
+  open()({ target: missing });
+  assert.equal(reloads, 1, "the retry marker survives a reload");
+  open()({ target: { ...missing, src: missing.src.replace("a".repeat(64), "b".repeat(64)) } });
+  assert.equal(reloads, 2, "another version can be retried");
 });
