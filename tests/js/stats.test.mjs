@@ -2,7 +2,7 @@
 // `node --test tests/js/*.test.mjs`; no DOM is needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUPS, HEIGHT, drawPanel, layout, nearest, parseHistory, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
+import { GROUPS, HEIGHT, drawPanel, layout, nearest, parseHistory, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
 
 const DAY = 86400000;
@@ -61,6 +61,28 @@ test("a count too large to be one is missing, and the panel is still drawn", () 
   assert.deepEqual(values, [null, null, Number.MAX_SAFE_INTEGER]);
   const g = layout(rows, values, 400);
   assert.ok(g.ticks.length <= 6 && g.ticks.every((t) => Number.isFinite(t.value) && Number.isFinite(t.y)));
+});
+
+test("the backfilled days are read apart, and have the registry's counts only", () => {
+  const data = {
+    historyVersion: 1,
+    rows: [{ source: "backfill", generatedAt: "2026-01-01T17:38:00Z", specVersion: "0.16-draft",
+      servers: { active: 5 }, remotes: { active: 7 }, active: { tiers: null, auth: null, oauth: null, facts: { H: { pass: 3 } } } }],
+  };
+  assert.equal(parseHistory(data).length, 0);
+  const rows = parseHistory(data, "backfill");
+  assert.deepEqual(["servers", "remotes", "host", "lookalike"].map((k) => valuesOf(rows, "registry", k)[0]), [5, 7, 3, null]);
+  assert.deepEqual(valuesOf(rows, "tiers", "first-party"), [null]);
+  for (const lang of Object.keys(CATALOGUES)) assert.deepEqual(Object.keys(CATALOGUES[lang].stats.registry), GROUPS.registry.keys, lang);
+});
+
+test("the registry's counts take the backfill over the recovered days", () => {
+  const data = series(3);
+  data.rows[0].recovered = true;
+  const rows = parseHistory(data);
+  const earlier = [{ time: rows[0].time - DAY }, { time: rows[0].time + 1 }];
+  assert.deepEqual(registryRows(rows, earlier).map((r) => r.time), [earlier[0].time, earlier[1].time, rows[1].time, rows[2].time]);
+  assert.equal(registryRows(rows, []).length, 3);
 });
 
 test("every group has a label for every key in both languages", () => {

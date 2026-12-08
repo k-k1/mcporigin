@@ -3,13 +3,14 @@
 import { h, formatTime, tierLabel } from "./common.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
-import { GROUPS, drawPanel, nearest, parseHistory, specChanges, valuesOf } from "./stats-chart.js";
+import { GROUPS, drawPanel, nearest, parseHistory, registryRows, specChanges, valuesOf } from "./stats-chart.js";
 
 const T = strings();
 const S = T.stats;
 
 function seriesLabel(group, key) {
   if (group === "tiers") return tierLabel(key);
+  if (group === "registry") return S.registry[key];
   return group === "auth" ? T.authOptions[key] : S.registration[key];
 }
 
@@ -84,21 +85,33 @@ function table(group, rows, caption) {
       h("table", {}, h("caption", { class: "visually-hidden", text: caption }), h("thead", {}, head), h("tbody", {}, body))));
 }
 
-function render(rows) {
+// backfilled is the days before the series, or none: the page stands without them.
+async function backfilled() {
+  try {
+    const res = await fetch("/v0/history-backfill.json", { headers: { Accept: "application/json" } });
+    return res.ok ? parseHistory(await res.json(), "backfill") : [];
+  } catch {
+    return [];
+  }
+}
+
+function render(rows, earlier) {
+  const long = registryRows(rows, earlier);
   const panels = [];
   for (const target of document.querySelectorAll("[data-chart]")) {
     const group = target.getAttribute("data-chart");
-    const made = GROUPS[group].keys.map((key) => panel(group, key, rows));
+    const of = group === "registry" ? long : rows;
+    const made = GROUPS[group].keys.map((key) => panel(group, key, of));
     panels.push(...made);
     const caption = target.closest("section").querySelector("h2").textContent;
-    target.replaceChildren(h("div", { class: "chart-grid" }, made.map((p) => p.box)), table(group, rows, caption));
+    target.replaceChildren(h("div", { class: "chart-grid" }, made.map((p) => p.box)), table(group, of, caption));
   }
   const resize = () => panels.forEach((p) => p.draw());
   resize();
   if (globalThis.ResizeObserver) new ResizeObserver(resize).observe(document.getElementById("main"));
   else addEventListener("resize", resize);
 
-  const changes = specChanges(rows);
+  const changes = specChanges(rows); // not the step from the backfill, which was judged later
   document.getElementById("spec-changes").replaceChildren(...changes.map((c) => h("li", { text: S.specChange(formatTime(c.at), c.from, c.to) })));
 }
 
@@ -118,7 +131,7 @@ async function main() {
       return;
     }
     status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
-    render(rows);
+    render(rows, await backfilled());
   } catch (e) {
     status.textContent = S.couldNotLoad(e.message);
   }

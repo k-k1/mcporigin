@@ -1544,6 +1544,7 @@
           "type": "string",
           "minLength": 1
         },
+        "statusAssumed": {"$ref": "#/$defs/count"},
         "recovered": {"description": "Counted later from the published files of its run.", "type": "boolean"},
         "runId": {"description": "The workflow run that made a run's row.", "type": "string", "minLength": 1},
         "generatedAt": {"$ref": "#/$defs/time"},

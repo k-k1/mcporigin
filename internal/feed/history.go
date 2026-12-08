@@ -36,10 +36,12 @@ type HistoryRow struct {
 	// RunID names the workflow run, so that a re-run of one that published is told apart.
 	RunID string `json:"runId,omitempty"`
 	// Recovered marks a row counted later from the published files of its run.
-	Recovered     bool           `json:"recovered,omitempty"`
-	GeneratedAt   string         `json:"generatedAt"`
-	SpecVersion   string         `json:"specVersion"`
-	OverlayCommit string         `json:"overlayCommit,omitempty"`
+	Recovered     bool   `json:"recovered,omitempty"`
+	GeneratedAt   string `json:"generatedAt"`
+	SpecVersion   string `json:"specVersion"`
+	OverlayCommit string `json:"overlayCommit,omitempty"`
+	// StatusAssumed, in a backfilled row, is how many servers had their status assumed.
+	StatusAssumed *int           `json:"statusAssumed,omitempty"`
 	Servers       map[string]int `json:"servers"`
 	Remotes       map[string]int `json:"remotes"`
 	Active        *HistoryActive `json:"active"`

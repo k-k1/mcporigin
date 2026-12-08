@@ -51,9 +51,11 @@ type wireList struct {
 		} `json:"server"`
 		Meta struct {
 			Official struct {
-				Status    string `json:"status"`
-				UpdatedAt string `json:"updatedAt"`
-				IsLatest  bool   `json:"isLatest"`
+				Status          string `json:"status"`
+				StatusChangedAt string `json:"statusChangedAt"`
+				PublishedAt     string `json:"publishedAt"`
+				UpdatedAt       string `json:"updatedAt"`
+				IsLatest        bool   `json:"isLatest"`
 			} `json:"io.modelcontextprotocol.registry/official"`
 		} `json:"_meta"`
 	} `json:"servers"`

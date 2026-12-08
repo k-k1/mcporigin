@@ -192,7 +192,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
   <h2 id="history">件数の推移</h2>
-  <p><strong>呼び出し:</strong> <code>GET /v0/history.json</code>。 公開 1 回につき 1 行の件数を、古い順に持っています（CC0-1.0）。<a href="/ja/stats/">推移のページ</a>はこれをグラフにしたものです。</p>
+  <p><strong>呼び出し:</strong> <code>GET /v0/history.json</code>。 公開 1 回につき 1 行の件数を、古い順に持っています（CC0-1.0）。<a href="/ja/stats/">推移のページ</a>はこれをグラフにしたものです。<code>GET /v0/history-backfill.json</code> は、それより前の期間を Registry の日付から後で数えた 1 日 1 行で、チェックが必要な項目はありません。</p>
 <pre><code>curl -s https://mcporigin.dev/v0/history.json \
   | jq -r '.rows[] | [.generatedAt, .specVersion, .active.tiers["first-party"], .active.auth.oauth] | @tsv'</code></pre>
   <p><strong>読むところ:</strong> <code>rows[]</code>。 <code>source</code>（<code>run</code> は、フィードを公開した実行が数えた行）、<code>generatedAt</code>、<code>specVersion</code>、<code>overlayCommit</code>、Registry のステータス別の <code>servers</code> と <code>remotes</code>、<code>shortlist</code>（公開しなかった回にはありません）。<code>active</code> の下は active なサーバーのリモートの件数で、<code>tiers</code>、<code>unconfirmedBy</code>、<code>auth</code>、<code>oauth</code>（<code>metadataValid</code>、<code>s256</code>、<code>registration</code>）、<code>facts</code>（判定項目ごとの結果）、<code>read</code>、<code>notRead</code> があります。</p>
@@ -217,6 +217,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
+      <tr><td><code>/v0/history-backfill.json</code></td><td>その推移より前の期間: 1 日 1 行。分類と認証方式はありません。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
     </tbody>
   </table>

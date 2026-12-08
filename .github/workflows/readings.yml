@@ -75,6 +75,7 @@ jobs:
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here
       # stops the run before the deploy, and only a 404 starts a new series.
       - run: ./mcporigin history --recovered history/recovered.json
+      - run: cp history/backfill.json public/v0/history-backfill.json
       - uses: actions/upload-artifact@v4
         with:
           # By attempt: an artifact's name cannot be used again by a re-run.

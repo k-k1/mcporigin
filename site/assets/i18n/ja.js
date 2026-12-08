@@ -241,6 +241,7 @@ export default {
   },
 
   stats: {
+    registry: { servers: "active なサーバー", remotes: "そのリモート", namespace: "逆引き DNS の名前空間", host: "名前空間内のホスト", claim: "外部からのブランド名乗り", lookalike: "そっくりドメイン" },
     registration: { cimd: "CIMD のみ", dcr: "DCR のみ", both: "CIMD と DCR", none: "どちらもなし" },
     summary: (n, first, last) =>
       n === 1 ? `公開データはまだ 1 回分です（${first}）。2 回目から線で結びます。` : `公開データ ${n.toLocaleString("en")} 回分（${first} から ${last} まで）。`,
