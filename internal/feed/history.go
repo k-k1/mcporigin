@@ -34,7 +34,9 @@ const HistorySourceRun = "run"
 type HistoryRow struct {
 	Source string `json:"source"`
 	// RunID names the workflow run, so that a re-run of one that published is told apart.
-	RunID         string         `json:"runId,omitempty"`
+	RunID string `json:"runId,omitempty"`
+	// Recovered marks a row counted later from the published files of its run.
+	Recovered     bool           `json:"recovered,omitempty"`
 	GeneratedAt   string         `json:"generatedAt"`
 	SpecVersion   string         `json:"specVersion"`
 	OverlayCommit string         `json:"overlayCommit,omitempty"`
@@ -288,6 +290,37 @@ func (h *History) Append(row HistoryRow) (next *History, appended bool, err erro
 	c.times = append(slices.Clip(h.times), t)
 	c.runs = append(slices.Clip(h.runs), run)
 	return &c, true, nil
+}
+
+// Recover returns h with the rows of recovered it lacks, each at the place of its time. They are
+// publications from before their rows could be appended. A row h has, by its run, stays as h has it.
+// Every row of recovered has to be marked as recovered and name its run.
+func (h *History) Recover(recovered *History) (*History, error) {
+	c := *h
+	c.Rows, c.times, c.runs = slices.Clone(h.Rows), slices.Clone(h.times), slices.Clone(h.runs)
+	for i, raw := range recovered.Rows {
+		var r struct {
+			Recovered bool `json:"recovered"`
+		}
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return nil, err
+		}
+		t, run := recovered.times[i], recovered.runs[i]
+		if !r.Recovered || run == "" {
+			return nil, fmt.Errorf("recovered row %d: not a run's row marked recovered", i)
+		}
+		if slices.Contains(c.runs, run) {
+			continue
+		}
+		at, taken := slices.BinarySearchFunc(c.times, t, time.Time.Compare)
+		if taken {
+			return nil, fmt.Errorf("recovered row %d: another run's row has its generatedAt", i)
+		}
+		c.Rows = slices.Insert(c.Rows, at, raw)
+		c.times = slices.Insert(c.times, at, t)
+		c.runs = slices.Insert(c.runs, at, run)
+	}
+	return &c, nil
 }
 
 // CheckExtends refuses next as a replacement of live when it is shorter, or when a row of live is

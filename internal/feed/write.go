@@ -24,6 +24,9 @@ const (
 	InfoFile    = "v0/origin.json"
 )
 
+// PagePath is where page n of the servers is published.
+func PagePath(n int) string { return filepath.Join(PagesDir, strconv.Itoa(n)+".json") }
+
 // CatalogPartServers is how many servers a catalog part holds. A part is about 360 bytes a server
 // (3.5 MiB for 10,000), so the catalog grows by files, never past the host's cap in one.
 var CatalogPartServers = 10000
@@ -196,7 +199,7 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		if n+1 < info.Pages {
 			p.Metadata.NextCursor = strconv.Itoa(n + 1)
 		}
-		if _, err := w.json(filepath.Join(PagesDir, strconv.Itoa(n)+".json"), p); err != nil {
+		if _, err := w.json(PagePath(n), p); err != nil {
 			return err
 		}
 	}

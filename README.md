@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.14-draft`. The feed and the website are live at
+> Status: **early**, specification `0.15-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -72,6 +72,8 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 `mcporigin history` then writes `v0/history.json`: one row of counts for each run, appended to the
 series that is live, which is the only lasting copy of it (the run commits nothing; see Deploying).
 `SPEC.md` (History) has its rules.
+`history/recovered.json` holds the rows of days from before the series began, counted from the
+published files of those runs (`mcporigin history --from`); a run adds the ones the series lacks.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout

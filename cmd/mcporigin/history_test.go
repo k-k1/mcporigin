@@ -281,8 +281,8 @@ func TestWorkflowHistory(t *testing.T) {
 	if !strings.Contains(w, "\npermissions:\n  contents: read\n") || strings.Contains(w, "git commit") || strings.Contains(w, "git push") {
 		t.Error("the workflow must keep contents: read and commit nothing")
 	}
-	order := []string{"run: ./mcporigin publish", "run: ./mcporigin history\n", "path: public/v0/history.json", "run: ./mcporigin site",
-		"./mcporigin history --verify dist/v0/history.json", "pages deploy dist", "./mcporigin history --published dist/v0/history.json"}
+	order := []string{"run: ./mcporigin publish", "run: ./mcporigin history --recovered history/recovered.json\n", "path: public/v0/history.json", "run: ./mcporigin site",
+		"./mcporigin history --recovered history/recovered.json --verify dist/v0/history.json", "pages deploy dist", "./mcporigin history --published dist/v0/history.json"}
 	last := -1
 	for _, s := range order {
 		i := strings.Index(w, s)
@@ -291,7 +291,7 @@ func TestWorkflowHistory(t *testing.T) {
 		}
 		last = i
 	}
-	if !strings.Contains(w, "history --verify dist/v0/history.json --pages-project mcporigin\n") {
+	if !strings.Contains(w, "history --recovered history/recovered.json --verify dist/v0/history.json --pages-project mcporigin\n") {
 		t.Error("the deploy must be checked against the production deployment's own files")
 	}
 	// The workflow of a run from before the history reads these names, and would deploy without it.
