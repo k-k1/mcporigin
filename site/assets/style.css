@@ -317,6 +317,15 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .table-wrap { overflow-x: auto; }
 .prose table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+/* `anywhere` on code shrinks a column to a few characters, so side-by-side cells size to whole
+ * words; identifiers in the first column and example names stay on one line (in the four-column
+ * unconfirmed-by table a long name may wrap at its <wbr> after the slash). Stacked cells (narrow
+ * screens) keep `anywhere`. `.nowrap` marks a short identifier that never breaks at its hyphen. */
+@media not all and (max-width: 40rem) {
+  .prose table code { overflow-wrap: break-word; }
+  .prose table :is(th, td:first-child) code, .facts-page table:not(.unconfirmed-by) td:last-child a code { white-space: nowrap; }
+}
+code.nowrap { white-space: nowrap; }
 
 /* Narrow screens: the facts table becomes stacked rows so no value needs sideways scrolling. */
 @media (max-width: 40rem) {
