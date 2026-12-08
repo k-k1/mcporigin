@@ -192,7 +192,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p>The matching rules that go past equality (a <code>…</code> segment standing for any segment) are in <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>, which the website and the lookup run, and in <code>SPEC.md</code>.</p>
 
   <h2 id="history">Changes over time</h2>
-  <p><strong>Call</strong> <code>GET /v0/history.json</code>. It holds one row of counts for each publication, oldest first, under CC0-1.0. <a href="/stats/">The statistics page</a> charts it.</p>
+  <p><strong>Call</strong> <code>GET /v0/history.json</code>. It holds one row of counts for each publication, oldest first, under CC0-1.0. <a href="/stats/">The statistics page</a> charts it. <code>GET /v0/history-backfill.json</code> holds a row a day for the time before, counted afterwards from the Registry's dates, without anything that needs a reading.</p>
 <pre><code>curl -s https://mcporigin.dev/v0/history.json \
   | jq -r '.rows[] | [.generatedAt, .specVersion, .active.tiers["first-party"], .active.auth.oauth] | @tsv'</code></pre>
   <p><strong>Read</strong> <code>rows[]</code>: <code>source</code> (<code>run</code>: counted by the run that published the feed), <code>generatedAt</code>, <code>specVersion</code>, <code>overlayCommit</code>, <code>servers</code> and <code>remotes</code> by Registry status, <code>shortlist</code> (absent when none was published), and under <code>active</code>, for the remotes of active servers: <code>tiers</code>, <code>unconfirmedBy</code>, <code>auth</code>, <code>oauth</code> (<code>metadataValid</code>, <code>s256</code>, <code>registration</code>), <code>facts</code> (results by letter), <code>read</code> and <code>notRead</code>.</p>
@@ -217,6 +217,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>Search every server: <span data-live="catalog-total">…</span>.</td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the sizes of <code>notable.json</code> and <code>shortlist.json</code> and the catalog's parts.</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>Follow the counts over time: one row per publication.</td></tr>
+      <tr><td><code>/v0/history-backfill.json</code></td><td>The time before that series: one row a day, without tiers or authentication.</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the above.</td></tr>
     </tbody>
   </table>

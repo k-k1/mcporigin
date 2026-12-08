@@ -294,6 +294,9 @@ func TestWorkflowHistory(t *testing.T) {
 	if !strings.Contains(w, "history --recovered history/recovered.json --verify dist/v0/history.json --pages-project mcporigin\n") {
 		t.Error("the deploy must be checked against the production deployment's own files")
 	}
+	if !strings.Contains(w, "cp history/backfill.json public/v0/history-backfill.json\n") {
+		t.Error("the backfilled rows are not published")
+	}
 	// The workflow of a run from before the history reads these names, and would deploy without it.
 	if strings.Contains(w, "secrets.CLOUDFLARE_API_TOKEN") {
 		t.Error("the deploy token is under the name older workflows read")

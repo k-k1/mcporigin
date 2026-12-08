@@ -37,6 +37,12 @@
   <ul id="spec-changes" class="muted spec-changes"></ul>
   <noscript><p>グラフの表示には JavaScript が必要です。数値は <a href="/v0/history.json"><code>/v0/history.json</code></a> にあります。</p></noscript>
 
+  <section aria-labelledby="registry">
+    <h2 id="registry">Registry の登録</h2>
+    <p>チェックをしなくても数えられる件数です。シリーズ開始より前の分は、Registry が各バージョンに持つ公開日時から 1 日 1 点を後から組み立てたもので（<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>）、今の判定ルールで数えています。当時の状態は一部推定で、完全に消されたものは含みません。</p>
+    <div data-chart="registry"></div>
+  </section>
+
   <section aria-labelledby="tiers">
     <h2 id="tiers">分類</h2>
     <p>active なリモートの分類ごとの件数です。<a href="/ja/facts/">分類の意味</a>。</p>

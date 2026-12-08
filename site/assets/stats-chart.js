@@ -6,28 +6,52 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const fact = (r, letter, result) => r.active?.facts?.[letter]?.[result];
+
 export const GROUPS = {
-  tiers: { keys: ["first-party", "third-party", "warning", "unconfirmed"], of: (active) => active?.tiers },
-  auth: { keys: ["oauth", "none", "other", "unknown"], of: (active) => active?.auth },
-  registration: { keys: ["cimd", "dcr", "both", "none"], of: (active) => active?.oauth?.registration },
+  // Needs no reading, so the backfilled days have it too.
+  registry: {
+    keys: ["servers", "remotes", "namespace", "host", "claim", "lookalike"],
+    of: (r) => ({
+      servers: r.servers?.active,
+      remotes: r.remotes?.active,
+      namespace: fact(r, "N", "pass"),
+      host: fact(r, "H", "pass"),
+      claim: fact(r, "C", "fail"),
+      lookalike: fact(r, "L", "fail"),
+    }),
+  },
+  tiers: { keys: ["first-party", "third-party", "warning", "unconfirmed"], of: (r) => r.active?.tiers },
+  auth: { keys: ["oauth", "none", "other", "unknown"], of: (r) => r.active?.auth },
+  registration: { keys: ["cimd", "dcr", "both", "none"], of: (r) => r.active?.oauth?.registration },
 };
 
-/** parseHistory returns the runs' rows that have a time, oldest first. A row made another way
- * (SPEC.md, History: `source`) is not drawn on the same line as them. It throws when the file is not a
+/** parseHistory returns the rows of one kind (SPEC.md, History: `source`) that have a time, oldest
+ * first: the runs' rows unless another is asked for. It throws when the file is not a
  * series. */
-export function parseHistory(data) {
+export function parseHistory(data, source = "run") {
   if (data?.historyVersion !== 1 || !Array.isArray(data.rows)) throw new Error("not a history series of version 1");
   return data.rows
-    .filter((row) => row?.source === "run")
-    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), active: row?.active }))
+    .filter((row) => row?.source === source)
+    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), recovered: row?.recovered === true, servers: row?.servers, remotes: row?.remotes, active: row?.active }))
     .filter((r) => !Number.isNaN(r.time))
     .sort((a, b) => a.time - b.time);
+}
+
+/** registryRows are the rows of the registry's counts, which reach back to its first day: the
+ * backfill, then the appended rows. The recovered rows were judged by old rules, which the backfill
+ * of the same days is not, and would show as steps the Registry never took. */
+export function registryRows(rows, earlier) {
+  const appended = rows.filter((r) => !r.recovered);
+  if (!earlier.length) return rows;
+  const start = appended[0]?.time ?? Infinity;
+  return [...earlier.filter((r) => r.time < start), ...appended];
 }
 
 /** valuesOf is one series of a group; null where a row does not have it, which is not zero. */
 export function valuesOf(rows, group, key) {
   return rows.map((r) => {
-    const v = GROUPS[group].of(r.active)?.[key];
+    const v = GROUPS[group].of(r)?.[key];
     // Past the safe integers a scale's arithmetic overflows and its ticks never end.
     return Number.isSafeInteger(v) && v >= 0 ? v : null;
   });

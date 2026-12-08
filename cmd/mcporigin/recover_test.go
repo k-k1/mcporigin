@@ -152,3 +152,28 @@ func publishFixture(t *testing.T, data, public, rowPath string) {
 		t.Fatal(err)
 	}
 }
+
+// The committed backfill is a valid series of backfilled days, all before the first appended row.
+func TestBackfillFile(t *testing.T) {
+	read := func(path string) *feed.History {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := feed.ParseHistory(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	var row feed.HistoryRow
+	for _, raw := range read("../../history/backfill.json").Rows {
+		row = feed.HistoryRow{}
+		if err := json.Unmarshal(raw, &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Source != feed.HistorySourceBackfill || row.GeneratedAt >= "2026-12-08T17:38:17Z" || row.Active.Tiers != nil {
+			t.Fatalf("not a backfilled day before the first appended row: %s", raw)
+		}
+	}
+}

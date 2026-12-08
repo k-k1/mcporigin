@@ -249,6 +249,7 @@ export default {
   },
 
   stats: {
+    registry: { servers: "Active servers", remotes: "Their remotes", namespace: "Reverse-DNS namespace", host: "Host within the namespace", claim: "Brand claim from outside", lookalike: "Look-alike domain" },
     registration: { cimd: "CIMD only", dcr: "DCR only", both: "CIMD and DCR", none: "Neither" },
     summary: (n, first, last) =>
       n === 1 ? `1 publication so far, of ${first}. Lines appear from the second one.` : `${n.toLocaleString("en")} publications, from ${first} to ${last}.`,

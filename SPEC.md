@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.15-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.16-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -510,6 +510,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3), and `shortlist`, the size of `shortlist.json` in the same shape, when one is published. No other file carries any of them: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
 | `/v0/shortlist.json` | The remotes worth showing first (`$defs/shortlist`, see Shortlist): `{info, prominence, servers}`, each server with `name`, `version`, `title`, `websiteUrl` and its listed remotes, each as in the catalog with `listedBy`: `{"organisation": "<id>"}` or `{"prominence": {"source", "domain", "top"}}`. Absent when there is no usable prominence list. |
 | `/v0/history.json` | One row of aggregates for each run (`$defs/history`, see History). Not written by `publish`: it is carried on from the one published before. |
+| `/v0/history-backfill.json` | Rows for the time before that series (`$defs/history`, see History: backfill). |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -813,6 +814,19 @@ published, under its `specVersion`. They are listed in the repository (`history/
 a run adds those the published series lacks, at the place of their time, and changes no other row.
 `mcporigin history --from <directory of the published files> --run-id <run>` makes such a row.
 
+**Backfill.** `/v0/history-backfill.json` is a series of its own, one row a day at 17:38 UTC from the
+first version in the Registry up to the day before the first appended row, with `source` `backfill`. It says what
+the rules of its `specVersion` and the overlay of its `overlayCommit` make of the Registry as it then
+was, not what any feed said, and it may be made again. The state of a day is put together from every
+version's `publishedAt`: of each server, the Registry's latest version if it was published by then,
+else the newest that was. A status set after the day (`statusChangedAt`) says nothing of the one
+before, which is taken to have been `active`; `statusAssumed` counts those servers. What a publisher
+or the Registry has removed altogether is not there. Only what needs no reading is counted:
+`servers`, `remotes` and the facts `N`, `H`, `C`, `L` and `S`. `active.tiers`, `unconfirmedBy`,
+`auth`, `oauth`, `read` and `notRead` are `null`, never estimated, and there are no `R` and `O`.
+The days that also have a recovered row are in both series, there as the feed said and here by one
+set of rules; the statistics page charts these counts from the backfill and the appended rows.
+
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
 what the rules of its `specVersion` made of the Registry then, so a step where `specVersion` changes
@@ -873,6 +887,9 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Adding `/v0/history-backfill.json` (spec `0.16-draft`) added a file and the optional row field
+`statusAssumed`, and changed no fact or tier, so `schemaVersion` stays 3.
 
 Adding recovered rows to the history (spec `0.15-draft`) added the optional row field `recovered`
 and changed no fact or tier, so `schemaVersion` stays 3.
