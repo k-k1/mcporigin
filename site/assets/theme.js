@@ -1,5 +1,26 @@
 // Runs before the stylesheet so a saved preference is in place before the first paint.
 (() => {
+  // HTML may arrive just before a deployment removes its versioned assets. This script has
+  // a stable URL and no imports, so it can retry the page once even across that boundary.
+  document.addEventListener("error", (event) => {
+    const target = event.target;
+    const href = target.tagName === "SCRIPT" ? target.src
+      : target.tagName === "LINK" && target.relList.contains("stylesheet") ? target.href : null;
+    if (!href) return;
+    const url = new URL(href);
+    const version = /^\/site-assets\/([a-f0-9]{64})\//.exec(url.pathname)?.[1];
+    if (!version || url.origin !== location.origin) return;
+    const key = `mcporigin-asset-retry:${version}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // With storage disabled there is no safe way to tell whether this was already retried.
+      return;
+    }
+    location.reload();
+  }, true);
+
   const key = "mcporigin-theme";
   const root = document.documentElement;
   try {

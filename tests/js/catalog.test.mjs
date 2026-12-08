@@ -2,6 +2,8 @@
 // what only its order of loading decides: "Search all" while a new publication replaces the files.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 class FakeNode {
   constructor(tag = "") {
@@ -228,4 +230,35 @@ test("a search after notable fails leaves the error and full catalog recovery av
   await settle();
   assert.match(el("status").textContent, /1 server/);
   assert.match(el("results").textContent, /notion/);
+});
+
+test("the stable bootstrap retries a versioned asset failure only once", () => {
+  const source = readFileSync(new URL("../../site/assets/theme.js", import.meta.url), "utf8");
+  const storage = new Map();
+  const origin = "https://catalog.example";
+  let reloads = 0;
+  const open = () => {
+    const listeners = new Map();
+    runInNewContext(source, {
+      URL,
+      document: {
+        documentElement: { dataset: {} },
+        addEventListener: (name, listener) => listeners.set(name, listener),
+      },
+      localStorage: { getItem: () => null },
+      sessionStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      location: { origin, reload: () => reloads++ },
+    });
+    return listeners.get("error");
+  };
+  const missing = { tagName: "SCRIPT", src: `${origin}/site-assets/${"a".repeat(64)}/catalog.js` };
+  const onError = open();
+  onError({ target: { tagName: "SCRIPT", src: `${origin}/assets/theme.js` } });
+  onError({ target: { ...missing, src: missing.src.replace(origin, "https://another.example") } });
+  assert.equal(reloads, 0);
+  onError({ target: missing });
+  open()({ target: missing });
+  assert.equal(reloads, 1, "the retry marker survives a reload");
+  open()({ target: { ...missing, src: missing.src.replace("a".repeat(64), "b".repeat(64)) } });
+  assert.equal(reloads, 2, "another version can be retried");
 });

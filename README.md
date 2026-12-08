@@ -113,6 +113,8 @@ npx wrangler pages dev dist --port 8788
 
 `mcporigin site` gives the browser assets a shared, content-versioned path. Keep imports between
 assets relative so an entry point loads its dependencies from the same version.
+The standalone theme script keeps a revalidating URL so it can retry the page once if a versioned
+script or stylesheet goes missing during a deployment.
 
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
 root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small

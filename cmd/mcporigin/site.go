@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
+	"golang.org/x/net/html"
 )
 
 // siteMarker is a file every assembly contains. assemble replaces an existing output directory
@@ -267,18 +268,37 @@ func versionSiteAssets(site string, pages []string, room int) (int, error) {
 }
 
 func versionSiteHTML(path, release string) error {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	doc, err := html.Parse(f)
+	f.Close()
 	if err != nil {
 		return err
 	}
 	prefix := "/" + siteAssetDir + "/" + release + "/"
-	for _, attr := range []string{`src="`, `href="`} {
-		data = bytes.ReplaceAll(data, []byte(attr+"/assets/"), []byte(attr+prefix))
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode {
+			continue
+		}
+		for i, attr := range node.Attr {
+			if (node.Data == "script" && attr.Key == "src") || (node.Data == "link" && attr.Key == "href") {
+				if asset, ok := strings.CutPrefix(attr.Val, "/assets/"); ok && asset != "theme.js" {
+					// The independent theme bootstrap also handles failed versioned asset loads.
+					node.Attr[i].Val = prefix + asset
+				}
+			}
+		}
 	}
-	if len(data) > feed.MaxFileBytes {
-		return fmt.Errorf("%w: %s is %d bytes after adding asset versions, over %d", feed.ErrLimit, path, len(data), feed.MaxFileBytes)
+	var rendered bytes.Buffer
+	if err := html.Render(&rendered, doc); err != nil {
+		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	if rendered.Len() > feed.MaxFileBytes {
+		return fmt.Errorf("%w: %s is %d bytes after adding asset versions, over %d", feed.ErrLimit, path, rendered.Len(), feed.MaxFileBytes)
+	}
+	return os.WriteFile(path, rendered.Bytes(), 0o644)
 }
 
 // overlaps reports whether one of a and b is the other or inside it.

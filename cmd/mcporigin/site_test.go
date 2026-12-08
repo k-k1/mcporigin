@@ -62,11 +62,12 @@ func TestAssembleVersionsAssetGraph(t *testing.T) {
 	dir, site, pub := sources(t)
 	const module = `import "./i18n/en.js";`
 	writeFiles(t, site, map[string]string{
-		"index.html":        `<link rel="stylesheet" href="/assets/main.css"><script type="module" src="/assets/a.js"></script>`,
-		"ja/index.html":     `<script type="module" src="/assets/a.js"></script>`,
+		"index.html":        `<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/main.css"><script type="module" src="/assets/a.js"></script><a href="/assets/a.js">Source</a>`,
+		"ja/index.html":     `<script src="/assets/theme.js"></script><script type="module" src="/assets/a.js"></script><a href="/assets/a.js">ソース</a>`,
 		"assets/a.js":       module,
 		"assets/i18n/en.js": `export const label = "old";`,
 		"assets/main.css":   "body { color: red; }",
+		"assets/theme.js":   "/* Bootstrap */",
 	})
 	out := filepath.Join(dir, "dist")
 	build := func(label string) string {
@@ -89,8 +90,12 @@ func TestAssembleVersionsAssetGraph(t *testing.T) {
 			return string(b)
 		}
 		for _, page := range []string{"index.html", "ja/index.html"} {
-			if html := read(page); !strings.Contains(html, `src="`+prefix+`a.js"`) {
+			html := read(page)
+			if !strings.Contains(html, `src="`+prefix+`a.js"`) {
 				t.Errorf("%s did not use the versioned script: %s", page, html)
+			}
+			if !strings.Contains(html, `src="/assets/theme.js"`) || !strings.Contains(html, `<a href="/assets/a.js">`) {
+				t.Errorf("%s did not keep the stable bootstrap and source link: %s", page, html)
 			}
 		}
 		if html := read("index.html"); !strings.Contains(html, `href="`+prefix+`main.css"`) {
