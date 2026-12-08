@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.9-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.10-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -690,6 +690,9 @@ only on an `unconfirmed` remote, so `schemaVersion` stays 3.
 
 Adding `relativeTo.registrableDomain` (spec `0.8-draft`) changed no existing field: it is an
 optional field beside `domain`, so `schemaVersion` stays 3.
+
+Keeping `i` and `l` apart in a `commonWord` term's disguised affixes (spec `0.10-draft`) changed
+values, not fields: such remotes no longer fail L. `schemaVersion` stays 3.
 
 Listing by prominence only within the top 10,000 (spec `0.9-draft`) changed which remotes the
 shortlist holds and the value of `top`, not fields, and no remote changed tier. `schemaVersion`
