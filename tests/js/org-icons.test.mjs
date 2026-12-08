@@ -44,7 +44,7 @@ const images = (n) => (n instanceof FakeNode ? [...(n.tag === "img" ? [n] : []),
 const textOf = (n) => (typeof n === "string" ? n : n.children.map(textOf).join(""));
 
 const AT = "2026-12-08T00:00:00Z";
-const byOrg = (over = {}) => ({ index: 0, url: "https://mcp.stripe.com/", tier: "first-party", relativeTo: { organisation: "stripe", name: "Stripe" }, ...over });
+const byOrg = (over = {}) => ({ index: 0, url: "https://mcp.stripe.com/", tier: "first-party", relativeTo: { organisation: "stripe", name: "Stripe" }, facts: { O: "pass" }, ...over });
 const listedByOrg = { organisation: "stripe" };
 const byDomain = (over = {}) => ({ index: 0, url: "https://mcp.example.com/mcp", tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
 const prominent = { prominence: { source: "tranco", domain: "example.com", top: 10000 } };
@@ -76,6 +76,20 @@ test("no icon for a Well-known remote listed for its domain's prominence", () =>
     // Not even on a domain-relative remote that an entry claims is an organisation's.
     assert.equal(orgIcon(byDomain(), listedByOrg), null);
     assert.equal(orgIcon(byOrg(), prominent), null);
+  });
+});
+
+test("the icon needs O to pass, in either shape of facts", () => {
+  render("en", () => {
+    assert.ok(orgIcon(byOrg(), listedByOrg), "catalog facts");
+    assert.ok(orgIcon(byOrg({ facts: { organisation: { result: "pass" } } }), listedByOrg), "full facts");
+    for (const result of ["fail", "unknown", "n/a", undefined]) {
+      for (const facts of [{ O: result }, { organisation: { result } }]) {
+        assert.equal(orgIcon(byOrg({ facts }), listedByOrg), null, JSON.stringify(facts));
+        assert.deepEqual(images(tierBadge(byOrg({ facts }), listedByOrg)), [], JSON.stringify(facts));
+      }
+    }
+    assert.equal(orgIcon(byOrg({ facts: undefined }), listedByOrg), null, "no facts");
   });
 });
 

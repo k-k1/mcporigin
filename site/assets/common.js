@@ -139,12 +139,16 @@ export function listedReason(remote, listedBy) {
 }
 
 /** orgIcon is the mark of the organisation that runs a listed remote, or null. Only a remote the
- * shortlist lists whose first-party tier is relative to that organisation has one: never one listed
- * for its domain's prominence, never another tier, whatever organisation the server names. It says
+ * shortlist lists whose first-party tier is relative to that organisation and whose O passes has one:
+ * never one listed for its domain's prominence, never another tier, whatever organisation the server
+ * names. O is asked for although relativeTo names an organisation only when it passes (SPEC.md): a
+ * mark is not shown on an inconsistent record. It says
  * who runs the server and vouches for nothing. The file is the site's own, beside this module. */
 export function orgIcon(remote, listedBy) {
   const org = listedBy?.organisation;
   if (!org || !appliesTo(remote, listedBy) || !ORG_ICONS.has(org)) return null;
+  // Catalog facts (catalog parts, notable.json) are results by letter; a shard's are full facts.
+  if ((remote.facts?.O ?? remote.facts?.organisation?.result) !== "pass") return null;
   // loading comes before src, so that an image outside the viewport is not fetched.
   return h("img", {
     class: "org-icon", loading: "lazy", decoding: "async", width: 16, height: 16,
