@@ -245,7 +245,7 @@ func (o *Overlay) indexPlatforms() error {
 // dot or empty label (SPEC.md, Definitions), and "" when it has none. judge.Registrable takes a
 // host as written.
 func (o *Overlay) Registrable(host string) string {
-	if p, d := o.SharedPlatform(host); p != nil && !o.keeps(p, d, host) {
+	if p, d := o.SharedPlatform(host); p != nil && !o.keeps(p, d, host) && !suffixBelow(host, d) {
 		if p.Kind == KindIPWildcard || host == d {
 			return ""
 		}
@@ -257,6 +257,14 @@ func (o *Overlay) Registrable(host string) string {
 		return ""
 	}
 	return r
+}
+
+// suffixBelow reports whether the PSL's suffix for host is below d, a shared platform's domain
+// (*.compute.amazonaws.com under amazonaws.com): it then divides the names there more finely than
+// the platform does, and decides, or two of its tenants would share a registrable domain.
+func suffixBelow(host, d string) bool {
+	suffix, _ := publicsuffix.PublicSuffix(host)
+	return strings.HasSuffix(suffix, "."+d)
 }
 
 // PlatformAccount reports whether host, in the same form, is on an account of a hosting platform:

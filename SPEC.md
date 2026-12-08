@@ -38,7 +38,9 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   platforms* (`sharedPlatforms`: domains that hand out subdomains to unrelated people without
   being in the PSL) count as private-section suffixes too, so `app.alice.chatgpt.site` has the
   registrable domain `alice.chatgpt.site`, never `chatgpt.site`. A platform's own domain, like a
-  public suffix, has none.
+  public suffix, has none. Where the PSL has a suffix below a platform's domain
+  (`*.compute.amazonaws.com` under `amazonaws.com`), the PSL decides for the names under it: the
+  platform never joins two of the PSL's registrable domains into one.
 - **A shared platform on an organisation's domain** hands out names under a domain the organisation
   keeps using itself. Its listed domain is a zone below the organisation's registrable domain
   (`search.ai.cloudflare.com`) or that domain itself (`typeform.com`). Two kinds of host are not

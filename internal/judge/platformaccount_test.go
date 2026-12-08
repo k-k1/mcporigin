@@ -130,3 +130,47 @@ func TestPlatformAccountOwnHost(t *testing.T) {
 		}
 	}
 }
+
+// A public suffix below a shared platform's domain divides the names there, whatever the platform
+// says: *.compute.amazonaws.com under amazonaws.com. Neither an organisation listing the wildcard's
+// root nor the platform puts two tenants of it in one registrable domain.
+func TestSuffixBelowSharedPlatform(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "overlay.json")
+	if err := os.WriteFile(p, []byte(`{
+ "organisations": [
+  {"id":"acme","name":"Acme","domains":["compute.amazonaws.com"],"brands":[{"term":"Acme"}],"evidence":[{"date":"2026-12-08","note":"x"}]},
+  {"id":"notion","name":"Notion","domains":["notion.com"],"brands":[{"term":"Notion"}],"evidence":[{"date":"2026-12-08","note":"x"}]}
+ ],
+ "delegatedIdentityProviders": [],
+ "sharedPlatforms": [{"id":"aws","name":"AWS","domains":["amazonaws.com"],"evidence":[{"date":"2026-12-08","note":"x"}]}]
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ov, err := overlay.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]string{
+		"ec2-1.eu-west-1.compute.amazonaws.com":     "ec2-1.eu-west-1.compute.amazonaws.com",
+		"mcp.ec2-1.eu-west-1.compute.amazonaws.com": "ec2-1.eu-west-1.compute.amazonaws.com",
+		"eu-west-1.compute.amazonaws.com":           "",
+		"compute.amazonaws.com":                     "compute.amazonaws.com",
+		"x.s3.amazonaws.com":                        "x.s3.amazonaws.com",
+		"x.other.amazonaws.com":                     "other.amazonaws.com",
+	} {
+		if got := Registrable(ov, host); got != want {
+			t.Errorf("Registrable(%q) = %q, want %q", host, got, want)
+		}
+	}
+	e := registry.Entry{Name: "com.amazonaws.compute.eu-west-1.ec2-1/x", Status: "active"}
+	rem := registry.Remote{Type: "streamable-http", URL: "https://ec2-1.eu-west-1.compute.amazonaws.com/mcp"}
+	got := Judge(e, rem, ov, oauth("https://ec2-2.eu-west-1.compute.amazonaws.com"), nil)
+	if got.Facts.R.Result != Fail || got.Facts.O.Result == Pass || got.Tier != TierWarning {
+		t.Errorf("another tenant's issuer: R %s, O %s, tier %s; want R fail, warning", got.Facts.R.Result, got.Facts.O.Result, got.Tier)
+	}
+	// L reads the tenant's own label: "notiom" is one edit from Notion, "notiom.eu-west-1.compute" is not.
+	rem.URL = "https://notiom.eu-west-1.compute.amazonaws.com/mcp"
+	if l := Judge(e, rem, ov, nil, nil).Facts.L; l.Result != Fail {
+		t.Errorf("look-alike under the suffix: L %+v", l)
+	}
+}

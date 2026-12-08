@@ -518,7 +518,8 @@ func domainOf(hostReg, host string) string {
 // "alice" for "alice.chatgpt.site" (a shared platform of the overlay counts as a suffix).
 func label(ov *overlay.Overlay, reg string) string {
 	suffix, _ := publicsuffix.PublicSuffix(reg)
-	if p, d := ov.SharedPlatform(reg); p != nil && reg != d {
+	// Unless the PSL's suffix is the longer one, which then decided the registrable domain.
+	if p, d := ov.SharedPlatform(reg); p != nil && reg != d && len(d) > len(suffix) {
 		suffix = d
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(reg, suffix), ".")
