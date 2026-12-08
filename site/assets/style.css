@@ -249,7 +249,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 #results .facts-hint { display: none; }
 #results .why .meta { margin-top: 0.35rem; }
 
-.remotes { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.6rem; }
+/* The column may be narrower than its content (a snippet, a URL), which then wraps or scrolls
+ * inside the remote instead of widening the page. */
+.remotes { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .remote { border-top: 1px solid var(--border); padding-top: 0.6rem; }
 #server .remote:first-child { border-top: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; align-items: baseline; }
