@@ -11,7 +11,7 @@ body:
     id: server-name
     attributes:
       label: Server name
-      description: The name in the Official MCP Registry.
+      description: The name in the Official MCP Registry. Keep any backticks around a filled value; they stop an "@" in it from notifying anyone.
       placeholder: com.example/mcp
     validations:
       required: true

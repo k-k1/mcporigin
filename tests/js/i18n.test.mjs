@@ -364,8 +364,8 @@ test("the report link reads in the page's language and fills only what the feed 
       const link = render(lang, () => shown(reportLink("com.example/mcp", target)));
       assert.deepEqual(link.text, [t.link, ending], lang);
       const query = new URL(link.hrefs[0]).searchParams;
-      assert.equal(query.get("server-name"), "com.example/mcp");
-      assert.equal(query.get("remote-url"), target ? "https://h.example/mcp?token=…" : null);
+      assert.equal(query.get("server-name"), "`com.example/mcp`");
+      assert.equal(query.get("remote-url"), target ? "`https://h.example/mcp?token=…`" : null);
     }
   }
 });
