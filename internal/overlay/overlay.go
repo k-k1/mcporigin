@@ -111,11 +111,6 @@ func (o *Overlay) index() error {
 		org := &o.Organisations[i]
 		for _, d := range org.Domains {
 			d = strings.ToLower(d)
-			// A name below a registrable domain would never match, until a shared platform made it a
-			// customer's registrable domain and the customer passed as the organisation.
-			if r, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || r != d || !hostName.MatchString(d) {
-				return fmt.Errorf("organisation %s: domain %q is not a registrable domain", org.ID, d)
-			}
 			if prev, ok := o.byDomain[d]; ok {
 				return fmt.Errorf("domain %s is listed under %s and %s", d, prev.ID, org.ID)
 			}
@@ -132,6 +127,14 @@ func (o *Overlay) index() error {
 	if err := o.indexPlatforms(); err != nil {
 		return err
 	}
+	for i := range o.Organisations {
+		org := &o.Organisations[i]
+		for _, d := range org.Domains {
+			if d = strings.ToLower(d); !o.listable(d) {
+				return fmt.Errorf("organisation %s: domain %q is not a registrable domain", org.ID, d)
+			}
+		}
+	}
 	// After the platforms: a customer's host is not the organisation's.
 	for i := range o.Organisations {
 		org := &o.Organisations[i]
@@ -146,6 +149,22 @@ func (o *Overlay) index() error {
 		}
 	}
 	return nil
+}
+
+// listable reports whether an organisation may list d: a registrable domain by the PSL, or an
+// account directly under a shared platform of no organisation, which counts as one. Any other name
+// below a registrable domain is refused: it would never match, or, on an organisation's domain, make
+// a customer's name pass as an organisation.
+func (o *Overlay) listable(d string) bool {
+	if !hostName.MatchString(d) {
+		return false
+	}
+	if p, pd := o.SharedPlatform(d); p != nil && d != pd {
+		r, err := publicsuffix.EffectiveTLDPlusOne(pd)
+		return err == nil && r == pd && o.byDomain[r] == nil && o.Registrable(d) == d
+	}
+	r, err := publicsuffix.EffectiveTLDPlusOne(d)
+	return err == nil && r == d
 }
 
 // ByDomain returns the organisation that owns a registrable domain, or nil.
@@ -237,6 +256,22 @@ func (o *Overlay) Registrable(host string) string {
 		return ""
 	}
 	return r
+}
+
+// PlatformAccount reports whether host, in the same form, is on an account of a hosting platform:
+// its registrable domain is directly under a suffix of the PSL's private section or under a shared
+// platform, a customer's name on an organisation's domain included (SPEC.md, Definitions). The
+// domain names the account and not who holds it. A host with no registrable domain is on none.
+func (o *Overlay) PlatformAccount(host string) bool {
+	if o.Registrable(host) == "" {
+		return false
+	}
+	if p, d := o.SharedPlatform(host); p != nil && !o.keeps(p, d, host) {
+		return true
+	}
+	// A suffix the list does not have is a single label; a private one is not.
+	suffix, icann := publicsuffix.PublicSuffix(host)
+	return !icann && strings.Contains(suffix, ".")
 }
 
 // HandedOut reports whether host, in the same form, is a customer's name on an organisation's

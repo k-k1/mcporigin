@@ -8,7 +8,7 @@ import { appliesTo } from "./shortlist.js";
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
 // The values of `unconfirmedBy`, in SPEC.md's order (the schema's enum; tests/js/i18n.test.mjs keeps them equal).
-export const UNCONFIRMED_BY = ["status-not-active", "github-namespace", "not-read", "issuer-unknown", "host-not-in-namespace"];
+export const UNCONFIRMED_BY = ["status-not-active", "github-namespace", "platform-account", "not-read", "issuer-unknown", "host-not-in-namespace"];
 
 // Letters and keys follow SPEC.md (Facts), in the spec's order; their names and one-line meanings
 // are the page language's catalogue (strings().facts).

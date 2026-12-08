@@ -169,3 +169,32 @@ func TestSharedPlatformKind(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An organisation may list its own account on a shared platform of no organisation, as it may one
+// under a public suffix, so that its servers there bind through O (SPEC.md, Tiers). Nothing deeper,
+// and no customer's name on an organisation's domain.
+func TestOrganisationAccountOnSharedPlatform(t *testing.T) {
+	load := func(domain string) error {
+		o := &Overlay{
+			Organisations: []Organisation{{ID: "acme", Domains: []string{domain}}, {ID: "formco", Domains: []string{"formco.com"}}},
+			SharedPlatforms: []SharedPlatform{
+				{ID: "sites", Domains: []string{"chatgpt.site"}},
+				{ID: "wild", Domains: []string{"sslip.io"}, Kind: KindIPWildcard},
+				{ID: "formco-accounts", Domains: []string{"formco.com"}, Own: []string{"api.formco.com"}},
+			},
+		}
+		return o.index()
+	}
+	for domain, ok := range map[string]bool{
+		"acme.chatgpt.site":     true,
+		"acme.vercel.app":       true,
+		"app.acme.chatgpt.site": false,
+		"acme.sslip.io":         false,
+		"acme.formco.com":       false,
+		"mcp.acme.com":          false,
+	} {
+		if err := load(domain); (err == nil) != ok {
+			t.Errorf("%s: %v, want accepted %v", domain, err, ok)
+		}
+	}
+}

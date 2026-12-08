@@ -20,7 +20,7 @@ import (
 )
 
 // Refresh classes. A reading only matters where it can change a tier: an organisation's server
-// (first-party via O) and a candidate first-party server (N and H pass) need R; anything else can
+// (first-party via O) and a candidate first-party server (N and H pass, not on a platform account) need R; anything else can
 // only move to warning, which is worth knowing but not daily.
 type class int
 
@@ -204,8 +204,9 @@ func schedule(entries []registry.Entry, ov *overlay.Overlay, state map[string]re
 			switch {
 			case ov.ByDomain(hostReg) != nil || (gh != "" && ov.ByGitHub(gh) != nil) || (d != "" && ov.ByDomain(judge.Registrable(ov, d)) != nil):
 				cls = classOrg
-			case judge.HostBinds(ov, host, d):
-				// H passes (SPEC.md, Readings): https (above), and the host binds to D.
+			case judge.HostBinds(ov, host, d) && !judge.OnPlatformAccount(ov, host):
+				// H passes (SPEC.md, Readings): https (above), and the host binds to D. On a platform
+				// account that binds nothing, so no reading can make the remote first-party.
 				cls = classCandidate
 			}
 			last := state[rem.URL].At

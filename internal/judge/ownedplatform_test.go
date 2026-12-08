@@ -89,7 +89,7 @@ func TestOwnedPlatformFacts(t *testing.T) {
 		{"zone, a customer's host named for the organisation", "com.example/cloudco", "https://abc.search.ai.cloudco.com/mcp", "",
 			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
 		{"zone, a customer's own namespace", "com.cloudco.ai.search.abc/x", "https://abc.search.ai.cloudco.com/mcp", "",
-			noAuth, NA, NA, Pass, Pass, TierFirstParty, "abc.search.ai.cloudco.com"},
+			noAuth, NA, NA, Pass, Pass, TierUnconfirmed, ""},
 		{"zone, the organisation's namespace on a customer's host", "com.cloudco/x", "https://abc.search.ai.cloudco.com/mcp", "",
 			noAuth, NA, Fail, Pass, Pass, TierUnconfirmed, ""},
 		{"zone, another customer's issuer", "com.example/x", "https://abc.search.ai.cloudco.com/mcp", "",
@@ -110,7 +110,7 @@ func TestOwnedPlatformFacts(t *testing.T) {
 		{"hosts, the organisation's namespace on a customer's host", "com.formco/x", "https://acme.formco.com/mcp", "",
 			noAuth, NA, Fail, Pass, Pass, TierUnconfirmed, ""},
 		{"hosts, a customer's own namespace", "com.formco.acme/x", "https://acme.formco.com/mcp", "",
-			noAuth, NA, NA, Pass, Pass, TierFirstParty, "acme.formco.com"},
+			noAuth, NA, NA, Pass, Pass, TierUnconfirmed, ""},
 		{"hosts, a customer's server with the organisation's issuer", "com.example/x", "https://acme.formco.com/mcp", "",
 			oauth("https://api.formco.com"), Fail, Fail, Pass, Pass, TierWarning, ""},
 		{"hosts, the organisation's server with a customer's issuer", "com.formco/x", "https://api.formco.com/mcp", "",
@@ -166,6 +166,9 @@ func TestOwnedPlatformHost(t *testing.T) {
 		want, tier, why := Pass, TierFirstParty, ""
 		if !c.binds {
 			want, tier, why = Fail, TierUnconfirmed, UnconfirmedHost
+		} else if OnPlatformAccount(ov, c.host) {
+			// The customer's own namespace passes H, on an account (#67).
+			tier, why = TierUnconfirmed, UnconfirmedPlatform
 		}
 		// The brand claim and the look-alike rules do not enter: these names have neither.
 		if got.Facts.H.Result != want || got.Tier != tier || got.UnconfirmedBy != why {

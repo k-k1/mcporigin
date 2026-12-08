@@ -26,12 +26,13 @@ func TestScheduleClasses(t *testing.T) {
 	want := map[string]class{
 		"https://mcp.notion.com/mcp":            classOrg,
 		"https://mcp.example.com/mcp":           classCandidate,
-		"https://app.alice.chatgpt.site/mcp":    classCandidate,
+		"https://app.alice.chatgpt.site/mcp":    classOther,
 		"https://13-62-217-51.sslip.io/mcp":     classOther,
 		"https://agentproof.1.2.3.4.nip.io/mcp": classOther,
 		"https://mcp.other.com/mcp":             classOther,
-		"https://app.alice.chatgpt.site./mcp":   classCandidate,
-		"https://app.alice.chatgpt.site。/mcp":   classCandidate,
+		"https://x.vercel.app/mcp":              classOther,
+		"https://app.alice.chatgpt.site./mcp":   classOther,
+		"https://app.alice.chatgpt.site。/mcp":   classOther,
 		"https://app.alice.chatgpt.site../mcp":  classOther,
 	}
 	names := map[string]string{
@@ -41,6 +42,7 @@ func TestScheduleClasses(t *testing.T) {
 		"https://13-62-217-51.sslip.io/mcp":     "io.sslip.13-62-217-51/x",
 		"https://agentproof.1.2.3.4.nip.io/mcp": "io.nip.4.3.2.1.agentproof/x",
 		"https://mcp.other.com/mcp":             "com.example.other/x",
+		"https://x.vercel.app/mcp":              "app.vercel.x/x",
 		"https://app.alice.chatgpt.site./mcp":   "site.chatgpt.alice.app/dot",
 		"https://app.alice.chatgpt.site。/mcp":   "site.chatgpt.alice.app/ideographic",
 		"https://app.alice.chatgpt.site../mcp":  "site.chatgpt.alice.app/dots",

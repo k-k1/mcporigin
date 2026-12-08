@@ -43,8 +43,8 @@ func shortlistFixture() ([]registry.Entry, map[string]*reading.Reading, *promine
 	add("com.fifth.mcp/more-in", "active", "https://mcp.fifth.com/mcp", &reading.Reading{At: recent, Status: 204})
 	// Left out.
 	add("com.unranked/unranked", "active", "https://mcp.unranked.com/mcp", &reading.Reading{At: recent, Status: 200})
-	// A tenant of a ranked shared platform is first-party relative to its own registrable domain,
-	// alice.chatgpt.site, which is not ranked; a name on an IP wildcard platform is a warning.
+	// A tenant of a ranked shared platform is unconfirmed, whatever ranks; a name on an IP wildcard
+	// platform is a warning.
 	add("site.chatgpt.alice.app/platform", "active", "https://app.alice.chatgpt.site/mcp", &reading.Reading{At: recent, Status: 200})
 	add("io.sslip.1-2-3-4/ipname", "active", "https://1-2-3-4.sslip.io/mcp", &reading.Reading{At: recent, Status: 200})
 	add("com.stale/stale", "active", "https://mcp.stale.com/mcp", &reading.Reading{At: "2026-11-01T00:00:00Z", Status: 200})
@@ -84,7 +84,11 @@ func TestShortlist(t *testing.T) {
 	// Prominence never changes a tier: the left-out servers keep theirs on the pages.
 	for _, s := range Build(es, ov, rs) {
 		switch s.Server.Name {
-		case "com.stale/stale", "site.chatgpt.alice.app/platform":
+		case "site.chatgpt.alice.app/platform":
+			if tier := s.Meta.Origin.Remotes[0].Tier; tier != "unconfirmed" {
+				t.Errorf("%s is %s on its page, want unconfirmed", s.Server.Name, tier)
+			}
+		case "com.stale/stale":
 			if tier := s.Meta.Origin.Remotes[0].Tier; tier != "first-party" {
 				t.Errorf("%s is %s on its page", s.Server.Name, tier)
 			}

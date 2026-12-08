@@ -46,6 +46,10 @@ export default {
       label: "GitHub account namespace",
       meaning: "Its name is io.github.<account>: that proves which GitHub account published it, not who runs the host, and there is no domain to compare the host with (an account the overlay lists binds through its organisation).",
     },
+    "platform-account": {
+      label: "Hosting platform account",
+      meaning: "Its host fits the name, but it is an account on a hosting platform (such as <account>.workers.dev or <app>.vercel.app): that says which account serves it, not who holds the account (an account the overlay lists binds through its organisation).",
+    },
     "not-read": {
       label: "Not read yet",
       meaning: "Its host fits the name (or one organisation owns both), but mcporigin has not read the remote yet, so its OAuth issuer is not known.",
@@ -63,6 +67,7 @@ export default {
     "": "Any reason",
     "status-not-active": "Not active",
     "github-namespace": "GitHub account namespace",
+    "platform-account": "Hosting platform account",
     "not-read": "Not read yet",
     "issuer-unknown": "Issuer unknown",
     "host-not-in-namespace": "Host outside the name's domain",
