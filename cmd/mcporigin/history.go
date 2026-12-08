@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,7 +40,35 @@ func runHistory(ctx context.Context, args []string) error {
 	verify := fs.String("verify", "", "write nothing; fail unless this file extends the published series")
 	published := fs.String("published", "", "write nothing; wait until the published series is this file")
 	project := fs.String("pages-project", "", "with --verify: also hold the file to what this Cloudflare Pages project's production deployment serves")
+	recoveredPath := fs.String("recovered", "", "rows counted later (a series), added where the published one lacks them")
+	from := fs.String("from", "", "print the recovered row of the published files in this directory, and do nothing else")
+	runID := fs.String("run-id", "", "with --from: the run that published them")
 	_ = fs.Parse(args)
+
+	if *from != "" {
+		row, err := recoveredRow(*from, *runID)
+		if err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+		return json.NewEncoder(os.Stdout).Encode(row)
+	}
+	var recovered *feed.History
+	if *recoveredPath != "" {
+		b, err := os.ReadFile(*recoveredPath)
+		if err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+		if recovered, err = feed.ParseHistory(b); err != nil {
+			return fmt.Errorf("history: %s: %w", *recoveredPath, err)
+		}
+	}
+	// withRecovered is a published series as the next one has to carry it on.
+	withRecovered := func(h *feed.History) (*feed.History, error) {
+		if recovered == nil {
+			return h, nil
+		}
+		return h.Recover(recovered)
+	}
 
 	client := &http.Client{
 		Transport: historyTransport,
@@ -50,7 +79,11 @@ func runHistory(ctx context.Context, args []string) error {
 	if *published != "" {
 		return confirmHistory(ctx, client, *live, *published)
 	}
-	prev, err := fetchHistory(ctx, client, *live)
+	live0, err := fetchHistory(ctx, client, *live)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	prev, err := withRecovered(live0)
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
@@ -67,11 +100,11 @@ func runHistory(ctx context.Context, args []string) error {
 		if err := feed.CheckExtends(prev, next); err != nil {
 			return fmt.Errorf("history: refusing to publish %s: %w", *verify, err)
 		}
-		fmt.Fprintf(os.Stderr, "history: %s extends the published series (%d rows, %d published)\n", *verify, len(next.Rows), len(prev.Rows))
+		fmt.Fprintf(os.Stderr, "history: %s extends the published series (%d rows, %d published)\n", *verify, len(next.Rows), len(live0.Rows))
 		if *project == "" {
 			return nil
 		}
-		return verifyDeployment(ctx, client, *project, *verify, next)
+		return verifyDeployment(ctx, client, *project, *verify, next, withRecovered)
 	}
 
 	var row feed.HistoryRow
@@ -95,7 +128,7 @@ func runHistory(ctx context.Context, args []string) error {
 	switch {
 	case !appended:
 		fmt.Fprintf(os.Stderr, "history: row of %s not appended (not later than the last row); %d rows in %s\n", row.GeneratedAt, len(next.Rows), *out)
-	case len(prev.Rows) == 0:
+	case len(live0.Rows) == 0:
 		fmt.Fprintf(os.Stderr, "history: no published series (404); started one in %s\n", *out)
 	default:
 		fmt.Fprintf(os.Stderr, "history: %d rows in %s (%d bytes)\n", len(next.Rows), *out, len(b))
@@ -105,7 +138,7 @@ func runHistory(ctx context.Context, args []string) error {
 
 // verifyDeployment holds next to the series of the production deployment itself. The custom domain
 // can still serve the one before after a run that ended without seeing its deploy served.
-func verifyDeployment(ctx context.Context, client *http.Client, project, path string, next *feed.History) error {
+func verifyDeployment(ctx context.Context, client *http.Client, project, path string, next *feed.History, withRecovered func(*feed.History) (*feed.History, error)) error {
 	base, err := productionDeployment(ctx, client, pagesAPI, os.Getenv("CLOUDFLARE_ACCOUNT_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"), project)
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
@@ -120,10 +153,14 @@ func verifyDeployment(ctx context.Context, client *http.Client, project, path st
 			return fmt.Errorf("history: %w", err)
 		}
 	}
+	deployed := len(prev.Rows)
+	if prev, err = withRecovered(prev); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
 	if err := feed.CheckExtends(prev, next); err != nil {
 		return fmt.Errorf("history: refusing to publish %s over %s: %w", path, base, err)
 	}
-	fmt.Fprintf(os.Stderr, "history: %s extends the series of %s (%d rows)\n", path, base, len(prev.Rows))
+	fmt.Fprintf(os.Stderr, "history: %s extends the series of %s (%d rows)\n", path, base, deployed)
 	return nil
 }
 

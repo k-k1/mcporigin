@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.14-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.15-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -785,6 +785,7 @@ domain, and no rank or bucket of a prominence list.
 |---|---|
 | `source` | How the row was made. `run`: by the run that published what it counts, the only kind there is now. Others may be added, and a client ignores or sets apart a kind it does not know. |
 | `runId` | The workflow run that made a `run` row. Absent when it was not made by a workflow. |
+| `recovered` | `true` on a `run` row counted later, from the published files that its run kept. Absent otherwise. |
 | `generatedAt`, `specVersion` | The publication's, as in its info. |
 | `overlayCommit` | The overlay's git commit, when known. |
 | `servers`, `remotes` | The publication's servers, and their `streamable-http` remotes, by the server's Registry status: `active`, `deprecated`, `deleted`, and `other` (any other status, or none). |
@@ -803,6 +804,14 @@ published; keys it does not name, in any object of a row, are kept as they are.
 A row of a later kind made without readings has `null` (or no field) where it could not compute: in
 `active.tiers`, `unconfirmedBy`, `auth`, `oauth`, `read`, `notRead` and the facts `R` and `O`. `null`
 is not zero.
+
+**Recovered rows.** The series began at spec `0.14-draft`. Some publications from before it are
+counted from the published files their runs kept as workflow artifacts, which expire, and have
+`recovered`: of each day one deployed run, the one nearest to the time of day of the first appended
+row (17:38 UTC). A day with an appended row gets none. Their counts are those of the feed as it was
+published, under its `specVersion`. They are listed in the repository (`history/recovered.json`);
+a run adds those the published series lacks, at the place of their time, and changes no other row.
+`mcporigin history --from <directory of the published files> --run-id <run>` makes such a row.
 
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
@@ -864,6 +873,9 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Adding recovered rows to the history (spec `0.15-draft`) added the optional row field `recovered`
+and changed no fact or tier, so `schemaVersion` stays 3.
 
 Adding `/v0/history.json` (spec `0.14-draft`) added a file and changed no existing field, fact or
 tier, so `schemaVersion` stays 3.
