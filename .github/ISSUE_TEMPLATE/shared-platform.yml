@@ -1,0 +1,41 @@
+name: Report a shared platform
+description: A domain that gives subdomains to unrelated people and is treated as one party's.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        On a shared platform each subdomain belongs to whoever registered it. The overlay lists such domains under `sharedPlatforms` (see [SPEC.md](https://github.com/k-k1/mcporigin/blob/main/SPEC.md) and [the overlay rules](https://github.com/k-k1/mcporigin/blob/main/overlay/README.md)). A domain that is already a [public suffix](https://publicsuffix.org) needs no entry.
+
+        A person reviews each report. Issues are public, so do not include a token, a key or a private address.
+  - type: input
+    id: domain
+    attributes:
+      label: Domain
+      description: The domain, or the zone below it, under which other people get names.
+      placeholder: platform.example
+    validations:
+      required: true
+  - type: dropdown
+    id: form
+    attributes:
+      label: Kind of platform
+      options:
+        - A platform of no organisation in the overlay
+        - A zone below an organisation's domain
+        - An organisation's domain with customer names directly below it
+        - Wildcard DNS for names that spell an IP address
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence that other people get names there
+      description: The platform's public documentation, or examples of unrelated tenants.
+    validations:
+      required: true
+  - type: textarea
+    id: own-hosts
+    attributes:
+      label: Hosts the platform's owner runs there itself
+      description: Only for an organisation's own domain. Give evidence for each host.

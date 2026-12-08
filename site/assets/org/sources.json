@@ -1,5 +1,5 @@
 {
-  "note": "Each icon is the mark of the organisation it is named after and belongs to its owner. It is not covered by this repository's licences (neither Apache-2.0 nor CC0-1.0). It was taken from the source URL, on one of the organisation's own domains, and resized to a 32x32 PNG; nothing else was changed. An owner who wants an icon removed can open an issue at https://github.com/k-k1/mcporigin/issues.",
+  "note": "Each icon is the mark of the organisation it is named after and belongs to its owner. It is not covered by this repository's licences (neither Apache-2.0 nor CC0-1.0). It was taken from the source URL, on one of the organisation's own domains, and resized to a 32x32 PNG; nothing else was changed. An owner who wants an icon removed can ask at https://github.com/k-k1/mcporigin/issues/new?template=remove-icon.yml.",
   "icons": {
     "amplitude": {
       "source": "https://amplitude.com/favicon.ico",

@@ -205,6 +205,12 @@ export default {
     endpoints: (n) => `接続先 ${n} 件`,
   },
 
+  report: {
+    link: "誤りがあれば報告する",
+    ofServer: "（このサーバー）",
+    ofEndpoint: "（この接続先）",
+  },
+
   server: {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "見つかりません · mcporigin",

@@ -1,0 +1,25 @@
+name: Remove an icon
+description: For the owner of a mark that the site shows as an organisation's icon.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The site shows an organisation's icon beside its name on some remotes. The icons are the marks of their owners, and an owner can ask for theirs to be removed.
+
+        A person reviews each request. Issues are public, so do not include personal contact details or anything confidential.
+  - type: input
+    id: organisation
+    attributes:
+      label: Organisation
+    validations:
+      required: true
+  - type: input
+    id: relation
+    attributes:
+      label: Your relation to the owner of the mark
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else

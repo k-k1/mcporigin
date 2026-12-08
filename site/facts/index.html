@@ -41,6 +41,7 @@
       <li><a href="#tiers">How the facts make a tier</a></li>
       <li><a href="#unconfirmed">Why a remote is unconfirmed (<code>unconfirmedBy</code>)</a></li>
       <li><a href="#auth">How a client signs in (<code>auth.kind</code>)</a></li>
+      <li><a href="#reports">Reporting a correction</a></li>
     </ol>
   </nav>
 
@@ -266,12 +267,15 @@
   </div>
   <p><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#authentication">SPEC.md, Authentication</a>.</p>
 
+  <h2 id="reports">Reporting a correction</h2>
+  <p>If a result does not match what you know, you can report it with a GitHub issue: <a href="https://github.com/k-k1/mcporigin/issues/new?template=wrong-judgement.yml">a judgement that looks wrong</a>, <a href="https://github.com/k-k1/mcporigin/issues/new?template=overlay-organisation.yml">an organisation to add or correct</a> or <a href="https://github.com/k-k1/mcporigin/issues/new?template=shared-platform.yml">a shared platform</a>. A person reads each report; nothing changes automatically. A change to the overlay or to the rules is reviewed in a pull request with its evidence, and shows in a later publication. Issues are public, so do not include a token, a key or a private address.</p>
+
   <aside class="notice" aria-label="Check again before sending a token">
     <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken earlier (<code>readAt</code> says when). <a href="/docs/#meaning">How to use the JSON</a> says how.</p>
   </aside>
 </main>
 <footer class="site">
-  <p>Data comes from the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>, enriched by mcporigin; published under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a>. mcporigin is an independent project, not affiliated with, endorsed or sponsored by the MCP project or the Registry. <a href="/docs/">How to use the JSON</a>.</p>
+  <p>Data comes from the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>, enriched by mcporigin; published under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a>. mcporigin is an independent project, not affiliated with, endorsed or sponsored by the MCP project or the Registry. <a href="/docs/">How to use the JSON</a>. <a href="https://github.com/k-k1/mcporigin/issues/new/choose">Report a correction</a>.</p>
 </footer>
 </body>
 </html>

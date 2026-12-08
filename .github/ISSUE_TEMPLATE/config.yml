@@ -1,0 +1,8 @@
+# Blank issues stay on: a problem that fits no form still needs a way in.
+# No security contact is listed: private vulnerability reporting is not enabled on this repository.
+# When it is, add a contact link to https://github.com/k-k1/mcporigin/security/advisories/new
+blank_issues_enabled: true
+contact_links:
+  - name: How reports are handled
+    url: https://mcporigin.dev/facts/#reports
+    about: Who reads a report, and what can change because of it.
