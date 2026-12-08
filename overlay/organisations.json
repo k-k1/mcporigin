@@ -92,32 +92,6 @@
       ]
     },
     {
-      "id": "cloudinary",
-      "name": "Cloudinary",
-      "domains": [
-        "cloudinary.com"
-      ],
-      "github": [
-        "cloudinary"
-      ],
-      "brands": [
-        {
-          "term": "Cloudinary"
-        }
-      ],
-      "evidence": [
-        {
-          "date": "2026-12-08",
-          "note": "Registry com.cloudinary/asset-management-mcp at https://asset-management.mcp.cloudinary.com/mcp; the readings of 2026-12-06 show its PRM naming https://asset-management.mcp.cloudinary.com."
-        },
-        {
-          "date": "2026-12-08",
-          "note": "Cloudinary's documentation names the servers under mcp.cloudinary.com and links to repositories of the GitHub account cloudinary (github.com/cloudinary/cloudinary-go).",
-          "url": "https://cloudinary.com/documentation/cloudinary_llm_mcp"
-        }
-      ]
-    },
-    {
       "id": "deepl",
       "name": "DeepL",
       "domains": [
