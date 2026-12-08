@@ -197,6 +197,7 @@
             "apps",
             "collections",
             "contact",
+            "copilot",
             "customer-stories",
             "enterprise",
             "events",
@@ -233,7 +234,10 @@
         {
           "host": "gist.github.com",
           "own": [
-            "github"
+            "discover",
+            "github",
+            "search",
+            "starred"
           ]
         }
       ],

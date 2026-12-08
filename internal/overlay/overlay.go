@@ -217,7 +217,7 @@ func (org *Organisation) checkUserContent() error {
 			}
 		}
 		for _, v := range org.UserContent[:i] {
-			a, b := strings.ToLower(u.prefix()), strings.ToLower(v.prefix())
+			a, b := lowerASCII(u.prefix()), lowerASCII(v.prefix())
 			if u.Host == v.Host && (strings.HasPrefix(a, b) || strings.HasPrefix(b, a)) {
 				return fmt.Errorf("user content paths %q and %q on %s overlap", v.prefix(), u.prefix(), u.Host)
 			}
@@ -227,6 +227,18 @@ func (org *Organisation) checkUserContent() error {
 }
 
 var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$`)
+
+// lowerASCII lowers the ASCII letters only: how user-content paths and segments are compared, both
+// against a URL and between rules. Unicode case folding would also take the Kelvin sign for a "k",
+// which a site's routes do not.
+func lowerASCII(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
 
 func (u UserContent) prefix() string {
 	if u.Path == "" {
@@ -245,14 +257,14 @@ func (org *Organisation) UserPage(host string, u *url.URL) bool {
 		return false
 	}
 	host = strings.TrimPrefix(host, "www.")
-	clean := path.Clean("/" + u.Path) // resolves dot segments, "%2e" ones included
+	clean := lowerASCII(path.Clean("/" + u.Path)) // resolves dot segments, "%2e" ones included
 	for _, rule := range org.UserContent {
-		prefix := rule.prefix()
-		if rule.Host != host || len(clean) <= len(prefix) || !strings.EqualFold(clean[:len(prefix)], prefix) {
+		rest, ok := strings.CutPrefix(clean, lowerASCII(rule.prefix()))
+		if rule.Host != host || !ok || rest == "" {
 			continue
 		}
-		first, _, _ := strings.Cut(clean[len(prefix):], "/")
-		return !slices.ContainsFunc(rule.Own, func(own string) bool { return strings.EqualFold(own, first) })
+		first, _, _ := strings.Cut(rest, "/")
+		return !slices.ContainsFunc(rule.Own, func(own string) bool { return lowerASCII(own) == first })
 	}
 	return false
 }

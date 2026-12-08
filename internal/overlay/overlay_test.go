@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,6 +94,28 @@ func TestUserContentRefused(t *testing.T) {
 	} {
 		if err := load(bad...); err == nil {
 			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+// Paths and segments ignore the case of ASCII letters only, the same way when a URL is matched and
+// when two rules are checked for overlap: the Kelvin sign and the long s are other characters.
+func TestUserContentCase(t *testing.T) {
+	org := Organisation{ID: "acme", Domains: []string{"acme.com"}, UserContent: []UserContent{
+		{Host: "acme.com", Path: "/k/", Own: []string{"acme"}},
+		{Host: "acme.com", Path: "/s/", Own: []string{"k"}},
+		{Host: "acme.com", Path: "/ſ/"},
+	}}
+	if err := org.checkUserContent(); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]bool{
+		"/k/x": true, "/K/x": true, "/\u212a/x": false, // Kelvin sign
+		"/k/ACME": false, "/S/x": true, "/ſ/x": true,
+		"/s/K": false, "/s/\u212a": true,
+	} {
+		if got := org.UserPage("acme.com", &url.URL{Path: p}); got != want {
+			t.Errorf("UserPage(%q) = %v, want %v", p, got, want)
 		}
 	}
 }

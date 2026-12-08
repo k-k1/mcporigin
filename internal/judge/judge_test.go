@@ -542,6 +542,10 @@ func TestBrandClaimUserContent(t *testing.T) {
 		// Platform routes, which no account can have.
 		{"https://github.com/orgs/github/people", "github"},
 		{"https://github.com/mcp", "github"},
+		{"https://github.com/copilot", "github"},
+		{"https://gist.github.com/discover", "github"},
+		{"https://gist.github.com/search?q=mcp", "github"},
+		{"https://gist.github.com/starred", "github"},
 		{"https://github.com/login", "github"},
 		{"https://github.com/marketplace/actions/x", "github"},
 		{"https://gitlab.com/users/sign_in", "gitlab"},
