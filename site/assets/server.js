@@ -1,13 +1,16 @@
 // One server's page: its entry comes from the by-name shard SPEC.md defines, so a lookup is one
 // small file rather than the whole catalog.
-import { h, fetchJSON, shardOf, remoteBlock, listedBadge, listedReason, formatTime, pagePath } from "./common.js";
+import { h, fetchJSON, shardOf, remoteBlock, authBadge, tierBadge, formatTime, pagePath } from "./common.js";
 import { loadShortlist, entryFor } from "./shortlist.js";
-import { strings } from "./i18n/index.js";
-import { initLanguage } from "./lang.js";
-import { snippetPanel } from "./snippet-panel.js";
+import { pageLang, strings } from "./i18n/index.js";
+import { initLanguage, refreshSwitch } from "./lang.js";
+import { createSnippetDialog } from "./snippet-panel.js";
+import { clientNames } from "./snippets.js";
+import { endpointFragment, endpointFromFragment, endpointLabels, endpointMetadata } from "./remote-display.js";
 
 const REGISTRY = "https://registry.modelcontextprotocol.io";
-const T = strings().server;
+const S = strings();
+const T = S.server;
 const root = document.getElementById("server");
 const pubInfo = document.getElementById("pub-info");
 
@@ -26,6 +29,91 @@ function safeLink(url) {
     }
   } catch {}
   return h("code", { text: url });
+}
+
+function endpointBrowser(server, remotes, dialog) {
+  const labels = endpointLabels(server.name, remotes, S.endpoints.unnamed);
+  const names = clientNames(server.name, remotes);
+  const metadata = new Map(remotes.map((r) => [r.index, endpointMetadata(server.name, r.url)]));
+  const active = remotes.filter((r) => !metadata.get(r.index)?.deprecated);
+  const deprecated = remotes.filter((r) => metadata.get(r.index)?.deprecated);
+  const mobile = matchMedia("(max-width: 40rem)");
+  const controls = new Map();
+  const inspector = h("section", { class: "endpoint-inspector", id: "endpoint-details", "aria-labelledby": "endpoint-title" });
+  const slot = h("div", { class: "endpoint-slot" }, inspector);
+  let selected;
+  let shortlist;
+
+  function rows(list) {
+    return h("ul", { class: "endpoint-list" }, list.map((r) => {
+      const button = h("button", { type: "button", "aria-controls": inspector.id, "aria-pressed": "false", onclick: () => select(r, true) },
+        h("span", { text: labels.get(r.index) }), authBadge(r.auth, { compact: true }));
+      const row = h("li", {}, button);
+      controls.set(r.index, { button, row });
+      return row;
+    }));
+  }
+
+  const retired = deprecated.length ? h("details", { class: "endpoint-deprecated" },
+    h("summary", { text: T.deprecatedRemotes(deprecated.length) }), rows(deprecated)) : null;
+  const list = remotes.length > 1 ? h("div", {}, active.length ? rows(active) : null, retired) : null;
+  const element = h("div", { class: list ? "endpoint-browser" : "endpoint-browser single" }, list, slot);
+
+  function placeInspector() {
+    const row = controls.get(selected.index)?.row;
+    const inline = mobile.matches && row && (!retired?.contains(row) || retired.open);
+    const container = inline ? row : slot;
+    if (inspector.parentNode === container) return;
+    const focus = inspector.contains(document.activeElement) ? document.activeElement : null;
+    container.append(inspector);
+    focus?.focus({ preventScroll: true });
+  }
+
+  function select(r, share) {
+    selected = r;
+    const info = metadata.get(r.index);
+    if (info?.deprecated && retired) retired.open = true;
+    for (const [index, { button }] of controls) button.setAttribute("aria-pressed", String(index === r.index));
+    const title = labels.get(r.index);
+    const add = h("button", { class: "primary endpoint-add", type: "button", "aria-haspopup": "dialog", text: S.snippets.heading,
+      onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index)) });
+    const block = remoteBlock(r, { tag: "div", listedBy: entryFor(shortlist, server.name, r)?.listedBy });
+    block.insertBefore(add, block.querySelector("details.why"));
+    inspector.replaceChildren(...h("div", {},
+      h("h3", { id: "endpoint-title", text: title }),
+      info ? h("p", { class: "endpoint-purpose", text: info[pageLang()] }) : null,
+      info ? h("p", { class: "endpoint-source" },
+        info.deprecated ? h("span", { class: "badge provider-deprecated", text: S.endpoints.deprecated }) : null,
+        h("a", { href: info.source, rel: "noopener", text: S.endpoints.source })) : null,
+      block).childNodes);
+    placeInspector();
+    if (share) {
+      history.replaceState(null, "", endpointFragment(r));
+      refreshSwitch();
+    }
+  }
+
+  const initial = endpointFromFragment(remotes, location.hash) || active[0] || deprecated[0];
+  if (initial) {
+    select(initial, false);
+    mobile.addEventListener("change", placeInspector);
+    retired?.addEventListener("toggle", placeInspector);
+    window.addEventListener("hashchange", () => {
+      const r = endpointFromFragment(remotes, location.hash);
+      if (r && r !== selected) select(r, false);
+    });
+  } else {
+    element.hidden = true;
+  }
+
+  return {
+    element,
+    listRemotes(index) {
+      shortlist = index;
+      const listed = selected && entryFor(index, server.name, selected);
+      if (listed) inspector.querySelector(".badges").firstElementChild.replaceWith(tierBadge(selected, listed.listedBy));
+    },
+  };
 }
 
 async function main() {
@@ -52,49 +140,47 @@ async function main() {
   const s = entry.server;
   const official = entry._meta["io.modelcontextprotocol.registry/official"];
   const origin = entry._meta["dev.mcporigin/origin"];
-  document.title = T.title(s.title || s.name);
+  const title = s.title || s.name;
+  document.title = T.title(title);
 
   const judged = new Set(origin.remotes.map((r) => r.index));
   const others = s.remotes.map((r, i) => ({ ...r, i })).filter((r) => !judged.has(r.i));
   const registryURL = `${REGISTRY}/v0.1/servers/${encodeURIComponent(s.name)}/versions/${encodeURIComponent(s.version)}`;
 
-  const blocks = new Map(); // remote index -> its element, for the Well-known badge below
+  const dialog = createSnippetDialog();
+  const endpoints = endpointBrowser(s, origin.remotes, dialog);
 
   // replaceChildren would print a skipped (null) part as "null"; h() skips them, so wrap.
   root.replaceChildren(...h("div", {},
-    h("h1", { text: s.title || s.name }),
-    h("dl", { class: "props" },
-      h("div", {}, h("dt", { text: T.name }), h("dd", {}, h("code", { text: s.name }))),
-      h("div", {}, h("dt", { text: T.version }), h("dd", {}, h("code", { text: s.version }))),
-      h("div", {}, h("dt", { text: T.registryStatus }), h("dd", {}, h("span", { class: `badge status-${official.status}`, text: official.status }),
-        official.updatedAt ? T.updated(formatTime(official.updatedAt)) : "")),
-      s.websiteUrl ? h("div", {}, h("dt", { text: T.website }), h("dd", {}, safeLink(s.websiteUrl))) : null,
-      h("div", {}, h("dt", { text: T.serverJson }), h("dd", {}, h("a", { href: registryURL, rel: "noopener", text: T.inRegistry })))),
+    h("h1", { text: title }),
+    h("div", { class: "server-identity" },
+      title !== s.name ? h("code", { text: s.name }) : null,
+      h("span", { class: "muted", text: T.registryStatus }),
+      h("span", { class: `badge status-${official.status}`, text: official.status })),
     s.description ? h("p", { class: "description", text: s.description }) : null,
+    h("details", { class: "registry-details" },
+      h("summary", { text: T.registryDetails }),
+      h("dl", { class: "props" },
+        h("div", {}, h("dt", { text: T.version }), h("dd", {}, h("code", { text: s.version }))),
+        official.updatedAt ? h("div", {}, h("dt", { text: T.registryStatus }), h("dd", { text: official.status + T.updated(formatTime(official.updatedAt)) })) : null,
+        s.websiteUrl ? h("div", {}, h("dt", { text: T.website }), h("dd", {}, safeLink(s.websiteUrl))) : null,
+        h("div", {}, h("dt", { text: T.serverJson }), h("dd", {}, h("a", { href: registryURL, rel: "noopener", text: T.inRegistry }))))),
     h("h2", { text: T.remotes(origin.remotes.length) }),
-    h("ul", { class: "remotes" }, origin.remotes.map((r) => {
-      // The panel goes between the remote's reading line and its "why" disclosure.
-      const li = remoteBlock(r, { open: true });
-      li.insertBefore(snippetPanel(s.name, r), li.querySelector("details.why"));
-      blocks.set(r.index, li);
-      return li;
-    })),
+    endpoints.element,
     others.length
-      ? h("div", {}, h("h2", { text: T.otherRemotes }),
+      ? h("details", { class: "other-transports" }, h("summary", { text: T.otherRemotes(others.length) }),
           h("p", { class: "muted", text: T.onlyStreamable }),
           h("ul", {}, others.map((r) => h("li", {}, h("code", { text: r.type }), " ", h("code", { class: "url", text: r.url })))))
       : null,
   ).childNodes);
+  root.removeAttribute("aria-live");
+  root.after(dialog.element);
 
   // The page does not wait for the shortlist: the badge and its reason are added beside the tier
   // when it is of this publication. Only a first-party remote can be listed, so other pages do not
   // fetch it.
   if (!origin.remotes.some((r) => r.tier === "first-party")) return;
-  const shortlist = await loadShortlist(shard.info.generatedAt, fetchJSON);
-  for (const r of origin.remotes) {
-    const entry = entryFor(shortlist, name, r);
-    if (entry) blocks.get(r.index).querySelector(".badges .tier").append(listedBadge(r, entry.listedBy), listedReason(r, entry.listedBy));
-  }
+  endpoints.listRemotes(await loadShortlist(shard.info.generatedAt, fetchJSON));
 }
 
 main();

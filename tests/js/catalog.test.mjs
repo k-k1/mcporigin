@@ -116,6 +116,36 @@ test("a listed remote shows the Well-known badge outside the Why disclosure", as
   assert.equal(find(find(el("results"), "why"), "listed-reason").textContent, "Listed because: Notion");
 });
 
+test("the Cloudflare card previews three endpoints and a child search links to that child", async () => {
+  const el = page();
+  const hostState = host();
+  const name = "com.cloudflare.mcp/mcp";
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 4 };
+  const remotes = ["docs", "containers", "browser", "casb"].map((id, index) => ({
+    index, url: `https://${id}.mcp.cloudflare.com/mcp`, tier: "first-party",
+  }));
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name, status: "active", remotes }] },
+  };
+  await import("../../site/assets/catalog.js?multi");
+  await settle();
+  const results = el("results");
+  assert.match(results.textContent, /Documentation.*Container.*Browser Run/);
+  assert.doesNotMatch(results.textContent, /Cloudflare One CASB/);
+  assert.match(results.textContent, /View all 4 endpoints/);
+
+  el("q").value = "cloudflare one casb";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /Cloudflare One CASB/);
+  assert.doesNotMatch(results.textContent, /Documentation|Browser Run/);
+  const links = (n) => typeof n === "string" ? [] : [n, ...n.children.flatMap(links)].filter((it) => it.tag === "a");
+  const target = links(results).find((a) => a.textContent === "Cloudflare One CASB").attrs.href;
+  const url = new URL(target, "https://example.com");
+  assert.equal(url.searchParams.get("name"), name);
+  assert.equal(new URLSearchParams(url.hash.slice(1)).get("url"), remotes[3].url);
+});
+
 test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {
   const { el, server, results } = await open("delayed");
   server.held.set("/v0/shortlist.json", null);

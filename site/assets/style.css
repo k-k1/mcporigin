@@ -242,9 +242,13 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 #results .remotes { gap: 0; margin: 0; }
 #results .remote { background: var(--input-bg); padding: 0.55rem 1rem; }
-#results .remote:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+#results .remotes:last-child .remote:last-child { border-radius: 0 0 var(--radius) var(--radius); }
 .remote-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 0.75rem; }
 .remote-header .url { background: none; padding: 0; min-width: 0; margin: 0; }
+.endpoint-card-address { min-width: 0; overflow-wrap: anywhere; }
+.endpoint-card-title { margin: 0 0 0.2rem; font-size: 0.98rem; }
+.endpoint-card-more { border-top: 1px solid var(--border); margin: 0; padding: 0.5rem 1rem; font-size: 0.9rem; }
+.provider-deprecated { color: var(--notice); background: var(--notice-bg); }
 #results .why summary { color: var(--link); width: fit-content; }
 #results .facts-hint { display: none; }
 #results .why .meta { margin-top: 0.35rem; }
@@ -253,7 +257,6 @@ button:disabled { opacity: 0.6; cursor: default; }
  * inside the remote instead of widening the page. */
 .remotes { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .remote { border-top: 1px solid var(--border); padding-top: 0.6rem; }
-#server .remote:first-child { border-top: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; align-items: baseline; }
 .url { display: block; margin: 0.4rem 0 0.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
 .meta { font-size: 0.85rem; color: var(--muted); }
@@ -280,7 +283,30 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .props dt { color: var(--muted); }
 .props dd { margin: 0; overflow-wrap: anywhere; }
 .description { max-width: 46rem; white-space: pre-line; }
-#server .remotes { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 1rem 0.75rem; }
+#server h1 { overflow-wrap: anywhere; }
+.server-identity { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: baseline; font-size: 0.88rem; overflow-wrap: anywhere; }
+.registry-details summary, .endpoint-deprecated summary, .other-transports summary {
+  width: fit-content; color: var(--link); cursor: pointer; padding-block: 0.4rem; font-weight: 600;
+}
+.endpoint-browser { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr); gap: 0.85rem; align-items: start; }
+.endpoint-browser.single { grid-template-columns: minmax(0, 1fr); max-width: 46rem; }
+.endpoint-slot:empty { display: none; }
+.endpoint-list { list-style: none; display: grid; gap: 0.35rem; padding: 0; margin: 0; }
+.endpoint-list button {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.5rem;
+  width: 100%; text-align: start; align-items: baseline; overflow-wrap: anywhere;
+}
+.endpoint-list button > span { min-width: 0; }
+.endpoint-list button[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-fg); border-color: var(--link); }
+.endpoint-deprecated, .other-transports { margin-top: 0.65rem; }
+.other-transports .url { display: inline; }
+.endpoint-inspector { min-width: 0; padding: 0.8rem 0.9rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.endpoint-inspector h3 { margin: 0; overflow-wrap: anywhere; }
+.endpoint-inspector .remote { padding-top: 0; border: 0; }
+.endpoint-inspector .why { border-top: 1px solid var(--border); padding-top: 0.35rem; }
+.endpoint-purpose { margin: 0.3rem 0 0.5rem; }
+.endpoint-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; margin: 0.4rem 0 0.55rem; font-size: 0.85rem; }
+.endpoint-add { margin: 0.65rem 0 0.35rem; }
 
 .prose { max-width: 50rem; }
 .toc ol { columns: 2; padding-left: 1.25rem; }
@@ -296,6 +322,8 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
   .catalog-intro, .advanced-filters, .publisher-description { grid-template-columns: minmax(0, 1fr); }
   .publisher-description .excerpt { -webkit-line-clamp: 3; }
   .props div { grid-template-columns: 1fr; gap: 0; }
+  .endpoint-browser { grid-template-columns: minmax(0, 1fr); }
+  .endpoint-list .endpoint-inspector { margin-block: 0.35rem; }
   .toc ol { columns: 1; }
   .facts thead { display: none; }
   .facts tr { display: grid; grid-template-columns: auto 1fr; gap: 0 0.75rem; border-bottom: 1px solid var(--border); padding: 0.3rem 0; }

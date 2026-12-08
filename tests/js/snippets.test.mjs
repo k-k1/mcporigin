@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PLACEHOLDER, buildSnippets, clientName, gateOf, jsonText, needsConfirmation, shellQuote, tomlString, urlState } from "../../site/assets/snippets.js";
+import { PLACEHOLDER, buildSnippets, clientName, clientNames, gateOf, jsonText, needsConfirmation, shellQuote, tomlString, urlState } from "../../site/assets/snippets.js";
 
 // Raw strings that are hostile to a shell, JSON or TOML. Escaping is tested on them directly,
 // apart from URL validation (which refuses or encodes most of them before they reach a snippet).
@@ -228,14 +228,51 @@ test("Claude Desktop / claude.ai: only https on port 443; the other clients are 
   }
 });
 
-test("all six clients, in order, with the published URL and no credentials", () => {
+test("the client picker includes all formats and a generic URL fallback", () => {
   const b = buildSnippets("com.example/my-mcp", remote("https://h.example/mcp"));
-  assert.deepEqual(b.snippets.map((s) => s.id), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "antigravity"]);
+  assert.deepEqual(b.snippets.map((s) => s.id), ["claude-desktop", "chatgpt", "claude-code", "vscode", "cursor", "codex", "antigravity", "other"]);
   for (const s of b.snippets) {
     assert.ok(s.text.includes("https://h.example/mcp"), s.id);
     assert.ok(s.where && s.label, s.id);
     assert.doesNotMatch(s.text, /header|token|bearer|authorization|env/i, s.id);
   }
+});
+
+test("Claude prefill uses the chosen address and ChatGPT opens Plugins with manual URL copy", () => {
+  const endpoint = "https://h.example/one/mcp?one=1&two=%2F";
+  const b = buildSnippets("com.example/mcp", remote(endpoint), "en", { displayName: "Example & 名前" });
+  const claude = new URL(byId(b, "claude-desktop").href);
+  assert.equal(claude.origin + claude.pathname, "https://claude.ai/customize/connectors");
+  assert.deepEqual(Object.fromEntries(claude.searchParams), {
+    modal: "add-custom-connector", connectorName: "Example & 名前", connectorUrl: endpoint,
+  });
+  assert.equal(byId(b, "claude-desktop").text, endpoint);
+  assert.equal(byId(b, "chatgpt").href, "https://chatgpt.com/plugins");
+  assert.equal(byId(b, "chatgpt").text, endpoint);
+  assert.equal(byId(b, "claude-code").href, null);
+  assert.equal(byId(buildSnippets("com.example/mcp", remote("http://h.example/mcp")), "chatgpt").href, null);
+});
+
+test("Claude never prefills a template or an endpoint the client refuses", () => {
+  for (const address of ["https://h.example/…", "https://h.example/mcp?k=…", "https://h.example/{id}/mcp",
+    "http://h.example/mcp", "https://h.example:8443/mcp"]) {
+    const b = buildSnippets("com.example/mcp", remote(address));
+    assert.equal(byId(b, "claude-desktop").href, null, address);
+  }
+});
+
+test("client settings keys stay distinct within a group and preserve the old single key", () => {
+  const first = remote("https://host.example/mcp?q=…");
+  const second = { ...first, index: 1 };
+  const third = { ...first, index: 2, url: "https://host.example/mcp-2" };
+  assert.equal(clientNames("com.example/my-mcp", [first]).get(first.index), "my-mcp");
+  const names = clientNames("com.example/my-mcp", [first, second, third]);
+  assert.equal(new Set(names.values()).size, 3);
+  assert.ok([...names.values()].every((name) => clientName(name) === name));
+  assert.equal(clientNames("com.cloudflare.mcp/mcp", [
+    { ...first, url: "https://docs.mcp.cloudflare.com/mcp" },
+    { ...second, url: "https://browser.mcp.cloudflare.com/mcp" },
+  ]).get(1), "cloudflare-browser");
 });
 
 test("gate: only the known tiers skip it; warning, missing and unknown tiers wait", () => {

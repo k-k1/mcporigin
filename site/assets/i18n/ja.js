@@ -160,10 +160,16 @@ export default {
   loading: "読み込み中…",
 
   theme: { system: "端末設定", light: "ライト", dark: "ダーク" },
+  endpoints: {
+    unnamed: (n) => `接続先 ${n}`,
+    deprecated: "提供元が非推奨",
+    source: "提供元のドキュメント",
+  },
   catalog: {
     moreFilters: "詳細フィルター",
     activeFilters: (labels) => `適用中のフィルター ${labels}`,
     publisherDescription: "登録者の説明",
+    allEndpoints: (n) => `${n} 件の接続先をすべて見る`,
     count: (n, one, many) => `${n.toLocaleString("ja")} ${n === 1 ? one : many}`,
     server: ["件のサーバー", "件のサーバー"],
     remote: ["件のリモート", "件のリモート"],
@@ -203,8 +209,10 @@ export default {
     website: "ウェブサイト",
     serverJson: "server.json の全文",
     inRegistry: "公式 MCP Registry で見る",
-    remotes: (n) => `リモート（${n}）`,
-    otherRemotes: "その他のリモート（判定対象外）",
+    registryDetails: "Registry の登録情報",
+    remotes: (n) => `接続先（${n}）`,
+    deprecatedRemotes: (n) => `提供元が非推奨の接続先（${n} 件）`,
+    otherRemotes: (n) => `別の接続方式（${n} 件）`,
     onlyStreamable: "mcporigin が判定するのは streamable-http のリモートだけです。",
   },
 
@@ -238,20 +246,24 @@ export default {
   },
 
   snippets: {
-    heading: "クライアントに追加する",
+    heading: "クライアントに追加",
+    dialogHeading: (name) => `${name} をクライアントに追加`,
     clientsLabel: "クライアント",
-    copy: "コピー",
+    close: "閉じる",
+    copy: "設定例をコピー",
+    copyURL: "URLをコピー",
     copyTemplate: "テンプレートをコピー",
+    other: "その他の MCP アプリ",
     copied: "コピーしました",
     copiedAnnounce: (label) => `${label} の設定をクリップボードにコピーしました。`,
     copyFailedAnnounce: "自動でコピーできませんでした。テキストを選択してあるので、Ctrl+C または Cmd+C でコピーしてください。",
     showAnyway: "それでも表示する",
     unknownTitle: "このリモートは mcporigin で判定できていません",
     unknownBody:
-      "分類がないか、このページが知らない分類なので、追加しても大丈夫だと言える材料がありません。設定をコピーする前に、上のホストと下の判定項目を確認してください。",
+      "続ける前に、上に表示したホストとサーバーページの判定の根拠を確認してください。",
     warningTitle: "このリモートには mcporigin の警告が出ています",
     warningBody:
-      "追加すると、リクエストと、そこから始まる OAuth のサインインが、上に表示したホストに送られます。設定をコピーする前に、警告の理由を確認してください。",
+      "追加すると、リクエストや OAuth のサインインが、上に表示したホストに送られます。続ける前に、警告の理由を確認してください。",
     warningReasons: "警告の理由",
     tierLine: {
       "first-party": "名前・ホスト・OAuth の認可サーバーが同じ運営元のものです。おすすめという意味ではありません。",
@@ -265,18 +277,26 @@ export default {
     unusableNote: "このリモートの URL は使える形で公開されていないため、スニペットはありません。",
     noCredentials: "スニペットに入っているのは URL だけです。公開者から受け取った認証情報は自分で追加し、共有するファイルには書かないでください。",
     posixShell: "POSIX シェル（bash、zsh）用です。",
+    prefilled: "追加する前に、Claude.ai に表示される名前と接続先を確認してください。",
+    links: {
+      "claude-desktop": "Claude.ai の追加画面へ",
+      chatgpt: "ChatGPT のプラグインへ",
+    },
     where: {
-      "claude-code": (posix) => `ターミナルで実行します。${posix}`,
       "claude-desktop":
-        "ファイルの編集は不要です。Claude で「Customize > Connectors > + Add > Add custom connector」を開き、この URL を貼り付けます。接続は Anthropic のサーバーから行われるので、サーバーにはインターネットからポート 443 で接続できる必要があります。",
+        "Claude の「Customize → Connectors → Add custom connector」で URL を貼り付けます。接続先はインターネットから HTTPS のポート 443 でアクセスできる必要があります。",
+      chatgpt: "プラグイン画面で「＋ → Add custom MCP server」を開きます。名前を入力し、「Connection」に URL を貼り付けて、接続先の認証方式を選びます。",
+      "claude-code": (posix) => `ターミナルで実行します。${posix}`,
       vscode: "ワークスペースの .vscode/mcp.json に保存します（ユーザー設定の mcp.json にエントリを追加しても構いません）。",
       cursor: "プロジェクトの .cursor/mcp.json に保存します。すべてのプロジェクトで使う場合は ~/.cursor/mcp.json です。",
       codex: "~/.codex/config.toml に追加します。信頼済みのプロジェクトなら .codex/config.toml でも構いません。",
       antigravity: (posix) =>
         `ターミナルで実行します。${posix}書き込み先は ~/.gemini/config/mcp_config.json です。手で書く場合は、このファイルかワークスペースの .agents/mcp_config.json の mcpServers にサーバーを追加し、URL は serverUrl に指定します。Gemini CLI を使い続けている場合（Enterprise や有料の API キー）は、.gemini/settings.json の httpUrl に指定してください。`,
+      other: "クライアントのリモート MCP サーバーの設定に、この URL を貼り付けます。",
     },
     refuse: {
       needsHttps: "Claude のカスタムコネクタには https の URL が必要なので、貼り付けられるものはありません。",
+      chatgptHttps: "この手順で ChatGPT に追加するには、公開された HTTPS の URL が必要です。",
       port: (port) => `Claude のカスタムコネクタが接続できるのは標準の HTTPS ポート 443 だけですが、この URL はポート ${port} を指定しています。`,
       envVar: "この URL の $NAME は、クライアントが環境変数の値に置き換えるおそれがあるので、スニペットは出していません（Gemini CLI は置き換えます。Antigravity のドキュメントには記載がありません）。",
     },

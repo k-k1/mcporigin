@@ -163,10 +163,16 @@ export default {
   loading: "Loading…",
 
   theme: { system: "System", light: "Light", dark: "Dark" },
+  endpoints: {
+    unnamed: (n) => `Endpoint ${n}`,
+    deprecated: "Deprecated by provider",
+    source: "Provider documentation",
+  },
   catalog: {
     moreFilters: "More filters",
     activeFilters: (labels) => `Active filters: ${labels}`,
     publisherDescription: "Publisher description",
+    allEndpoints: (n) => `View all ${n} endpoints`,
     count: (n, one, many) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`,
     server: ["server", "servers"],
     remote: ["remote", "remotes"],
@@ -206,8 +212,10 @@ export default {
     website: "Website",
     serverJson: "Full server.json",
     inRegistry: "In the Official MCP Registry",
-    remotes: (n) => `Remotes (${n})`,
-    otherRemotes: "Other remotes, not judged",
+    registryDetails: "Registry details",
+    remotes: (n) => `Endpoints (${n})`,
+    deprecatedRemotes: (n) => `Deprecated by provider (${n})`,
+    otherRemotes: (n) => `Other transports (${n})`,
     onlyStreamable: "mcporigin judges streamable-http remotes only.",
   },
 
@@ -241,23 +249,27 @@ export default {
     nothingPublished: "Nothing is published under this name, and no server has this address as its remote URL.",
   },
 
-  // The "add to your client" panel (snippet-panel.js and snippets.js). The text a snippet copies is
+  // The client setup dialog (snippet-panel.js and snippets.js). The text a snippet copies is
   // not here: it is the same in every language.
   snippets: {
-    heading: "Add this server to your client",
+    heading: "Add to a client",
+    dialogHeading: (name) => `Add ${name} to a client`,
     clientsLabel: "Client",
-    copy: "Copy",
+    close: "Close",
+    copy: "Copy setup",
+    copyURL: "Copy URL",
     copyTemplate: "Copy template",
+    other: "Other MCP app",
     copied: "Copied",
     copiedAnnounce: (label) => `Copied the ${label} snippet to the clipboard.`,
     copyFailedAnnounce: "Could not copy automatically. The text is selected: press Ctrl+C or Cmd+C.",
     showAnyway: "Show anyway",
     unknownTitle: "mcporigin cannot tell what this remote is",
     unknownBody:
-      "Its tier is missing or not one this page knows, so nothing says it is safe to add. Check the host shown above and the facts below before you copy a configuration.",
+      "Check the host shown above and the evidence on the server page before you continue.",
     warningTitle: "mcporigin warns about this remote",
     warningBody:
-      "Adding it sends your requests, and the OAuth sign-in it starts, to the host shown above. Read why before you copy a configuration.",
+      "Adding it sends your requests, and the OAuth sign-in it starts, to the host shown above. Read why before you continue.",
     warningReasons: "Why it is flagged",
     tierLine: {
       "first-party": "Its name, host and OAuth issuer belong to one party. That is not an endorsement.",
@@ -271,18 +283,26 @@ export default {
     unusableNote: "This remote's URL is not published in a usable form, so there is no snippet for it.",
     noCredentials: "Snippets hold only the URL. Add credentials the publisher gives you yourself, never in a shared file.",
     posixShell: "For a POSIX shell (bash, zsh).",
+    prefilled: "Review the name and address in Claude.ai before adding the connector.",
+    links: {
+      "claude-desktop": "Open Claude.ai setup",
+      chatgpt: "Open ChatGPT Plugins",
+    },
     where: {
-      "claude-code": (posix) => `Run in a terminal. ${posix}`,
       "claude-desktop":
-        "No file to edit. In Claude: Customize > Connectors > + Add > Add custom connector, then paste this URL. Anthropic's servers make the connection, so the server must be reachable from the public internet on port 443.",
+        "In Claude, open Customize → Connectors → Add custom connector and paste the URL. The server must be publicly reachable over HTTPS on port 443.",
+      chatgpt: "In Plugins, choose + → Add custom MCP server. Enter a name, paste the URL under Connection and choose the server's authentication method.",
+      "claude-code": (posix) => `Run in a terminal. ${posix}`,
       vscode: "Save as .vscode/mcp.json in your workspace (or add the entry to your user mcp.json).",
       cursor: "Save as .cursor/mcp.json in your project, or ~/.cursor/mcp.json for every project.",
       codex: "Add to ~/.codex/config.toml, or .codex/config.toml in a trusted project.",
       antigravity: (posix) =>
         `Run in a terminal. ${posix} It writes to ~/.gemini/config/mcp_config.json. To edit by hand instead, add the server under mcpServers with the URL as serverUrl, in that file or in .agents/mcp_config.json in your workspace. Still on Gemini CLI (Enterprise or a paid API key)? Use .gemini/settings.json and the field httpUrl.`,
+      other: "Paste the URL into your client's remote MCP server settings.",
     },
     refuse: {
       needsHttps: "Claude's custom connectors need an https URL, so there is nothing to paste here.",
+      chatgptHttps: "ChatGPT requires a public HTTPS endpoint for this setup.",
       port: (port) => `Claude's custom connectors reach only the standard HTTPS port 443, and this URL names port ${port}.`,
       envVar: "A client may replace the $NAME in this URL with a value from your environment (Gemini CLI does; the Antigravity docs do not say), so no snippet is given for it.",
     },
