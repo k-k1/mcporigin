@@ -148,8 +148,9 @@ type Result struct {
 // Registrable returns the registrable domain of host (SPEC.md, Definitions): its eTLD+1 by the
 // Public Suffix List, private section included, with the overlay's shared platforms counted as
 // further private-section suffixes, so that <app>.<user>.chatgpt.site gives <user>.chatgpt.site as
-// x.vercel.app gives itself. It is "" when host has none: an IP literal, a host on an IP wildcard
-// platform (an IP literal spelled as a name), a bare public suffix or shared platform.
+// x.vercel.app gives itself; a platform on an organisation's domain keeps the organisation's own
+// hosts out of that. It is "" when host has none: an IP literal, a host on an IP wildcard platform
+// (an IP literal spelled as a name), a bare public suffix or shared platform of no organisation.
 func Registrable(ov *overlay.Overlay, host string) string {
 	return registrable(ov, asciiHost(host))
 }
@@ -160,18 +161,7 @@ func registrable(ov *overlay.Overlay, host string) string {
 	if !validHost(host) {
 		return ""
 	}
-	if p, d := ov.SharedPlatform(host); p != nil {
-		if p.Kind == overlay.KindIPWildcard || host == d {
-			return ""
-		}
-		rest := strings.TrimSuffix(host, "."+d)
-		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
-	}
-	r, err := publicsuffix.EffectiveTLDPlusOne(host)
-	if err != nil {
-		return ""
-	}
-	return r
+	return ov.Registrable(host)
 }
 
 // IPLiteral reports whether host is an IP literal (SPEC.md, Definitions): an IP address, or a

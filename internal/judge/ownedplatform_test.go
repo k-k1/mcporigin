@@ -1,0 +1,180 @@
+package judge
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/k-k1/mcporigin/internal/overlay"
+	"github.com/k-k1/mcporigin/internal/reading"
+	"github.com/k-k1/mcporigin/internal/registry"
+)
+
+// Two organisations that hand out names under their own domain, one in each form, and a third
+// whose brand a customer can imitate.
+const ownedPlatformOverlay = `{
+ "organisations": [
+  {"id":"cloudco","name":"Cloudco","domains":["cloudco.com"],"brands":[{"term":"Cloudco"}],"evidence":[{"date":"2026-12-08","note":"x"}]},
+  {"id":"formco","name":"Formco","domains":["formco.com"],"brands":[{"term":"Formco"}],"evidence":[{"date":"2026-12-08","note":"x"}]},
+  {"id":"notion","name":"Notion","domains":["notion.com"],"brands":[{"term":"Notion"}],"evidence":[{"date":"2026-12-08","note":"x"}]}
+ ],
+ "delegatedIdentityProviders": [],
+ "sharedPlatforms": [
+  {"id":"cloudco-search","name":"Cloudco Search","domains":["search.ai.cloudco.com"],"evidence":[{"date":"2026-12-08","note":"x"}]},
+  {"id":"formco-accounts","name":"Formco accounts","domains":["formco.com","fast.formco.com"],"own":["www.formco.com","api.formco.com","api.eu.formco.com"],"evidence":[{"date":"2026-12-08","note":"x"}]}
+ ]
+}`
+
+func ownedPlatforms(t *testing.T) *overlay.Overlay {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "overlay.json")
+	if err := os.WriteFile(p, []byte(ownedPlatformOverlay), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ov, err := overlay.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ov
+}
+
+func TestOwnedPlatformRegistrable(t *testing.T) {
+	ov := ownedPlatforms(t)
+	for host, want := range map[string]string{
+		// A zone below the organisation's domain: only what is below it is handed out.
+		"cloudco.com":                            "cloudco.com",
+		"mcp.cloudco.com":                        "cloudco.com",
+		"ai.cloudco.com":                         "cloudco.com",
+		"search.ai.cloudco.com":                  "cloudco.com",
+		"abc.search.ai.cloudco.com":              "abc.search.ai.cloudco.com",
+		"mcp.abc.search.ai.cloudco.com":          "abc.search.ai.cloudco.com",
+		"ABC.Search.AI.Cloudco.com.":             "abc.search.ai.cloudco.com",
+		"abc.search.ai.cloudco.com..":            "",
+		"notsearch.ai.cloudco.com":               "cloudco.com",
+		"abc.search.ai.cloudco.com.evil.example": "evil.example",
+		// Names handed out directly below the domain: only the apex and the listed hosts are
+		// the organisation's. A listed host is that host alone.
+		"formco.com":          "formco.com",
+		"www.formco.com":      "formco.com",
+		"api.formco.com":      "formco.com",
+		"api.eu.formco.com":   "formco.com",
+		"acme.formco.com":     "acme.formco.com",
+		"mcp.acme.formco.com": "acme.formco.com",
+		"x.api.formco.com":    "api.formco.com",
+		"eu.formco.com":       "eu.formco.com",
+		// A zone inside such a domain gives each customer there its own.
+		"fast.formco.com":      "formco.com",
+		"acme.fast.formco.com": "acme.fast.formco.com",
+	} {
+		if got := Registrable(ov, host); got != want {
+			t.Errorf("Registrable(%q) = %q, want %q", host, got, want)
+		}
+	}
+}
+
+func TestOwnedPlatformFacts(t *testing.T) {
+	ov := ownedPlatforms(t)
+	noAuth := &reading.Reading{Status: 200}
+	for _, c := range []struct {
+		what, name, url, website string
+		rd                       *reading.Reading
+		r, o, cFact, l, tier     string
+		relativeTo               string
+	}{
+		// A zone below the domain.
+		{"zone, the organisation's host", "com.cloudco.mcp/mcp", "https://docs.mcp.cloudco.com/mcp", "",
+			oauth("https://docs.mcp.cloudco.com"), Pass, Pass, Pass, Pass, TierFirstParty, "Cloudco"},
+		{"zone, a customer's host", "com.example/search", "https://abc.search.ai.cloudco.com/mcp", "",
+			noAuth, NA, NA, Pass, Pass, TierUnconfirmed, ""},
+		{"zone, a customer's host named for the organisation", "com.example/cloudco", "https://abc.search.ai.cloudco.com/mcp", "",
+			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
+		{"zone, a customer's own namespace", "com.cloudco.ai.search.abc/x", "https://abc.search.ai.cloudco.com/mcp", "",
+			noAuth, NA, NA, Pass, Pass, TierFirstParty, "abc.search.ai.cloudco.com"},
+		{"zone, the organisation's namespace on a customer's host", "com.cloudco/x", "https://abc.search.ai.cloudco.com/mcp", "",
+			noAuth, NA, Fail, Pass, Pass, TierFirstParty, "cloudco.com"},
+		{"zone, another customer's issuer", "com.example/x", "https://abc.search.ai.cloudco.com/mcp", "",
+			oauth("https://def.search.ai.cloudco.com"), Fail, NA, Pass, Pass, TierWarning, ""},
+		{"zone, a customer imitating a brand", "com.example/x", "https://notion-login.search.ai.cloudco.com/mcp", "",
+			noAuth, NA, NA, Pass, Fail, TierWarning, ""},
+		{"zone, a websiteUrl on a customer's host", "com.example/x", "https://mcp.example.com/mcp", "https://abc.search.ai.cloudco.com/",
+			noAuth, NA, NA, Pass, Pass, TierFirstParty, "example.com"},
+		{"zone, a websiteUrl on the organisation's host", "com.example/x", "https://mcp.example.com/mcp", "https://docs.cloudco.com/",
+			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
+		// Names directly below the domain.
+		{"hosts, the organisation's host", "com.formco/mcp", "https://api.eu.formco.com/mcp", "",
+			oauth("https://api.formco.com"), Pass, Pass, Pass, Pass, TierFirstParty, "Formco"},
+		{"hosts, a customer's host", "com.example/forms", "https://acme.formco.com/mcp", "",
+			noAuth, NA, NA, Pass, Pass, TierUnconfirmed, ""},
+		{"hosts, a customer's host named for the organisation", "com.example/formco", "https://acme.formco.com/mcp", "",
+			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
+		{"hosts, the organisation's namespace on a customer's host", "com.formco/x", "https://acme.formco.com/mcp", "",
+			noAuth, NA, Fail, Pass, Pass, TierFirstParty, "formco.com"},
+		{"hosts, a customer's server with the organisation's issuer", "com.example/x", "https://acme.formco.com/mcp", "",
+			oauth("https://api.formco.com"), Fail, Fail, Pass, Pass, TierWarning, ""},
+		{"hosts, the organisation's server with a customer's issuer", "com.formco/x", "https://api.formco.com/mcp", "",
+			oauth("https://acme.formco.com"), Fail, Fail, Pass, Pass, TierWarning, ""},
+		{"hosts, a customer imitating a brand", "com.example/x", "https://notion.formco.com/mcp", "",
+			noAuth, NA, NA, Pass, Fail, TierWarning, ""},
+		{"hosts, a websiteUrl on a customer's page", "com.example/x", "https://mcp.example.com/mcp", "https://acme.formco.com/to/abc",
+			noAuth, NA, NA, Pass, Pass, TierFirstParty, "example.com"},
+		{"hosts, a websiteUrl on the organisation's host", "com.example/x", "https://mcp.example.com/mcp", "https://www.formco.com/",
+			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active", WebsiteURL: c.website},
+			registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
+		f := got.Facts
+		if f.R.Result != c.r || f.O.Result != c.o || f.C.Result != c.cFact || f.L.Result != c.l ||
+			got.Tier != c.tier || got.RelativeTo != c.relativeTo {
+			t.Errorf("%s: R %s, O %s, C %s, L %s, tier %s %q; want %s, %s, %s, %s, %s %q", c.what,
+				f.R.Result, f.O.Result, f.C.Result, f.L.Result, got.Tier, got.RelativeTo,
+				c.r, c.o, c.cFact, c.l, c.tier, c.relativeTo)
+		}
+	}
+}
+
+// The repository's entries: the organisations' own servers in the Registry pass O, and a
+// customer's host is not theirs.
+func TestRepositoryOwnedPlatforms(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct{ name, url, issuer, org string }{
+		{"com.cloudflare.mcp/mcp", "https://docs.mcp.cloudflare.com/mcp", "", "cloudflare"},
+		{"com.cloudflare.mcp/mcp", "https://bindings.mcp.cloudflare.com/mcp", "https://bindings.mcp.cloudflare.com", "cloudflare"},
+		{"com.cloudinary/video-mcp", "https://video.mcp.cloudinary.com/mcp", "https://video.mcp.cloudinary.com", "cloudinary"},
+		{"com.cloudinary/analysis-mcp", "https://analysis.mcp.cloudinary.com/mcp", "https://analysis.mcp.cloudinary.com", "cloudinary"},
+		{"com.cloudinary/asset-management-mcp", "https://asset-management.mcp.cloudinary.com/mcp", "https://asset-management.mcp.cloudinary.com", "cloudinary"},
+		{"com.cloudinary/environment-config-mcp", "https://environment-config.mcp.cloudinary.com/mcp", "https://environment-config.mcp.cloudinary.com", "cloudinary"},
+		{"com.cloudinary/structured-metadata-mcp", "https://structured-metadata.mcp.cloudinary.com/mcp", "https://structured-metadata.mcp.cloudinary.com", "cloudinary"},
+		{"com.jotform/mcp", "https://mcp.jotform.com/", "https://oauth2.jotform.com", "jotform"},
+		{"com.typeform/typeform", "https://api.typeform.com/mcp", "https://api.typeform.com", "typeform"},
+		{"com.typeform/typeform", "https://api.eu.typeform.com/mcp", "https://api.typeform.com", "typeform"},
+		{"com.typeform/typeform", "https://api.typeform.eu/mcp", "https://api.typeform.eu", "typeform"},
+	} {
+		rd := &reading.Reading{Status: 200}
+		if c.issuer != "" {
+			rd = oauth(c.issuer)
+		}
+		got := Judge(registry.Entry{Name: c.name, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, rd, nil)
+		if got.Facts.O.Result != Pass || got.Facts.O.Organisation != c.org || got.Tier != TierFirstParty {
+			t.Errorf("%s: O %+v, tier %s; want pass for %s", c.url, got.Facts.O, got.Tier, c.org)
+		}
+	}
+	for _, host := range []string{
+		"6057ae70-d210-4f1c-b99a-aee9e70aeb81.search.ai.cloudflare.com",
+		"ns-6057ae70.search.ai.cloudflare.com",
+		"01234567890123457689012345678901.ingest.cloudflare.com",
+		"acme-res.cloudinary.com",
+		"acme.api-fast.cloudinary.com",
+		"acme.api-fast-eu.cloudinary.com",
+		"acme.api-fast-ap.cloudinary.com",
+		"res.cloudinary.com",
+		"mysite.typeform.com",
+		"mysite.typeform.eu",
+		"form.typeform.com",
+		"yourcompany.jotform.com",
+		"form.jotform.com",
+	} {
+		if got := Registrable(ov, host); got != host {
+			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
+		}
+	}
+}

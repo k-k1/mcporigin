@@ -31,14 +31,17 @@ func TestDomainsAreRegistrable(t *testing.T) {
 			check(o.ID, d)
 		}
 	}
-	// A shared platform is a registrable domain by definition: one that is a public suffix
-	// already gives each tenant its own registrable domain and needs no entry.
+	// A shared platform that is a public suffix already gives each tenant its own registrable
+	// domain and needs no entry. A zone is below an organisation's registrable domain (Load).
 	for _, p := range ov.SharedPlatforms {
 		if len(p.Evidence) == 0 {
 			t.Errorf("%s has no evidence", p.ID)
 		}
 		for _, d := range p.Domains {
-			check(p.ID, d)
+			r, err := publicsuffix.EffectiveTLDPlusOne(d)
+			if err != nil || d != strings.ToLower(d) || (r != d && ov.ByDomain(r) == nil) {
+				t.Errorf("%s: %q is neither a registrable domain nor a zone of an organisation's (eTLD+1 %q, err %v)", p.ID, d, r, err)
+			}
 		}
 	}
 	// A delegated identity provider may list a public suffix: it gives each customer a subdomain,
@@ -106,7 +109,7 @@ func TestUserContentCase(t *testing.T) {
 		{Host: "acme.com", Path: "/s/", Own: []string{"k"}},
 		{Host: "acme.com", Path: "/ſ/"},
 	}}
-	if err := org.checkUserContent(); err != nil {
+	if err := org.checkUserContent((&Overlay{}).Registrable); err != nil {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]bool{
