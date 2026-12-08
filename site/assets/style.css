@@ -66,6 +66,41 @@
   :root[data-theme="dark"] { color-scheme: dark; }
 }
 
+@supports not (color: light-dark(white, black)) {
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #101720;
+      --fg: #e8eef7;
+      --muted: #b4c3d4;
+      --card: #1a2430;
+      --border: #38495a;
+      --control: #667c93;
+      --link: #a0d6ff;
+      --code-bg: #222f3e;
+      --input-bg: #111a24;
+      --focus: #a0d6ff;
+      --primary-bg: #95d0ff;
+      --primary-fg: #122334;
+      --selected-bg: #24445e;
+      --selected-fg: #dcf1ff;
+      --first: #a9e8c5;
+      --first-bg: #213c32;
+      --third: #ffc77a;
+      --third-bg: #3d2a0e;
+      --warn: #ff9b9b;
+      --warn-bg: #451618;
+      --unconf: #c3c9d4;
+      --unconf-bg: #2a2e36;
+      --auth: #d2deeb;
+      --auth-bg: #283747;
+      --notice: #f0dbad;
+      --notice-bg: #29251c;
+      --notice-border: #be9b59;
+    }
+  }
+}
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -253,7 +288,7 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 /* Narrow screens: the facts table becomes stacked rows so no value needs sideways scrolling. */
 @media (max-width: 40rem) {
   h1 { font-size: 1.45rem; }
-  header.site nav { order: 1; flex-basis: 100%; margin-inline-start: 0; gap: 0.35rem 0.75rem; font-size: 0.875rem; }
+  header.site nav { flex-basis: 100%; margin-inline-start: 0; gap: 0.35rem 0.75rem; font-size: 0.875rem; }
   .theme-control { margin-inline-start: auto; }
   .catalog-intro, .advanced-filters, .publisher-description { grid-template-columns: minmax(0, 1fr); }
   .publisher-description .excerpt { -webkit-line-clamp: 3; }

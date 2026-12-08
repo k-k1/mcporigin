@@ -22,9 +22,11 @@
 /ja/*
   Cache-Control: public, max-age=0, must-revalidate
 
-# Scripts and styles are not fingerprinted: a few minutes, then revalidate.
+# Revalidate stable source URLs. Assembled pages use a versioned asset tree.
 /assets/*
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=0, must-revalidate
+/site-assets/*
+  Cache-Control: public, max-age=31536000, immutable
 
 # The data changes once a day. Five minutes keeps a client that pages from mixing two
 # publications for long; generatedAt tells it when it did (docs, paging).

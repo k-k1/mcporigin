@@ -41,6 +41,7 @@ const state = {
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
   all: false,
+  notableReady: false,
   shortlist: null, // shortlist.js's index, only of the publication that is listed
   listed: 0, // servers of the list with a shortlisted remote; none means no shortlist view or order
   view: "", // the reader's choice: "shortlist", "list" or none
@@ -94,6 +95,10 @@ function remoteMatches(r, tier, auth, why) {
 }
 
 function apply() {
+  showActiveFilters();
+  writeParams();
+  // Keep the query and filter selections while leaving the loading or failure message visible.
+  if (!state.notableReady && !state.all) return;
   const terms = qInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tier = tierSel.value;
   const auth = authSel.value;
@@ -112,12 +117,10 @@ function apply() {
   state.shown = 0;
   list.replaceChildren();
   showViews(only);
-  showActiveFilters();
   for (const button of whyCounts.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.dataset.reason === why));
   }
   render();
-  writeParams();
 }
 
 function showsShortlist() {
@@ -385,6 +388,7 @@ async function main() {
     useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
     useShortlist(await within(shortlist, SHORTLIST_WAIT));
+    state.notableReady = true;
     const i = nd.info;
     pubInfo.textContent = T.catalog.published(formatTime(i.generatedAt), i.servers, i.remotes);
     if (state.filters.pendingTier || state.filters.pendingWhy) {

@@ -188,3 +188,44 @@ test("cards show the title fallback and the publisher's excerpt as text", async 
   await settle();
   assert.equal(el("results").children[0].children[0].children.length, 1);
 });
+
+test("a search during loading keeps the status and takes effect once data arrives", async () => {
+  const el = page();
+  el("notable-note").hidden = true;
+  const server = host();
+  server.held.set("/v0/notable.json", null);
+  await import("../../site/assets/catalog.js?loading");
+  await settle();
+
+  el("q").value = "unmatched server";
+  el("filters").listeners.submit({ preventDefault() {} });
+  assert.equal(el("status").textContent, "Loading notable servers…");
+  assert.equal(el("notable-note").hidden, true);
+
+  server.held.get("/v0/notable.json")();
+  await settle();
+  assert.match(el("status").textContent, /0 servers/);
+  assert.equal(el("results").children.length, 0, "the search entered during loading is respected");
+});
+
+test("a search after notable fails leaves the error and full catalog recovery available", async () => {
+  const el = page();
+  el("notable-note").hidden = true;
+  host();
+  const fetchFile = globalThis.fetch;
+  globalThis.fetch = (path, ...args) => path === "/v0/notable.json"
+    ? Promise.resolve({ ok: false, status: 503 })
+    : fetchFile(path, ...args);
+  await import("../../site/assets/catalog.js?notable-error");
+  await settle();
+
+  el("q").value = "notion";
+  el("filters").listeners.submit({ preventDefault() {} });
+  assert.match(el("status").textContent, /Could not load the catalog: .*503/);
+  assert.equal(el("notable-note").hidden, true);
+  assert.equal(el("load-all").disabled, false);
+  el("load-all").listeners.click();
+  await settle();
+  assert.match(el("status").textContent, /1 server/);
+  assert.match(el("results").textContent, /notion/);
+});

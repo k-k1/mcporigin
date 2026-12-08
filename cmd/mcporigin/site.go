@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"flag"
@@ -19,6 +21,8 @@ import (
 // siteMarker is a file every assembly contains. assemble replaces an existing output directory
 // only when it holds one, so a mistyped --out never deletes a directory it did not make.
 const siteMarker = "_routes.json"
+
+const siteAssetDir = "site-assets"
 
 // SitemapFile is written by assemble, from the publication's date, so it is in neither source.
 const SitemapFile = "sitemap.xml"
@@ -138,6 +142,7 @@ func assemble(out, site, pub string) (int, error) {
 
 	files := 0
 	for _, src := range []string{site, pub} {
+		var pages []string
 		err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -145,6 +150,9 @@ func assemble(out, site, pub string) (int, error) {
 			rel, err := filepath.Rel(src, p)
 			if err != nil {
 				return err
+			}
+			if rel == siteAssetDir {
+				return fmt.Errorf("%s is reserved for the assembled assets", siteAssetDir)
 			}
 			dst := filepath.Join(tmp, rel)
 			switch {
@@ -159,15 +167,28 @@ func assemble(out, site, pub string) (int, error) {
 			if files++; files > feed.MaxFiles {
 				return fmt.Errorf("%w: more than %d files", feed.ErrLimit, feed.MaxFiles)
 			}
+			if src == site && filepath.Ext(rel) == ".html" {
+				pages = append(pages, dst)
+			}
 			return copyFile(dst, p)
 		})
 		if err != nil {
 			return 0, err
 		}
+		if src == site {
+			added, err := versionSiteAssets(tmp, pages, feed.MaxFiles-files-1)
+			if err != nil {
+				return 0, err
+			}
+			files += added
+		}
 	}
 
 	// The sitemap is made here, so a copy of it in either source would be shadowed: refuse it as
 	// any other path in more than one place.
+	if files >= feed.MaxFiles {
+		return 0, fmt.Errorf("%w: more than %d files", feed.ErrLimit, feed.MaxFiles)
+	}
 	sm := filepath.Join(tmp, SitemapFile)
 	if _, err := os.Lstat(sm); err == nil {
 		return 0, fmt.Errorf("%s is in more than one source", SitemapFile)
@@ -185,6 +206,79 @@ func assemble(out, site, pub string) (int, error) {
 	}
 	ok = true
 	return files, nil
+}
+
+// The HTML points into a versioned copy of the whole asset tree. Relative imports resolve within
+// that copy, so a cached entry point and its dependencies cannot come from different releases.
+// Stable /assets/ URLs remain available for links to the source, such as urlkey.js in the docs.
+func versionSiteAssets(site string, pages []string, room int) (int, error) {
+	root := filepath.Join(site, "assets")
+	hash := sha256.New()
+	var assets []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p == root && os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("%s: not a regular file", p)
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		hash.Write([]byte(filepath.ToSlash(rel) + "\x00"))
+		hash.Write(sum[:])
+		assets = append(assets, rel)
+		return nil
+	})
+	if err != nil || len(assets) == 0 {
+		return 0, err
+	}
+	if len(assets) > room {
+		return 0, fmt.Errorf("%w: more than %d files", feed.ErrLimit, feed.MaxFiles)
+	}
+	release := hex.EncodeToString(hash.Sum(nil))
+	for _, asset := range assets {
+		dst := filepath.Join(site, siteAssetDir, release, asset)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return 0, err
+		}
+		if err := copyFile(dst, filepath.Join(root, asset)); err != nil {
+			return 0, err
+		}
+	}
+	for _, page := range pages {
+		if err := versionSiteHTML(page, release); err != nil {
+			return 0, err
+		}
+	}
+	return len(assets), nil
+}
+
+func versionSiteHTML(path, release string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	prefix := "/" + siteAssetDir + "/" + release + "/"
+	for _, attr := range []string{`src="`, `href="`} {
+		data = bytes.ReplaceAll(data, []byte(attr+"/assets/"), []byte(attr+prefix))
+	}
+	if len(data) > feed.MaxFileBytes {
+		return fmt.Errorf("%w: %s is %d bytes after adding asset versions, over %d", feed.ErrLimit, path, len(data), feed.MaxFileBytes)
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 // overlaps reports whether one of a and b is the other or inside it.
