@@ -21,8 +21,8 @@ function saveClient(id) {
   } catch {}
 }
 
-function copyButton(snippet, redacted, code, region) {
-  const idle = redacted ? S().copyTemplate : snippet.lang === "text" ? S().copyURL : S().copy;
+function copyButton(snippet, template, code, region) {
+  const idle = template ? S().copyTemplate : snippet.lang === "text" ? S().copyURL : S().copy;
   const btn = h("button", { type: "button", class: "copy", text: idle });
   btn.addEventListener("click", async () => {
     region.textContent = "";
@@ -43,7 +43,7 @@ function copyButton(snippet, redacted, code, region) {
   return btn;
 }
 
-function clientView(snippet, redacted, address) {
+function clientView(snippet, template, address) {
   if (snippet.blocked) return h("p", { class: "note", text: `${S().blockedPrefix} ${snippet.blocked}` });
 
   const region = h("p", { class: "sr-only", role: "status" });
@@ -57,7 +57,7 @@ function clientView(snippet, redacted, address) {
   return h("div", { class: "setup-client" },
     h("p", { class: "where", text: snippet.where }),
     separate ? h("pre", {}, code) : null,
-    h("div", { class: "setup-actions" }, link, copyButton(snippet, redacted, code, region)),
+    h("div", { class: "setup-actions" }, link, copyButton(snippet, template, code, region)),
     snippet.lang !== "text" ? h("p", { class: "muted small", text: S().noCredentials }) : null,
     region);
 }
@@ -65,9 +65,10 @@ function clientView(snippet, redacted, address) {
 function setupPicker(built, address, preferred, picked) {
   const select = h("select", {}, built.snippets.map((s) => h("option", { value: s.id, text: s.label })));
   const panel = h("div");
+  const variables = [...built.variables].map(([name, placeholder]) => `${placeholder} ({${name}})`).join(", ");
   const show = () => {
     const client = built.snippets.find((s) => s.id === select.value);
-    panel.replaceChildren(clientView(client, built.redacted, address));
+    panel.replaceChildren(clientView(client, built.redacted || Boolean(variables), address));
   };
   if (built.snippets.some((s) => s.id === preferred)) select.value = preferred;
   show();
@@ -77,6 +78,7 @@ function setupPicker(built, address, preferred, picked) {
   });
   return h("div", {},
     built.redacted ? h("p", { class: "note", text: S().redactedNote(PLACEHOLDER) }) : null,
+    variables ? h("p", { class: "note", text: S().variableNote(variables) }) : null,
     h("label", { class: "field setup-field" }, S().clientsLabel, select), panel);
 }
 

@@ -292,21 +292,21 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .endpoint-browser.single { grid-template-columns: minmax(0, 1fr); max-width: 46rem; }
 .endpoint-slot:empty { display: none; }
 .endpoint-list { list-style: none; display: grid; gap: 0.35rem; padding: 0; margin: 0; }
-.endpoint-list button {
+.endpoint-list > li > button {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.5rem;
   width: 100%; text-align: start; align-items: baseline; overflow-wrap: anywhere;
 }
-.endpoint-list button > span { min-width: 0; }
-.endpoint-list button[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-fg); border-color: var(--link); }
+.endpoint-list > li > button > span { min-width: 0; }
+.endpoint-list > li > button[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-fg); border-color: var(--link); }
 .endpoint-deprecated, .other-transports { margin-top: 0.65rem; }
 .other-transports .url { display: inline; }
-.endpoint-inspector { min-width: 0; padding: 0.8rem 0.9rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.endpoint-inspector { min-width: 0; padding: 0.8rem 0.9rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-block: 0.5rem; }
 .endpoint-inspector h3 { margin: 0; overflow-wrap: anywhere; }
 .endpoint-inspector .remote { padding-top: 0; border: 0; }
 .endpoint-inspector .why { border-top: 1px solid var(--border); padding-top: 0.35rem; }
 .endpoint-purpose { margin: 0.3rem 0 0.5rem; }
 .endpoint-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; margin: 0.4rem 0 0.55rem; font-size: 0.85rem; }
-.endpoint-add { margin: 0.65rem 0 0.35rem; }
+.endpoint-add { margin: 0.65rem 0 0.35rem; scroll-margin-block: 0.5rem; }
 
 .prose { max-width: 50rem; }
 .toc ol { columns: 2; padding-left: 1.25rem; }

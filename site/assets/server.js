@@ -31,6 +31,15 @@ function safeLink(url) {
   return h("code", { text: url });
 }
 
+function skipToMain() {
+  const content = document.getElementById("main");
+  document.querySelector('a.skip[href="#main"]')?.addEventListener("click", (event) => {
+    event.preventDefault();
+    content.focus({ preventScroll: true });
+    content.scrollIntoView({ block: "start" });
+  });
+}
+
 function endpointBrowser(server, remotes, dialog) {
   const labels = endpointLabels(server.name, remotes, S.endpoints.unnamed);
   const names = clientNames(server.name, remotes);
@@ -56,21 +65,29 @@ function endpointBrowser(server, remotes, dialog) {
 
   const retired = deprecated.length ? h("details", { class: "endpoint-deprecated" },
     h("summary", { text: T.deprecatedRemotes(deprecated.length) }), rows(deprecated)) : null;
-  const list = remotes.length > 1 ? h("div", {}, active.length ? rows(active) : null, retired) : null;
-  const element = h("div", { class: list ? "endpoint-browser" : "endpoint-browser single" }, list, slot);
+  const list = h("div", {}, active.length ? rows(active) : null, retired);
+  const element = h("div", { class: "endpoint-browser" }, list, slot);
+  const deepLink = endpointFromFragment(remotes, location.hash);
 
   function placeInspector() {
-    const row = controls.get(selected.index)?.row;
-    const inline = mobile.matches && row && (!retired?.contains(row) || retired.open);
+    const row = controls.get(selected?.index)?.row;
+    const inline = mobile.matches && !list.hidden && row && (!retired?.contains(row) || retired.open);
     const container = inline ? row : slot;
-    if (inspector.parentNode === container) return;
     const focus = inspector.contains(document.activeElement) ? document.activeElement : null;
-    container.append(inspector);
-    focus?.focus({ preventScroll: true });
+    if (inspector.parentNode !== container) {
+      container.append(inspector);
+      focus?.focus({ preventScroll: true });
+    }
+    if (focus) {
+      const { top, bottom } = focus.getBoundingClientRect();
+      if (top < 0 || bottom > innerHeight) focus.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function select(r, share) {
     selected = r;
+    list.hidden = remotes.length === 1;
+    element.classList.toggle("single", list.hidden);
     const info = metadata.get(r.index);
     if (info?.deprecated && retired) retired.open = true;
     for (const [index, { button }] of controls) button.setAttribute("aria-pressed", String(index === r.index));
@@ -90,17 +107,39 @@ function endpointBrowser(server, remotes, dialog) {
     if (share) {
       history.replaceState(null, "", endpointFragment(r));
       refreshSwitch();
+      if (list.hidden) add.focus();
     }
   }
 
-  const initial = endpointFromFragment(remotes, location.hash) || active[0] || deprecated[0];
-  if (initial) {
-    select(initial, false);
+  function showSelection(match) {
+    if (!match?.problem) {
+      select(match?.remote || active[0] || deprecated[0], false);
+      return;
+    }
+    selected = null;
+    list.hidden = !remotes.length;
+    element.classList.toggle("single", list.hidden);
+    for (const { button } of controls.values()) button.setAttribute("aria-pressed", "false");
+    inspector.replaceChildren(
+      h("h3", { id: "endpoint-title", text: T.chooseEndpoint }),
+      h("p", { class: "endpoint-purpose", text: T.selectionProblem[match.problem] }));
+    placeInspector();
+  }
+
+  function reveal() {
+    if (mobile.matches) inspector.scrollIntoView({ block: "nearest" });
+  }
+
+  if (remotes.length || deepLink?.problem) {
+    showSelection(deepLink);
     mobile.addEventListener("change", placeInspector);
     retired?.addEventListener("toggle", placeInspector);
     window.addEventListener("hashchange", () => {
-      const r = endpointFromFragment(remotes, location.hash);
-      if (r && r !== selected) select(r, false);
+      const match = endpointFromFragment(remotes, location.hash);
+      if (!match || match.remote === selected && !match.problem) return;
+      if (dialog.element.open) dialog.element.close();
+      showSelection(match);
+      reveal();
     });
   } else {
     element.hidden = true;
@@ -108,6 +147,9 @@ function endpointBrowser(server, remotes, dialog) {
 
   return {
     element,
+    revealLinkedEndpoint() {
+      if (deepLink) reveal();
+    },
     listRemotes(index) {
       shortlist = index;
       const listed = selected && entryFor(index, server.name, selected);
@@ -118,6 +160,7 @@ function endpointBrowser(server, remotes, dialog) {
 
 async function main() {
   initLanguage();
+  skipToMain();
   const name = new URLSearchParams(location.search).get("name");
   if (!name) {
     fail(T.needName(`${pagePath("/server/")}?name=com.example/mcp`), h("p", {}, h("a", { href: pagePath("/"), text: T.backToCatalog })));
@@ -175,6 +218,7 @@ async function main() {
   ).childNodes);
   root.removeAttribute("aria-live");
   root.after(dialog.element);
+  endpoints.revealLinkedEndpoint();
 
   // The page does not wait for the shortlist: the badge and its reason are added beside the tier
   // when it is of this publication. Only a first-party remote can be listed, so other pages do not

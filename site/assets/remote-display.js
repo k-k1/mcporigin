@@ -50,7 +50,7 @@ export function endpointLabels(name, remotes, fallback) {
 }
 
 // Keep the endpoint in the fragment so sharing a selection sends only the server name to the
-// site. A later publication can move the same URL to another index without changing the target.
+// site. A later publication can move a unique URL to another index without changing the target.
 export function endpointFragment(remote) {
   return "#" + new URLSearchParams({ remote: remote.index, url: remote.url }).toString();
 }
@@ -59,6 +59,10 @@ export function endpointFromFragment(remotes, hash) {
   const params = new URLSearchParams(hash.slice(1));
   const url = params.get("url");
   const index = params.get("remote");
-  if (!url || index === null) return undefined;
-  return remotes.find((r) => r.url === url && String(r.index) === index) ?? remotes.find((r) => r.url === url);
+  if (index === null) return null;
+  if (!url) return { remote: null, problem: "missing" };
+  const matches = remotes.filter((r) => r.url === url);
+  const exact = matches.find((r) => String(r.index) === index);
+  if (exact || matches.length === 1) return { remote: exact || matches[0], problem: null };
+  return { remote: null, problem: matches.length ? "ambiguous" : "missing" };
 }

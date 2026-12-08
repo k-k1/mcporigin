@@ -212,6 +212,11 @@ export default {
     registryDetails: "Registry の登録情報",
     remotes: (n) => `接続先（${n}）`,
     deprecatedRemotes: (n) => `提供元が非推奨の接続先（${n} 件）`,
+    chooseEndpoint: "接続先を選ぶ",
+    selectionProblem: {
+      missing: "リンク先の接続先は現在のデータにありません。詳細を確認する接続先を選んでください。",
+      ambiguous: "リンク先と同じアドレスの接続先が複数あります。開きたい接続先を選んでください。",
+    },
     otherRemotes: (n) => `別の接続方式（${n} 件）`,
     onlyStreamable: "mcporigin が判定するのは streamable-http のリモートだけです。",
   },
@@ -273,6 +278,7 @@ export default {
     },
     redactedNote: (placeholder) =>
       `公開者の URL には、フィードが再公開しない部分（パスの一部、クエリのキーや値。… と表示）があります。スニペットではその部分をプレースホルダー ${placeholder} にしているので、使う前に公開者から受け取った値に置き換えてください。その値はあなたしか持っていません。`,
+    variableNote: (variables) => `使う前に、テンプレートの値を提供元から案内された値に置き換えてください（${variables}）。`,
     blockedPrefix: "このクライアントでは使えません:",
     unusableNote: "このリモートの URL は使える形で公開されていないため、スニペットはありません。",
     noCredentials: "スニペットに入っているのは URL だけです。公開者から受け取った認証情報は自分で追加し、共有するファイルには書かないでください。",

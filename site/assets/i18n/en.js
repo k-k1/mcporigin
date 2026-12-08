@@ -215,6 +215,11 @@ export default {
     registryDetails: "Registry details",
     remotes: (n) => `Endpoints (${n})`,
     deprecatedRemotes: (n) => `Deprecated by provider (${n})`,
+    chooseEndpoint: "Choose an endpoint",
+    selectionProblem: {
+      missing: "The linked endpoint is absent from this publication. Choose an endpoint to view its details.",
+      ambiguous: "Several endpoints share the linked address. Choose the endpoint you intended to open.",
+    },
     otherRemotes: (n) => `Other transports (${n})`,
     onlyStreamable: "mcporigin judges streamable-http remotes only.",
   },
@@ -279,6 +284,7 @@ export default {
     },
     redactedNote: (placeholder) =>
       `The publisher's URL has a part the feed does not republish (a path segment, a query key or value, shown as …). In the snippet it is the placeholder ${placeholder}: replace it with what the publisher gives you before you use the configuration. Only you have it.`,
+    variableNote: (variables) => `Replace the template values with the values from the publisher before using this setup: ${variables}.`,
     blockedPrefix: "Not available for this client:",
     unusableNote: "This remote's URL is not published in a usable form, so there is no snippet for it.",
     noCredentials: "Snippets hold only the URL. Add credentials the publisher gives you yourself, never in a shared file.",

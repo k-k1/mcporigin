@@ -146,6 +146,28 @@ test("the Cloudflare card previews three endpoints and a child search links to t
   assert.equal(new URLSearchParams(url.hash.slice(1)).get("url"), remotes[3].url);
 });
 
+test("a catalog card with one published match links to its actual endpoint index", async () => {
+  const el = page();
+  const hostState = host();
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const remote = { index: 2, tier: "warning", url: "https://example.com/third/mcp" };
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes: [remote] }] },
+  };
+  await import("../../site/assets/catalog.js?single-listed-remote");
+  await settle();
+  const walk = (n) => typeof n === "string" ? [] : [n, ...n.children.flatMap(walk)];
+  const links = walk(el("results")).filter((n) => n.tag === "a" && n.attrs.href.startsWith("/server/"));
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    const hash = new URL(link.attrs.href, "https://example.com").hash;
+    const target = new URLSearchParams(hash.slice(1));
+    assert.equal(target.get("remote"), "2");
+    assert.equal(target.get("url"), remote.url);
+  }
+});
+
 test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {
   const { el, server, results } = await open("delayed");
   server.held.set("/v0/shortlist.json", null);

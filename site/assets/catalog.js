@@ -183,7 +183,7 @@ function serverCard({ s, remotes }) {
   return h("li", { class: "server" },
     h("div", { class: "server-card-head" },
       h("div", { class: "server-head" },
-        h("h3", {}, h("a", { href: many && remotes.length === 1 ? serverHref(s.name, remotes[0]) : href, text: title || s.name })),
+        h("h3", {}, h("a", { href: remotes.length === 1 ? serverHref(s.name, remotes[0]) : href, text: title || s.name })),
         s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
       title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
       description ? h("p", { class: "publisher-description" },
@@ -196,7 +196,7 @@ function serverCard({ s, remotes }) {
       const notable = state.notable.get(`${s.name}#${r.index}`);
       // Only for the remote the list matched on: otherwise what is shown is that one itself.
       const full = notable && sameRemote(notable, r) ? notable : null;
-      const target = many ? serverHref(s.name, r) : href;
+      const target = serverHref(s.name, r);
       const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: target, text: T.catalog.serverPage })));
       const info = endpointMetadata(s.name, r.url);
       const heading = many || info ? h("h4", { class: "endpoint-card-title" }, h("a", { href: target, text: labels.get(r.index) })) : null;

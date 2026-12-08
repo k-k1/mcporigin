@@ -35,8 +35,15 @@ test("catalog links select the matching address and never reuse a stale index by
   const sibling = { index: 0, url: "https://example.com/two" };
   const link = endpointFragment(r);
 
-  assert.equal(endpointFromFragment([sibling, later, r], link), r);
-  assert.equal(endpointFromFragment([sibling, later], link), later);
-  assert.equal(endpointFromFragment([sibling], link), undefined);
-  assert.equal(endpointFromFragment([r], "#main"), undefined);
+  assert.deepEqual(endpointFromFragment([sibling, later, r], link), { remote: r, problem: null });
+  assert.deepEqual(endpointFromFragment([sibling, later], link), { remote: later, problem: null });
+  assert.deepEqual(endpointFromFragment([sibling], link), { remote: null, problem: "missing" });
+  assert.equal(endpointFromFragment([r], "#main"), null);
+});
+
+test("an old index cannot pick among remotes with the same redacted URL", () => {
+  const url = "https://example.com/mcp?token=…";
+  const moved = [{ index: 3, url }, { index: 4, url }];
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment({ index: 0, url })), { remote: null, problem: "ambiguous" });
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1])), { remote: moved[1], problem: null });
 });

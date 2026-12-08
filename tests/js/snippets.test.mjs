@@ -275,6 +275,29 @@ test("client settings keys stay distinct within a group and preserve the old sin
   ]).get(1), "cloudflare-browser");
 });
 
+test("client keys for shared long prefixes stay with their URLs after a Registry reorder", () => {
+  const common = "https://host.example/api/endpoint-with-shared-prefix/";
+  const first = { index: 0, url: common + "first" };
+  const second = { index: 1, url: common + "second" };
+  const before = clientNames("com.example/mcp", [first, second]);
+  const after = clientNames("com.example/mcp", [{ ...second, index: 0 }, { ...first, index: 1 }]);
+  assert.notEqual(before.get(0), before.get(1));
+  assert.equal(before.get(0), after.get(1));
+  assert.equal(before.get(1), after.get(0));
+});
+
+test("Registry variables are named and copied as a substitution template", () => {
+  const address = "https://example.com/{workspace}/mcp/{workspace}?tenant={tenant-id}&q=…";
+  const b = buildSnippets("com.example/mcp", remote(address));
+  assert.deepEqual([...b.variables], [["workspace", "YOUR_VALUE_1"], ["tenant-id", "YOUR_VALUE_2"]]);
+  const template = "https://example.com/YOUR_VALUE_1/mcp/YOUR_VALUE_1?tenant=YOUR_VALUE_2&q=YOUR_VALUE";
+  assert.equal(byId(b, "chatgpt").text, template);
+  assert.equal(byId(b, "claude-desktop").href, null);
+  assert.equal(byId(b, "chatgpt").href, "https://chatgpt.com/plugins");
+  assert.equal(byId(b, "other").text, template);
+  assert.equal(readTomlSnippet(byId(b, "codex").text).url, template);
+});
+
 test("gate: only the known tiers skip it; warning, missing and unknown tiers wait", () => {
   for (const t of ["first-party", "third-party", "unconfirmed"]) {
     assert.equal(needsConfirmation({ tier: t }), false, t);

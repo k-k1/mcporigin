@@ -67,17 +67,31 @@ export function clientName(serverName) {
   return name || NAME_FALLBACK;
 }
 
-// Existing single-remote keys stay unchanged. In a group, reserve the descriptive keys first
-// so remotes with the same host/path or truncated keys can never overwrite a sibling's settings.
+// A URL-derived FNV-1a identifier keeps generated names stable when remotes are reordered.
+const utf8 = new TextEncoder();
+function addressId(url) {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of utf8.encode(url)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  return hash.toString(36);
+}
+
+// Preserve existing single-remote keys. For multi-remote records, use a friendly provider key or
+// a readable prefix with an address-specific identifier. Use the registry index only as a last
+// resort when indistinguishable published URLs still need different keys.
 export function clientNames(serverName, remotes) {
   const base = clientName(serverName);
+  if (remotes.length === 1) return new Map([[remotes[0].index, base]]);
+
   const names = new Map();
-  const candidates = remotes.map((r) => remotes.length === 1 ? base :
-    endpointMetadata(serverName, r.url)?.key || clientName(`${base.slice(0, 16)}-${endpointAddress(r.url).replaceAll("/", "-")}`));
-  const reserved = new Set(candidates);
+  const entries = remotes.map((r) => {
+    const id = addressId(r.url);
+    const prefix = clientName(`${base.slice(0, 16)}-${endpointAddress(r.url)}`).slice(0, NAME_MAX - id.length - 1).replace(/-+$/, "");
+    return { remote: r, key: endpointMetadata(serverName, r.url)?.key || `${prefix}-${id}` };
+  }).sort((a, b) => a.remote.url < b.remote.url ? -1 : a.remote.url > b.remote.url ? 1 : a.remote.index - b.remote.index);
+  const reserved = new Set(entries.map(({ key }) => key));
   const used = new Set();
-  for (const [i, r] of remotes.entries()) {
-    let key = candidates[i];
+  for (const { remote: r, key: candidate } of entries) {
+    let key = candidate;
     if (used.has(key)) {
       const prefix = key;
       let n = r.index + 1;
@@ -308,7 +322,16 @@ export function buildSnippets(serverName, remote, lang, { configName, displayNam
   const name = clientName(configName ?? serverName);
   const gate = gateOf(remote);
   const confirm = gate !== null;
-  if (!state.usable) return { name, usable: false, redacted: false, confirm, gate, snippets: [] };
+  if (!state.usable) return { name, usable: false, redacted: false, variables: new Map(), confirm, gate, snippets: [] };
+  const variables = new Map();
+  // The Registry uses {variable} for URL substitution. Replace those slots with plain
+  // placeholders, leaving shell-style ${...} and literal escaped braces to urlState.
+  const placeholders = remote.url.replace(/\{([\w.-]+)\}/g, (token, variable, offset) => {
+    if (remote.url[offset - 1] === "$") return token;
+    if (!variables.has(variable)) variables.set(variable, `${PLACEHOLDER}_${variables.size + 1}`);
+    return variables.get(variable);
+  });
+  const url = variables.size ? urlState(placeholders).url : state.url;
   const template = state.redacted || /[{}]/.test(remote.url);
   const title = displayName || serverName || name;
   const publisher = endpointMetadata(serverName, remote.url)?.publisher;
@@ -317,6 +340,7 @@ export function buildSnippets(serverName, remote, lang, { configName, displayNam
     name,
     usable: true,
     redacted: state.redacted,
+    variables,
     confirm,
     gate,
     snippets: CLIENTS.map((c) => {
@@ -325,7 +349,7 @@ export function buildSnippets(serverName, remote, lang, { configName, displayNam
       const href = why || (c.prefilled && template) ? null : c.link?.(connectorName, state.url) ?? null;
       const help = href && c.prefilled ? t.prefilled : t.where[c.id];
       const where = typeof help === "function" ? help(t.posixShell) : help;
-      return { id: c.id, label: c.label || t.other, where, lang: c.lang, blocked: message, text: why ? null : c.build(name, state.url),
+      return { id: c.id, label: c.label || t.other, where, lang: c.lang, blocked: message, text: why ? null : c.build(name, url),
         href, linkLabel: href ? t.links[c.id] : null };
     }),
   };
