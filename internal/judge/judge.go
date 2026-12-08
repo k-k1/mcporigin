@@ -633,8 +633,15 @@ func brandLabel(term string) string {
 	}, term)
 }
 
-// eitherIL stands, in drawn's result, for a glyph that passes for an i and for an l.
+// eitherIL stands, in drawn's result, for a glyph that passes for an i and for an l: "1" and the
+// palochka. It is only a marker: a "|" written in a label splits it in parts and never gets here.
 const eitherIL = '|'
+
+// The replacers are shared: skeleton runs for every brand term and candidate of every remote.
+var (
+	letterPairs = strings.NewReplacer("rn", "m", "vv", "w")
+	foldIL      = strings.NewReplacer("i", "l", string(eitherIL), "l")
+)
 
 // confusables maps characters that render like a Latin letter to that letter. Digits are mapped
 // only to the letters they imitate; other digits stay and split tokens ("github-453").
@@ -653,7 +660,7 @@ var confusables = map[rune]rune{
 // skeleton is how a label looks rather than how it is spelled: drawn, with i and l folded into
 // one letter. Two labels with one skeleton are hard to tell apart on screen.
 func skeleton(s string) string {
-	return strings.NewReplacer("i", "l", string(eitherIL), "l").Replace(drawn(s))
+	return foldIL.Replace(drawn(s))
 }
 
 // drawn is a skeleton that keeps i and l apart: accents dropped, confusable characters mapped,
@@ -669,7 +676,7 @@ func drawn(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.NewReplacer("rn", "m", "vv", "w").Replace(b.String())
+	return letterPairs.Replace(b.String())
 }
 
 // attachedAsDrawn reports whether s starts or ends with term when i and l are kept apart: only
