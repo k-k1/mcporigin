@@ -94,18 +94,20 @@
               "host": {
                 "description": "A host within one of the organisation's domains, lower case; a leading www. is the same host.",
                 "type": "string",
-                "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$"
+                "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$",
+                "not": { "pattern": "^www\\." }
               },
               "path": {
-                "description": "What is below this path is a user's; \"/\" when absent.",
+                "description": "What is below this path is a user's; \"/\" when absent. Two paths of one host may not contain one another (checked when the overlay is loaded).",
                 "type": "string",
-                "pattern": "^/([^/]+/)*$"
+                "pattern": "^/([^/\\\\%]+/)*$",
+                "not": { "pattern": "/\\.\\.?/" }
               },
               "own": {
                 "description": "First segments below path that are the organisation's own pages.",
                 "type": "array",
                 "uniqueItems": true,
-                "items": { "type": "string", "pattern": "^[^/]+$" }
+                "items": { "type": "string", "pattern": "^[^/\\\\%]+$", "not": { "pattern": "^\\.\\.?$" } }
               }
             }
           }

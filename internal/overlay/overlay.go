@@ -5,10 +5,14 @@ package overlay
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 type Brand struct {
@@ -80,7 +84,8 @@ type Overlay struct {
 }
 
 // Load reads and indexes an overlay file. A domain or account listed under two organisations is an
-// error: it would make O depend on the order of the file.
+// error: it would make O depend on the order of the file. So is a user-content rule that is not in
+// the form UserPage compares (checkUserContent).
 func Load(path string) (*Overlay, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -103,6 +108,9 @@ func (o *Overlay) index() error {
 				return fmt.Errorf("domain %s is listed under %s and %s", d, prev.ID, org.ID)
 			}
 			o.byDomain[d] = org
+		}
+		if err := org.checkUserContent(); err != nil {
+			return fmt.Errorf("organisation %s: %w", org.ID, err)
 		}
 		for _, g := range org.GitHub {
 			g = strings.ToLower(g)
@@ -184,24 +192,67 @@ func (o *Overlay) SharedPlatform(host string) (*SharedPlatform, string) {
 	return nil, ""
 }
 
-// UserPage reports whether a URL on one of the organisation's domains is somebody else's page
-// (SPEC.md, C). host is expected in lower-case ASCII form, urlPath decoded. A leading "www." is the
-// same host; dot segments are resolved first, as a browser does.
-func (org *Organisation) UserPage(host, urlPath string) bool {
-	host = strings.TrimPrefix(host, "www.")
-	clean := path.Clean("/" + urlPath)
-	for _, u := range org.UserContent {
-		prefix := u.Path
-		if prefix == "" {
-			prefix = "/"
+// checkUserContent refuses a rule that could not apply (a host that is not the organisation's, a
+// path or segment no URL gives UserPage) and two rules for one host with one path within the other:
+// the inner one would take back what the outer keeps as the organisation's own.
+func (org *Organisation) checkUserContent() error {
+	segment := func(s string) bool {
+		return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\%`)
+	}
+	for i, u := range org.UserContent {
+		r, err := publicsuffix.EffectiveTLDPlusOne(u.Host)
+		if err != nil || !org.Owns(r) || !hostName.MatchString(u.Host) || strings.HasPrefix(u.Host, "www.") {
+			return fmt.Errorf("user content host %q is not a lower-case host of the organisation without www.", u.Host)
 		}
-		if u.Host != host || len(clean) <= len(prefix) || !strings.EqualFold(clean[:len(prefix)], prefix) {
+		if p := u.prefix(); p != "/" {
+			inner, ok := strings.CutPrefix(p, "/")
+			inner, ok2 := strings.CutSuffix(inner, "/")
+			if !ok || !ok2 || slices.ContainsFunc(strings.Split(inner, "/"), func(s string) bool { return !segment(s) }) {
+				return fmt.Errorf("user content path %q is not plain segments between slashes", u.Path)
+			}
+		}
+		for _, own := range u.Own {
+			if !segment(own) {
+				return fmt.Errorf("user content own %q is not one plain path segment", own)
+			}
+		}
+		for _, v := range org.UserContent[:i] {
+			a, b := strings.ToLower(u.prefix()), strings.ToLower(v.prefix())
+			if u.Host == v.Host && (strings.HasPrefix(a, b) || strings.HasPrefix(b, a)) {
+				return fmt.Errorf("user content paths %q and %q on %s overlap", v.prefix(), u.prefix(), u.Host)
+			}
+		}
+	}
+	return nil
+}
+
+var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$`)
+
+func (u UserContent) prefix() string {
+	if u.Path == "" {
+		return "/"
+	}
+	return u.Path
+}
+
+// UserPage reports whether a URL on one of the organisation's domains is somebody else's page
+// (SPEC.md, C). host is the URL's host in lower-case ASCII form; a leading "www." is the same host.
+// A path a browser would divide into other segments than are read here (a backslash, an encoded
+// slash, an empty segment, a space at the end) is never a user's page.
+func (org *Organisation) UserPage(host string, u *url.URL) bool {
+	if strings.Contains(u.Path, `\`) || strings.Contains(strings.ToLower(u.RawPath), "%2f") ||
+		strings.Contains(u.Path, "//") || strings.HasSuffix(u.Path, " ") {
+		return false
+	}
+	host = strings.TrimPrefix(host, "www.")
+	clean := path.Clean("/" + u.Path) // resolves dot segments, "%2e" ones included
+	for _, rule := range org.UserContent {
+		prefix := rule.prefix()
+		if rule.Host != host || len(clean) <= len(prefix) || !strings.EqualFold(clean[:len(prefix)], prefix) {
 			continue
 		}
 		first, _, _ := strings.Cut(clean[len(prefix):], "/")
-		if !slices.ContainsFunc(u.Own, func(own string) bool { return strings.EqualFold(own, first) }) {
-			return true
-		}
+		return !slices.ContainsFunc(rule.Own, func(own string) bool { return strings.EqualFold(own, first) })
 	}
 	return false
 }

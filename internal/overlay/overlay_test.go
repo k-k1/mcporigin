@@ -54,28 +54,45 @@ func TestDomainsAreRegistrable(t *testing.T) {
 	}
 }
 
-// A user-content entry applies only to a URL that C would otherwise count for the organisation, in
-// the form UserPage compares: a host on one of its domains without "www.", a path between slashes
-// and single segments.
-func TestUserContent(t *testing.T) {
-	ov, err := Load(filepath.Join("..", "..", "overlay", "organisations.json"))
-	if err != nil {
-		t.Fatal(err)
+// A user-content rule that could not apply, or that would take back what another rule keeps as the
+// organisation's, is refused when the overlay is loaded.
+func TestUserContentRefused(t *testing.T) {
+	load := func(rules ...UserContent) error {
+		o := &Overlay{Organisations: []Organisation{
+			{ID: "acme", Domains: []string{"acme.com", "x.googleapis.com"}, UserContent: rules},
+			{ID: "other", Domains: []string{"other.com"}},
+		}}
+		return o.index()
 	}
-	for _, o := range ov.Organisations {
-		for _, u := range o.UserContent {
-			r, err := publicsuffix.EffectiveTLDPlusOne(u.Host)
-			if err != nil || !o.Owns(r) || u.Host != strings.ToLower(u.Host) || strings.HasPrefix(u.Host, "www.") {
-				t.Errorf("%s: user content host %q (eTLD+1 %q) is not a bare host of the organisation", o.ID, u.Host, r)
-			}
-			if u.Path != "" && (!strings.HasPrefix(u.Path, "/") || !strings.HasSuffix(u.Path, "/")) {
-				t.Errorf("%s: user content path %q is not between slashes", o.ID, u.Path)
-			}
-			for _, s := range u.Own {
-				if s == "" || strings.Contains(s, "/") {
-					t.Errorf("%s: own %q is not one path segment", o.ID, s)
-				}
-			}
+	good := []UserContent{{Host: "acme.com", Path: "/a/", Own: []string{"acme", "-"}}, {Host: "acme.com", Path: "/b/"}, {Host: "git.acme.com"}, {Host: "x.googleapis.com"}}
+	if err := load(good...); err != nil {
+		t.Errorf("%+v: %v", good, err)
+	}
+	for _, bad := range [][]UserContent{
+		{{Host: ""}},
+		{{Host: "other.com"}},
+		{{Host: "ACME.com"}},
+		{{Host: "www.acme.com"}},
+		{{Host: "acme.com."}},
+		{{Host: "acme.com/u"}},
+		{{Host: "acme.com", Path: "u/"}},
+		{{Host: "acme.com", Path: "/u"}},
+		{{Host: "acme.com", Path: "//"}},
+		{{Host: "acme.com", Path: "/./"}},
+		{{Host: "acme.com", Path: "/a/../"}},
+		{{Host: "acme.com", Path: `/a\b/`}},
+		{{Host: "acme.com", Path: "/a%2Fb/"}},
+		{{Host: "acme.com", Own: []string{""}}},
+		{{Host: "acme.com", Own: []string{"a/b"}}},
+		{{Host: "acme.com", Own: []string{".."}}},
+		{{Host: "acme.com", Own: []string{`a\b`}}},
+		{{Host: "acme.com", Own: []string{"a%20b"}}},
+		{{Host: "acme.com"}, {Host: "acme.com"}},
+		{{Host: "acme.com", Own: []string{"features"}}, {Host: "acme.com", Path: "/features/"}},
+		{{Host: "acme.com", Path: "/Features/"}, {Host: "acme.com", Own: []string{"features"}}},
+	} {
+		if err := load(bad...); err == nil {
+			t.Errorf("accepted %+v", bad)
 		}
 	}
 }

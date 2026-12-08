@@ -500,6 +500,22 @@ func TestBrandClaimUserContent(t *testing.T) {
 		{"https://docs.github.com/en/copilot", "github"},
 		{"https://gitlab.com/gitlab-org/gitlab", "gitlab"},
 		{"https://docs.gitlab.com/user/model_context_protocol/", "gitlab"},
+		// Platform routes, which no account can have.
+		{"https://github.com/orgs/github/people", "github"},
+		{"https://github.com/mcp", "github"},
+		{"https://github.com/login", "github"},
+		{"https://github.com/marketplace/actions/x", "github"},
+		{"https://gitlab.com/users/sign_in", "gitlab"},
+		{"https://gitlab.com/-/snippets/1", "gitlab"},
+		// A path a browser would divide differently than it reads here is not taken as a user's.
+		{`https://github.com/someone\..\features`, "github"},
+		{`https://github.com/features\copilot`, "github"},
+		{"https://github.com/someone%5C..%5Cfeatures", "github"},
+		{"https://huggingface.co/spaces%2Fx", "huggingface"},
+		{"https://huggingface.co/spaces%2fx/é y", "huggingface"},
+		{"https://github.com/features//../someone", "github"},
+		{"https://github.com/features ", "github"},
+		{"https://github.com/someone/%2e%2e/features", "github"},
 		// An organisation that lists no user content: every page is its own.
 		{"https://www.google.com/someone/server", "google"},
 	} {

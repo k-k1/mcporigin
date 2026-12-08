@@ -456,9 +456,10 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fac
 	// platform it is hosted on, not a claim to be the platform.
 	_, server, _ := strings.Cut(e.Name, "/")
 	nameTitle := server + " " + e.Title
-	siteReg, siteHost, sitePath := "", "", ""
-	if su, err := url.Parse(e.WebsiteURL); err == nil {
-		siteHost, sitePath = asciiHost(su.Hostname()), su.Path
+	siteReg, siteHost := "", ""
+	site, err := url.Parse(e.WebsiteURL)
+	if err == nil {
+		siteHost = asciiHost(site.Hostname())
 		siteReg = registrable(ov, siteHost)
 	}
 	for i := range ov.Organisations {
@@ -478,7 +479,7 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fac
 		}
 		// Somebody's own page on the organisation's domain (a repository, a Space) is not a
 		// claim to be the organisation.
-		if siteReg != "" && org.Owns(siteReg) && !org.UserPage(siteHost, sitePath) {
+		if siteReg != "" && org.Owns(siteReg) && !org.UserPage(siteHost, site) {
 			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + domainOf(hostReg, host),
 				Match: "websiteUrl", Organisation: org.ID, WebsiteDomain: siteReg, HostDomain: hostReg}
 		}

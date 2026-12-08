@@ -189,12 +189,40 @@
           "host": "github.com",
           "own": [
             "about",
+            "apps",
+            "collections",
+            "contact",
+            "customer-stories",
             "enterprise",
+            "events",
+            "explore",
             "features",
             "github",
+            "join",
+            "login",
+            "logout",
+            "marketplace",
+            "mcp",
+            "new",
+            "notifications",
+            "orgs",
+            "password_reset",
             "pricing",
+            "readme",
+            "resources",
+            "search",
             "security",
-            "solutions"
+            "session",
+            "sessions",
+            "settings",
+            "signup",
+            "site",
+            "solutions",
+            "sponsors",
+            "team",
+            "topics",
+            "trending",
+            "users"
           ]
         },
         {
@@ -216,7 +244,7 @@
         },
         {
           "date": "2026-12-08",
-          "note": "Measured for #61 on a Registry sync of 2026-12-08: 601 active remotes failed C as GitHub's through a websiteUrl on an account's page or gist (github.com/<account>/..., gist.github.com/<account>/...), 593 of them for nothing else. github.com/<account> belongs to the account's holder; own lists GitHub's account and product paths.",
+          "note": "Measured for #61 on a Registry sync of 2026-12-08: 601 active remotes failed C as GitHub's through a websiteUrl on an account's page or gist (github.com/<account>/..., gist.github.com/<account>/...), 593 of them for nothing else. github.com/<account> belongs to the account's holder; own lists GitHub's account and the platform's own routes.",
           "url": "https://github.com/k-k1/mcporigin/issues/61"
         }
       ]
@@ -231,11 +259,48 @@
         {
           "host": "gitlab.com",
           "own": [
+            "-",
+            ".well-known",
+            "404.html",
+            "422.html",
+            "500.html",
+            "502.html",
+            "503.html",
+            "admin",
+            "api",
+            "apple-touch-icon.png",
+            "assets",
+            "dashboard",
+            "deploy.html",
             "explore",
+            "favicon.ico",
+            "favicon.png",
+            "files",
+            "groups",
+            "health_check",
+            "help",
+            "import",
+            "jwt",
+            "login",
+            "oauth",
+            "profile",
+            "projects",
+            "public",
+            "robots.txt",
+            "s",
+            "search",
+            "sitemap",
+            "sitemap.xml",
+            "sitemap.xml.gz",
+            "slash-command-logo.png",
+            "snippets",
+            "unsubscribes",
+            "uploads",
+            "users",
+            "v2",
             "gitlab",
             "gitlab-com",
-            "gitlab-org",
-            "help"
+            "gitlab-org"
           ]
         }
       ],
@@ -257,7 +322,7 @@
         },
         {
           "date": "2026-12-08",
-          "note": "Measured for #61 on the same sync: org.thorchain/thorchain-mcp failed C through websiteUrl gitlab.com/thorchain/thorchain-mcp, the project's own repository. gitlab.com/<namespace> belongs to the namespace's holder; own lists GitLab's namespaces and paths.",
+          "note": "Measured for #61 on the same sync: org.thorchain/thorchain-mcp failed C through websiteUrl gitlab.com/thorchain/thorchain-mcp, the project's own repository. gitlab.com/<namespace> belongs to the namespace's holder; own lists GitLab's namespaces and its reserved top-level names (https://docs.gitlab.com/user/reserved_names/, read 2026-12-08).",
           "url": "https://github.com/k-k1/mcporigin/issues/61"
         }
       ]
