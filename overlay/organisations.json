@@ -123,12 +123,7 @@
       "domains": [
         "deepl.com"
       ],
-      "brands": [
-        {
-          "term": "DeepL",
-          "commonWord": true
-        }
-      ],
+      "brands": [],
       "evidence": [
         {
           "date": "2026-12-08",
@@ -235,7 +230,8 @@
       ],
       "brands": [
         {
-          "term": "GitLab"
+          "term": "GitLab",
+          "commonWord": true
         }
       ],
       "evidence": [
@@ -321,29 +317,6 @@
       ]
     },
     {
-      "id": "jotform",
-      "name": "Jotform",
-      "domains": [
-        "jotform.com"
-      ],
-      "brands": [
-        {
-          "term": "Jotform"
-        }
-      ],
-      "evidence": [
-        {
-          "date": "2026-12-08",
-          "note": "Registry com.jotform/mcp at https://mcp.jotform.com/; the readings of 2026-12-07 show its PRM naming https://oauth2.jotform.com."
-        },
-        {
-          "date": "2026-12-08",
-          "note": "Jotform's developer pages name https://mcp.jotform.com.",
-          "url": "https://www.jotform.com/developers/mcp/"
-        }
-      ]
-    },
-    {
       "id": "linear",
       "name": "Linear",
       "domains": [
@@ -414,7 +387,8 @@
       ],
       "brands": [
         {
-          "term": "NVIDIA"
+          "term": "NVIDIA",
+          "commonWord": true
         }
       ],
       "evidence": [
@@ -437,7 +411,8 @@
       ],
       "brands": [
         {
-          "term": "PayPal"
+          "term": "PayPal",
+          "commonWord": true
         }
       ],
       "evidence": [
@@ -526,35 +501,6 @@
       ]
     },
     {
-      "id": "typeform",
-      "name": "Typeform",
-      "domains": [
-        "typeform.com",
-        "typeform.eu"
-      ],
-      "brands": [
-        {
-          "term": "Typeform"
-        }
-      ],
-      "evidence": [
-        {
-          "date": "2026-12-08",
-          "note": "Registry com.typeform/typeform at https://api.typeform.com/mcp; the readings of 2026-12-06 show its PRM naming https://api.typeform.com."
-        },
-        {
-          "date": "2026-12-08",
-          "note": "Typeform's developer pages name https://api.typeform.com/mcp.",
-          "url": "https://www.typeform.com/developers/mcp/"
-        },
-        {
-          "date": "2026-12-08",
-          "note": "typeform.eu: Typeform's developer documentation names https://api.typeform.eu for accounts in its EU data center, and the Registry entry com.typeform/typeform, published under typeform.com, lists https://api.typeform.eu/mcp.",
-          "url": "https://www.typeform.com/developers/get-started/responses-data-center/"
-        }
-      ]
-    },
-    {
       "id": "vercel",
       "name": "Vercel",
       "domains": [
@@ -569,29 +515,6 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.vercel/vercel-mcp at https://mcp.vercel.com; its PRM names https://vercel.com. vercel.app is deliberately absent: it is a public suffix whose subdomains belong to Vercel's customers."
-        }
-      ]
-    },
-    {
-      "id": "wix",
-      "name": "Wix",
-      "domains": [
-        "wix.com"
-      ],
-      "brands": [
-        {
-          "term": "Wix"
-        }
-      ],
-      "evidence": [
-        {
-          "date": "2026-12-08",
-          "note": "Registry com.wix/mcp at https://mcp.wix.com/mcp; the readings of 2026-12-07 show its PRM naming https://mcp.wix.com."
-        },
-        {
-          "date": "2026-12-08",
-          "note": "Wix's developer documentation names https://mcp.wix.com/mcp.",
-          "url": "https://dev.wix.com/docs/sdk/articles/use-the-wix-mcp/about-the-wix-mcp"
         }
       ]
     }
