@@ -3,6 +3,7 @@ package feed
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -238,6 +239,76 @@ func TestHistoryRowWithoutReadings(t *testing.T) {
 	r.Source = HistorySourceRun
 	if _, _, err := NewHistory().Append(r); err == nil {
 		t.Error("a run's row without readings was appended")
+	}
+}
+
+// A series is held to the whole schema, and what a later version adds is let through.
+func TestParseHistoryIsHeldToTheSchema(t *testing.T) {
+	good, err := series(t, "2026-12-06T03:17:00Z").Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(f func(doc, row, active map[string]any)) []byte {
+		var doc map[string]any
+		if err := json.Unmarshal(good, &doc); err != nil {
+			t.Fatal(err)
+		}
+		row := doc["rows"].([]any)[0].(map[string]any)
+		f(doc, row, row["active"].(map[string]any))
+		b, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	obj := func(v any) map[string]any { return v.(map[string]any) }
+	for name, f := range map[string]func(doc, row, active map[string]any){
+		"no top-level source": func(d, _, _ map[string]any) { delete(d, "source") },
+		"empty servers":       func(_, r, _ map[string]any) { r["servers"] = map[string]any{} },
+		"empty remotes":       func(_, r, _ map[string]any) { r["remotes"] = map[string]any{} },
+		"empty tiers":         func(_, _, a map[string]any) { a["tiers"] = map[string]any{} },
+		"empty auth":          func(_, _, a map[string]any) { a["auth"] = map[string]any{} },
+		"only empty R and O": func(_, _, a map[string]any) {
+			a["facts"] = map[string]any{"R": map[string]any{}, "O": map[string]any{}}
+		},
+		"no s256":              func(_, _, a map[string]any) { delete(obj(a["oauth"]), "s256") },
+		"no metadataValid":     func(_, _, a map[string]any) { delete(obj(a["oauth"]), "metadataValid") },
+		"no registration cimd": func(_, _, a map[string]any) { delete(obj(obj(a["oauth"])["registration"]), "cimd") },
+		"a fraction":           func(_, _, a map[string]any) { obj(a["tiers"])["warning"] = 1.5 },
+	} {
+		if _, err := ParseHistory(change(f)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	later := change(func(d, r, a map[string]any) {
+		d["added"], r["added"], a["added"] = 1, 1, 1
+		obj(a["tiers"])["new-tier"] = 1
+		obj(r["servers"])["new-status"] = 1
+	})
+	h, err := ParseHistory(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(h.Rows[0], []byte(`"new-tier":1`)) {
+		t.Errorf("a later field is lost: %s", h.Rows[0])
+	}
+}
+
+func TestHistoryAppendRefusesASecondAttempt(t *testing.T) {
+	first := row("2026-12-06T03:17:00Z")
+	first.RunID = "100"
+	h, _, err := NewHistory().Append(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := row("2026-12-06T05:00:00Z")
+	again.RunID = "100"
+	if _, _, err := h.Append(again); !errors.Is(err, ErrRunPublished) {
+		t.Errorf("a second publication of a published run: %v", err)
+	}
+	again.RunID = "101"
+	if _, appended, err := h.Append(again); err != nil || !appended {
+		t.Errorf("another run: %v %v", appended, err)
 	}
 }
 

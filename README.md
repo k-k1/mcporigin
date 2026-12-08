@@ -70,11 +70,8 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   parts and sizes `notable.json` and `shortlist.json`, and the schema.
 
 `mcporigin history` then writes `v0/history.json`: one row of counts for each run, appended to the
-series that is live, which is the only lasting copy of it (the run commits nothing). Only a 404
-starts a new series; any other failure to read it, or an invalid one, fails the run before the
-deploy, as does a series that would shorten or change the live one. Each run keeps the series as the
-`history` artifact for 90 days. To restore it, put an artifact's `history.json` back at
-`public/v0/history.json` and deploy that assembly.
+series that is live, which is the only lasting copy of it (the run commits nothing; see Deploying).
+`SPEC.md` (History) has its rules.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -145,8 +142,38 @@ script or stylesheet goes missing during a deployment.
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
 root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small
 feed and runs them. The daily (or manually dispatched) run on the default branch deploys `dist/` to the `mcporigin`
-Pages project with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; where they are
+Pages project with the `PAGES_DEPLOY_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; where they are
 not set (a fork, say), it builds but does not deploy.
+
+## Deploying
+
+The live `v0/history.json` is the only lasting copy of the series, so a deploy without it loses the
+series: the next run finds a 404 and starts a new one.
+
+**Before the first run with the history** (once, by the repository's owner):
+
+1. Create a new Cloudflare API token ("Cloudflare Pages: Edit" on the one account) and save it as
+   the repository secret `PAGES_DEPLOY_TOKEN`.
+2. Delete the secret `CLOUDFLARE_API_TOKEN`, and revoke the old token in Cloudflare. A re-run of a
+   run from before the history uses that run's commit and workflow, which read the old name and
+   would deploy a site without the series. Never create a secret of that name again.
+3. After that first run, check that `curl -sI https://mcporigin.dev/v0/history.json` says
+   `cache-control: no-store` and no `cf-cache-status: HIT`. A cache rule of the zone that stores the
+   file whatever its headers must bypass this path.
+
+Until step 1 is done, a run on this repository fails at the deploy step.
+
+**Do not roll the Pages project back** to a deployment from before the history, or to any older one
+without need: it serves an older series or none, and the next run carries that on. To recover, before
+the next run:
+
+- roll the project forward to the latest deployment whose `v0/history.json` has the whole series; or,
+  if there is none, download the `data-<attempt>` artifact of the last good run (kept 14 days),
+  unpack `dist.tar.gz`, replace `dist/v0/history.json` with the newest good copy (the
+  `history-<attempt>` artifacts are kept 90 days) and run, from the repository root,
+  `npx wrangler@4 pages deploy dist --project-name mcporigin --branch main`.
+
+A run that fails with "this run's row is already published" was a re-run: start a new run instead.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`

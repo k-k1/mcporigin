@@ -22,20 +22,28 @@ var historyRetryWait = 5 * time.Second
 
 const historyAttempts = 3
 
+// After a deploy the new series is waited for this many times, historyRetryWait apart (5 minutes).
+const confirmAttempts = 60
+
 // runHistory carries the published series on (SPEC.md, History): the live series plus the row
-// publish wrote. With --verify it only checks, before a deploy, that a series extends the live one.
+// publish wrote. With --verify it only checks, before a deploy, that a series extends the live one;
+// with --published it waits, after a deploy, until that series is the live one.
 func runHistory(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("history", flag.ExitOnError)
 	live := fs.String("live", liveHistoryURL, "the published series")
 	rowPath := fs.String("row", "data/history-row.json", "this run's row, from publish")
 	out := fs.String("out", "public/"+feed.HistoryFile, "where to write the series")
 	verify := fs.String("verify", "", "write nothing; fail unless this file extends the published series")
+	published := fs.String("published", "", "write nothing; wait until the published series is this file")
 	_ = fs.Parse(args)
 
 	client := &http.Client{
 		Timeout: 60 * time.Second,
 		// A redirect is not the series: it fails like any other unexpected status.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	if *published != "" {
+		return confirmHistory(ctx, client, *live, *published)
 	}
 	prev, err := fetchHistory(ctx, client, *live)
 	if err != nil {
@@ -85,6 +93,42 @@ func runHistory(ctx context.Context, args []string) error {
 		fmt.Fprintf(os.Stderr, "history: %d rows in %s (%d bytes)\n", len(next.Rows), *out, len(b))
 	}
 	return nil
+}
+
+// confirmHistory waits until the host serves the series in path, so that the next run, which waits
+// for this one to end, does not append to the series of the deploy before.
+func confirmHistory(ctx context.Context, client *http.Client, url, path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	want, err := feed.ParseHistory(b)
+	if err != nil {
+		return fmt.Errorf("history: %s: %w", path, err)
+	}
+	var last error
+	for attempt := range confirmAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(historyRetryWait):
+			}
+		}
+		got, _, err := fetchHistoryOnce(ctx, client, url)
+		if err == nil && len(got.Rows) != len(want.Rows) {
+			err = fmt.Errorf("it has %d rows, %d deployed", len(got.Rows), len(want.Rows))
+		}
+		if err == nil {
+			err = feed.CheckExtends(want, got)
+		}
+		if err == nil {
+			fmt.Fprintf(os.Stderr, "history: the published series is the deployed one (%d rows)\n", len(got.Rows))
+			return nil
+		}
+		last = err
+	}
+	return fmt.Errorf("history: deployed, but %s does not serve the new series: %w", url, last)
 }
 
 // fetchHistory reads the published series. Only a 404 means there is none yet: any other failure,

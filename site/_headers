@@ -37,6 +37,10 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
   X-Robots-Tag: noindex
+# The next run appends to what this serves: never a stored copy.
+/v0/history.json
+  ! Cache-Control
+  Cache-Control: no-store
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600

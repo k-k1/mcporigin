@@ -784,6 +784,7 @@ domain, and no rank or bucket of a prominence list.
 | Field | What |
 |---|---|
 | `source` | How the row was made. `run`: by the run that published what it counts, the only kind there is now. Others may be added, and a client ignores or sets apart a kind it does not know. |
+| `runId` | The workflow run that made a `run` row. Absent when it was not made by a workflow. |
 | `generatedAt`, `specVersion` | The publication's, as in its info. |
 | `overlayCommit` | The overlay's git commit, when known. |
 | `servers`, `remotes` | The publication's servers, and their `streamable-http` remotes, by the server's Registry status: `active`, `deprecated`, `deleted`, and `other` (any other status, or none). |
@@ -796,7 +797,9 @@ domain, and no rank or bucket of a prominence list.
 | `active.read`, `active.notRead` | The remotes with a reading in the publication, and without. |
 | `shortlist` | `servers` and `remotes` of `shortlist.json`. Absent when the publication has none, which is not a shortlist of zero. |
 
-A `run` row has every field above; only `overlayCommit` and `shortlist` can be absent, as described.
+A `run` row has every field above; only `runId`, `overlayCommit` and `shortlist` can be absent, as
+described. `$defs/history` of the schema is what a series is held to before it is carried on or
+published; keys it does not name, in any object of a row, are kept as they are.
 A row of a later kind made without readings has `null` (or no field) where it could not compute: in
 `active.tiers`, `unconfirmedBy`, `auth`, `oauth`, `read`, `notRead` and the facts `R` and `O`. `null`
 is not zero.
@@ -804,11 +807,14 @@ is not zero.
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
 what the rules of its `specVersion` made of the Registry then, so a step where `specVersion` changes
-can come from the rules, not the Registry. A run whose `generatedAt` is not later than the last
-row's adds nothing. Only a 404 for the published series starts a new one: when it cannot be read
-for any other reason, or does not validate, the run fails and deploys nothing, and so does one whose
-series would be shorter than the published one or would change a row of it. Each run also keeps the
-series as a workflow artifact, from which it can be restored.
+can come from the rules, not the Registry. A publication whose `generatedAt` is not later than the
+last row's adds nothing. A run adds at most one row: another attempt of a run whose row is published
+fails, so that the published feed stays the one the row counts, while one whose earlier attempt did
+not publish adds its row. Only a 404 for the published series starts a new one: when it cannot be
+read for any other reason, or does not validate, the run fails and deploys nothing, and so does one
+whose series would be shorter than the published one or would change a row of it. The file is served
+with `Cache-Control: no-store`, and a run ends only when the new series is what is served. Each run
+also keeps the series as a workflow artifact, from which it can be restored.
 
 A run is not a day: a run started by hand adds a row too, and a failed run leaves a gap. The series
 starts with the first run that wrote it; earlier publications were not kept, and the measurements in

@@ -12,11 +12,13 @@ export const GROUPS = {
   registration: { keys: ["cimd", "dcr", "both", "none"], of: (active) => active?.oauth?.registration },
 };
 
-/** parseHistory returns the rows that have a time, oldest first. It throws when the file is not a
+/** parseHistory returns the runs' rows that have a time, oldest first. A row made another way
+ * (SPEC.md, History: `source`) is not drawn on the same line as them. It throws when the file is not a
  * series. */
 export function parseHistory(data) {
   if (data?.historyVersion !== 1 || !Array.isArray(data.rows)) throw new Error("not a history series of version 1");
   return data.rows
+    .filter((row) => row?.source === "run")
     .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), active: row?.active }))
     .filter((r) => !Number.isNaN(r.time))
     .sort((a, b) => a.time - b.time);
@@ -26,7 +28,7 @@ export function parseHistory(data) {
 export function valuesOf(rows, group, key) {
   return rows.map((r) => {
     const v = GROUPS[group].of(r.active)?.[key];
-    return Number.isFinite(v) ? v : null;
+    return Number.isInteger(v) && v >= 0 ? v : null;
   });
 }
 

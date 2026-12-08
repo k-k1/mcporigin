@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -122,12 +125,123 @@ func TestHistoryCommand(t *testing.T) {
 		}
 	}
 
+	// A redirect is not followed, whatever is at its end.
+	var followed atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		followed.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer target.Close()
+	for name, h := range map[string]http.HandlerFunc{
+		"redirect to a 404": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, http.StatusFound) },
+		"a partial answer": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(published)
+		},
+		"a body cut short": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(len(published)+100))
+			_, _ = w.Write(published)
+		},
+	} {
+		s := httptest.NewServer(h)
+		out := filepath.Join(dir, name, "history.json")
+		if err := run(s.URL, out); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Errorf("%s: a series was written", name)
+		}
+		s.Close()
+	}
+	if followed.Load() != 0 {
+		t.Error("a redirect was followed")
+	}
+
+	// A published series that lacks what the schema requires is neither appended to nor extended.
+	damaged := bytes.ReplaceAll(published, []byte(`"s256":0,`), nil)
+	url0, _ := serve(t, 200, damaged)
+	if err := run(url0, filepath.Join(dir, "damaged.json")); err == nil || !strings.Contains(err.Error(), "schema") {
+		t.Errorf("appending to a damaged series: %v", err)
+	}
+	whole := filepath.Join(dir, "whole.json")
+	if err := os.WriteFile(whole, published, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runHistory(context.Background(), []string{"-live", url0, "-verify", whole}); err == nil {
+		t.Error("verified against a damaged series")
+	}
+	if err := os.WriteFile(whole, damaged, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url404, _ := serve(t, 404, nil)
+	if err := runHistory(context.Background(), []string{"-live", url404, "-verify", whole}); err == nil {
+		t.Error("a damaged series verified for a first publication")
+	}
+
+	// A second attempt of a run: refused once its row is published, appended while it is not.
+	retry := historyRow("2026-12-08T03:17:00Z")
+	retry.RunID = "7"
+	if err := writeJSON(rowPath, retry); err != nil {
+		t.Fatal(err)
+	}
+	unpublished, _ := serve(t, 200, published)
+	if err := run(unpublished, filepath.Join(dir, "retry.json")); err != nil {
+		t.Errorf("a retry of a run that did not publish: %v", err)
+	}
+	first := historyRow("2026-12-07T09:00:00Z")
+	first.RunID = "7"
+	h, err := feed.ParseHistory(published)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _, err = h.Append(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := h.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := serve(t, 200, b)
+	if err := run(after, filepath.Join(dir, "second.json")); !errors.Is(err, feed.ErrRunPublished) {
+		t.Errorf("a retry of a run that published: %v", err)
+	}
+
 	// A host that cannot be reached is not a missing file.
 	gone := httptest.NewServer(http.NotFoundHandler())
 	url := gone.URL
 	gone.Close()
 	if err := run(url, filepath.Join(dir, "unreachable.json")); err == nil {
 		t.Error("an unreachable host started a series")
+	}
+}
+
+// After a deploy the series is waited for until the host serves the new one.
+func TestHistoryPublished(t *testing.T) {
+	old := historyRetryWait
+	historyRetryWait = 0
+	t.Cleanup(func() { historyRetryWait = old })
+
+	before, after := encodedHistory(t, "2026-12-06T03:17:00Z"), encodedHistory(t, "2026-12-06T03:17:00Z", "2026-12-07T03:17:00Z")
+	built := filepath.Join(t.TempDir(), "history.json")
+	if err := os.WriteFile(built, after, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var n atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) < 3 {
+			_, _ = w.Write(before)
+			return
+		}
+		_, _ = w.Write(after)
+	}))
+	defer s.Close()
+	if err := runHistory(context.Background(), []string{"-live", s.URL, "-published", built}); err != nil || n.Load() != 3 {
+		t.Errorf("%v after %d requests", err, n.Load())
+	}
+	stale, _ := serve(t, 200, before)
+	if err := runHistory(context.Background(), []string{"-live", stale, "-published", built}); err == nil {
+		t.Error("a stale series passed for the deployed one")
 	}
 }
 
@@ -168,7 +282,7 @@ func TestWorkflowHistory(t *testing.T) {
 		t.Error("the workflow must keep contents: read and commit nothing")
 	}
 	order := []string{"run: ./mcporigin publish", "run: ./mcporigin history\n", "path: public/v0/history.json", "run: ./mcporigin site",
-		"./mcporigin history --verify dist/v0/history.json", "pages deploy dist"}
+		"./mcporigin history --verify dist/v0/history.json", "pages deploy dist", "./mcporigin history --published dist/v0/history.json"}
 	last := -1
 	for _, s := range order {
 		i := strings.Index(w, s)
@@ -176,6 +290,15 @@ func TestWorkflowHistory(t *testing.T) {
 			t.Fatalf("%q is missing or out of order", s)
 		}
 		last = i
+	}
+	// The workflow of a run from before the history reads these names, and would deploy without it.
+	if strings.Contains(w, "secrets.CLOUDFLARE_API_TOKEN") {
+		t.Error("the deploy token is under the name older workflows read")
+	}
+	for _, name := range []string{"name: history-${{ github.run_attempt }}", "name: data-${{ github.run_attempt }}"} {
+		if !strings.Contains(w, name) {
+			t.Errorf("no artifact %q: a re-run cannot reuse a name", name)
+		}
 	}
 	for _, step := range strings.Split(w, "\n      - ") {
 		if strings.Contains(step, "mcporigin history") && (strings.Contains(step, "continue-on-error") || strings.Contains(step, "always()")) {

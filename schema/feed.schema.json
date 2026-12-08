@@ -1507,7 +1507,6 @@
     "statusCounts": {
       "type": "object",
       "required": ["active", "deprecated", "deleted", "other"],
-      "additionalProperties": false,
       "properties": {
         "active": {"$ref": "#/$defs/count"},
         "deprecated": {"$ref": "#/$defs/count"},
@@ -1518,7 +1517,6 @@
     "resultCounts": {
       "type": "object",
       "required": ["pass", "fail", "unknown", "n/a"],
-      "additionalProperties": false,
       "properties": {
         "pass": {"$ref": "#/$defs/count"},
         "fail": {"$ref": "#/$defs/count"},
@@ -1546,6 +1544,7 @@
           "type": "string",
           "minLength": 1
         },
+        "runId": {"description": "The workflow run that made a run's row.", "type": "string", "minLength": 1},
         "generatedAt": {"$ref": "#/$defs/time"},
         "specVersion": {"type": "string", "minLength": 1},
         "overlayCommit": {"type": "string"},
@@ -1560,7 +1559,6 @@
                 {
                   "type": "object",
                   "required": ["first-party", "third-party", "warning", "unconfirmed"],
-                  "additionalProperties": false,
                   "properties": {
                     "first-party": {"$ref": "#/$defs/count"},
                     "third-party": {"$ref": "#/$defs/count"},
@@ -1583,7 +1581,6 @@
                     "issuer-unknown",
                     "host-not-in-namespace"
                   ],
-                  "additionalProperties": false,
                   "properties": {
                     "status-not-active": {"$ref": "#/$defs/count"},
                     "github-namespace": {"$ref": "#/$defs/count"},
@@ -1601,7 +1598,6 @@
                 {
                   "type": "object",
                   "required": ["oauth", "none", "other", "unknown"],
-                  "additionalProperties": false,
                   "properties": {
                     "oauth": {"$ref": "#/$defs/count"},
                     "none": {"$ref": "#/$defs/count"},
@@ -1623,7 +1619,6 @@
                     "registration": {
                       "type": "object",
                       "required": ["cimd", "dcr", "both", "none"],
-                      "additionalProperties": false,
                       "properties": {
                         "cimd": {"$ref": "#/$defs/count"},
                         "dcr": {"$ref": "#/$defs/count"},
@@ -1638,8 +1633,7 @@
             },
             "facts": {
               "type": "object",
-              "required": ["N", "H", "R", "O", "C", "L", "S"],
-              "additionalProperties": false,
+              "required": ["N", "H", "C", "L", "S"],
               "properties": {
                 "N": {"$ref": "#/$defs/resultCounts"},
                 "H": {"$ref": "#/$defs/resultCounts"},
@@ -1657,7 +1651,6 @@
         "shortlist": {
           "type": "object",
           "required": ["servers", "remotes"],
-          "additionalProperties": false,
           "properties": {"servers": {"$ref": "#/$defs/count"}, "remotes": {"$ref": "#/$defs/count"}}
         }
       },
@@ -1673,7 +1666,10 @@
               "oauth": {"not": {"type": "null"}},
               "read": {"not": {"type": "null"}},
               "notRead": {"not": {"type": "null"}},
-              "facts": {"properties": {"R": {"type": "object"}, "O": {"type": "object"}}}
+              "facts": {
+                "properties": {"R": {"type": "object"}, "O": {"type": "object"}},
+                "required": ["R", "O"]
+              }
             }
           }
         }

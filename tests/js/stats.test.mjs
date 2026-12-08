@@ -40,6 +40,17 @@ test("a missing value is a gap, not a zero", () => {
   assert.equal(nearest(g.points, g.points[1].x + 1), 2);
 });
 
+test("only runs' rows are drawn, and only counts", () => {
+  const data = series(4);
+  data.rows[0].source = "backfill";
+  delete data.rows[1].source;
+  data.rows[2].active.auth.oauth = -1;
+  data.rows[3].active.auth.oauth = 1.5;
+  const rows = parseHistory(data);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(valuesOf(rows, "auth", "oauth"), [null, null]);
+});
+
 test("every group has a label for every key in both languages", () => {
   for (const lang of ["en", "ja"]) {
     assert.deepEqual(Object.keys(CATALOGUES[lang].stats.registration), GROUPS.registration.keys, lang);
