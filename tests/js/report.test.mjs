@@ -54,6 +54,28 @@ test("a URL too long for GitHub's address is left out rather than cut", () => {
   const filled = params(judgementReportURL("com.example/mcp", long));
   assert.equal(filled["server-name"], "com.example/mcp");
   assert.ok(!("remote-url" in filled));
+  assert.equal(filled.title, "Wrong judgement: com.example/mcp");
+});
+
+test("a long name leaves the form openable: the title goes first, then the name", () => {
+  // The name is in the address twice, and non-ASCII takes nine characters each.
+  const once = `jp.example/${"あ".repeat(400)}`;
+  const never = `jp.example/${"あ".repeat(1000)}`;
+  for (const url of [undefined, "https://h.example/mcp"]) {
+    const address = judgementReportURL(once, url);
+    assert.ok(address.length <= 6000);
+    assert.equal(params(address)["server-name"], once);
+    assert.ok(!("title" in params(address)));
+    assert.equal(params(address)["remote-url"], url);
+    assert.deepEqual(params(judgementReportURL(never, url)), { template: "wrong-judgement.yml" });
+  }
+});
+
+test("where the title or the remote URL would fit but not both, the remote URL stays", () => {
+  const name = `com.example/${"a".repeat(2500)}`;
+  const url = `https://h.example/${"b".repeat(1500)}`;
+  const filled = params(judgementReportURL(name, url));
+  assert.deepEqual(filled, { template: "wrong-judgement.yml", "server-name": name, "remote-url": url });
 });
 
 test("the fields the link fills are inputs of the form", () => {
