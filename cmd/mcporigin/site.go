@@ -35,7 +35,7 @@ const siteOrigin = "https://mcporigin.dev"
 // sitemapPages are the static pages in the sitemap, as English paths; each is listed in both
 // languages (Japanese under /ja/), as are the pages of the indexable servers (head.go). 404.html
 // is not a page.
-var sitemapPages = []string{"/", "/facts/", "/docs/"}
+var sitemapPages = []string{"/", "/facts/", "/docs/", "/stats/"}
 
 // maxSitemapURLs is the protocol's limit for one sitemap.
 const maxSitemapURLs = 50000

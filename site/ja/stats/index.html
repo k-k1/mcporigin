@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>判定結果の推移 · mcporigin</title>
+<meta name="description" content="公式 MCP Registry のリモート MCP サーバーがどう変わってきたか。分類・認証方式・OAuth クライアント登録の推移を、mcporigin の公開ごとに 1 点で示します。">
+<meta name="color-scheme" content="light dark">
+<link rel="alternate" hreflang="en" href="https://mcporigin.dev/stats/">
+<link rel="alternate" hreflang="ja" href="https://mcporigin.dev/ja/stats/">
+<link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/stats/">
+<link rel="canonical" href="https://mcporigin.dev/ja/stats/">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/stats.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">グラフへ移動</a>
+<header class="site">
+  <a class="brand" href="/ja/">mcporigin</a>
+  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/">JSON の使い方</a> <a href="/ja/stats/" aria-current="page">推移</a> <a class="lang-switch" href="/stats/" hreflang="en" lang="en">English</a></nav>
+  <label class="theme-control" hidden>
+    テーマ
+    <select id="theme">
+      <option value="system">端末設定</option>
+      <option value="light">ライト</option>
+      <option value="dark">ダーク</option>
+    </select>
+  </label>
+</header>
+<main id="main" class="stats-page">
+  <h1>判定結果の推移</h1>
+  <p class="lede">公開のたびに 1 点が増えます。数えているのは、Registry が <code>active</code> としているサーバーのリモートです。数値は <a href="/v0/history.json"><code>/v0/history.json</code></a>（CC0-1.0）にあります。</p>
+  <p>グラフごとに縦軸の目盛りが異なります（いずれも 0 から）。高さではなく、線の形と数値を比べてください。縦の破線は仕様のバージョンが変わった時点です。そこでの段差は、Registry ではなく判定ルールの変更が原因のことがあります。</p>
+  <p id="stats-status" class="muted" aria-live="polite"></p>
+  <ul id="spec-changes" class="muted spec-changes"></ul>
+  <noscript><p>グラフの表示には JavaScript が必要です。数値は <a href="/v0/history.json"><code>/v0/history.json</code></a> にあります。</p></noscript>
+
+  <section aria-labelledby="tiers">
+    <h2 id="tiers">分類</h2>
+    <p>active なリモートの分類ごとの件数です。<a href="/ja/facts/">分類の意味</a>。</p>
+    <div data-chart="tiers"></div>
+  </section>
+
+  <section aria-labelledby="auth">
+    <h2 id="auth">認証方式</h2>
+    <p>認証情報を送らないチェックで分かった <code>auth.kind</code> ごとの、active なリモートの件数です。未チェックのリモートは不明に入ります。</p>
+    <div data-chart="auth"></div>
+  </section>
+
+  <section aria-labelledby="registration">
+    <h2 id="registration">OAuth のクライアント登録</h2>
+    <p>OAuth を使う active なリモートを、認可サーバーが対応する方式で分けた件数です。CIMD（Client ID Metadata Documents）、DCR（Dynamic Client Registration）、両方、どちらもなし、の 4 つです。「どちらもなし」には有効なメタデータがないものも含みます。</p>
+    <div data-chart="registration"></div>
+  </section>
+</main>
+<footer class="site">
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="https://github.com/k-k1/mcporigin/issues/new/choose">訂正を報告する</a></p>
+</footer>
+</body>
+</html>

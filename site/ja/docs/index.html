@@ -19,7 +19,7 @@
 <a class="skip" href="#main">本文へ移動</a>
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
-  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/" aria-current="page">JSON の使い方</a> <a class="lang-switch" href="/docs/" hreflang="en" lang="en">English</a></nav>
+  <nav aria-label="サイト"><a href="/ja/">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/" aria-current="page">JSON の使い方</a> <a href="/ja/stats/">推移</a> <a class="lang-switch" href="/docs/" hreflang="en" lang="en">English</a></nav>
   <label class="theme-control" hidden>
     テーマ
     <select id="theme">
@@ -42,6 +42,7 @@
       <li><a href="#search">検索する</a></li>
       <li><a href="#answers">レスポンスの例</a></li>
       <li><a href="#static">lookup を使わずに取得する（シャード）</a></li>
+      <li><a href="#history">件数の推移</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
       <li><a href="#shortlist">主要サービスの一覧とバッジ</a></li>
@@ -190,6 +191,17 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
+  <h2 id="history">件数の推移</h2>
+  <p><strong>呼び出し:</strong> <code>GET /v0/history.json</code>。 公開 1 回につき 1 行の件数を、古い順に持っています（CC0-1.0）。<a href="/ja/stats/">推移のページ</a>はこれをグラフにしたものです。</p>
+<pre><code>curl -s https://mcporigin.dev/v0/history.json \
+  | jq -r '.rows[] | [.generatedAt, .specVersion, .active.tiers["first-party"], .active.auth.oauth] | @tsv'</code></pre>
+  <p><strong>読むところ:</strong> <code>rows[]</code>。 <code>source</code>（<code>run</code> は、フィードを公開した実行が数えた行）、<code>generatedAt</code>、<code>specVersion</code>、<code>overlayCommit</code>、Registry のステータス別の <code>servers</code> と <code>remotes</code>、<code>shortlist</code>（公開しなかった回にはありません）。<code>active</code> の下は active なサーバーのリモートの件数で、<code>tiers</code>、<code>unconfirmedBy</code>、<code>auth</code>、<code>oauth</code>（<code>metadataValid</code>、<code>s256</code>、<code>registration</code>）、<code>facts</code>（判定項目ごとの結果）、<code>read</code>、<code>notRead</code> があります。</p>
+  <ul>
+    <li>行は末尾に追加するだけで、過去の行を計算し直すことはありません。行の間で <code>specVersion</code> が変わっていたら、段差は Registry ではなく判定ルールの変更によるかもしれません。</li>
+    <li>1 行は 1 日ではなく実行 1 回分です。手動で実行すれば行が増え、失敗した回は抜けます。記録は、このファイルを最初に書いた実行から始まります。</li>
+    <li>件数だけで、サーバー名・ドメイン・順位は含みません。サーバーごとの最新データは下のファイルにあります。</li>
+  </ul>
+
   <h2 id="files">ファイル一覧</h2>
   <div class="table-wrap">
   <table>
@@ -204,6 +216,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補（サイトでの名前は<em>主要サービス</em>）。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
+      <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
     </tbody>
   </table>

@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.13-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.14-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -509,6 +509,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
 | `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3), and `shortlist`, the size of `shortlist.json` in the same shape, when one is published. No other file carries any of them: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
 | `/v0/shortlist.json` | The remotes worth showing first (`$defs/shortlist`, see Shortlist): `{info, prominence, servers}`, each server with `name`, `version`, `title`, `websiteUrl` and its listed remotes, each as in the catalog with `listedBy`: `{"organisation": "<id>"}` or `{"prominence": {"source", "domain", "top"}}`. Absent when there is no usable prominence list. |
+| `/v0/history.json` | One row of aggregates for each run (`$defs/history`, see History). Not written by `publish`: it is carried on from the one published before. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -770,6 +771,58 @@ gzipped); the by-url shards 5.8 MiB in all, the largest 0.33 MiB. The files are 
 compressed: the host compresses on the fly. `/v0/origin.json` states these sizes (`catalog[].bytes`
 and `notable.bytes`), so that no page needs to repeat a figure that would go stale.
 
+### History
+
+`/v0/history.json` is a series of aggregates, one row for each run, so that a change over time can
+be seen without keeping the daily feeds. It is dedicated to the public domain like the rest of the
+feed: `{historyVersion, license, source, rows}`, with `historyVersion` 1, `license` `CC0-1.0` and
+`source` the Registry. `rows` are in the order of their `generatedAt`, strictly increasing.
+
+A row is computed from the publication it describes. It holds counts only: no server, host or
+domain, and no rank or bucket of a prominence list.
+
+| Field | What |
+|---|---|
+| `source` | How the row was made. `run`: by the run that published what it counts, the only kind there is now. Others may be added, and a client ignores or sets apart a kind it does not know. |
+| `runId` | The workflow run that made a `run` row. Absent when it was not made by a workflow. |
+| `generatedAt`, `specVersion` | The publication's, as in its info. |
+| `overlayCommit` | The overlay's git commit, when known. |
+| `servers`, `remotes` | The publication's servers, and their `streamable-http` remotes, by the server's Registry status: `active`, `deprecated`, `deleted`, and `other` (any other status, or none). |
+| `active` | The remotes of `active` servers only, as the fields below. |
+| `active.tiers` | By tier. |
+| `active.unconfirmedBy` | The `unconfirmed` ones by `unconfirmedBy`. |
+| `active.auth` | By `auth.kind`. |
+| `active.oauth` | Of those whose `auth.kind` is `oauth`: `metadataValid` and `s256`, how many have it true; `registration`, each remote once, as `cimd` (only), `dcr` (only), `both` or `none`, which includes those with no valid metadata. |
+| `active.facts` | By letter (`N`, `H`, `R`, `O`, `C`, `L`, `S`), the number of each result (`pass`, `fail`, `unknown`, `n/a`). |
+| `active.read`, `active.notRead` | The remotes with a reading in the publication, and without. |
+| `shortlist` | `servers` and `remotes` of `shortlist.json`. Absent when the publication has none, which is not a shortlist of zero. |
+
+A `run` row has every field above; only `runId`, `overlayCommit` and `shortlist` can be absent, as
+described. `$defs/history` of the schema is what a series is held to before it is carried on or
+published; keys it does not name, in any object of a row, are kept as they are.
+A row of a later kind made without readings has `null` (or no field) where it could not compute: in
+`active.tiers`, `unconfirmedBy`, `auth`, `oauth`, `read`, `notRead` and the facts `R` and `O`. `null`
+is not zero.
+
+**Append-only.** A run takes the published series, adds its own row at the end and publishes the
+result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
+what the rules of its `specVersion` made of the Registry then, so a step where `specVersion` changes
+can come from the rules, not the Registry. A publication whose `generatedAt` is not later than the
+last row's adds nothing. A run has at most one row (a series with two of one `runId` is not valid): another attempt
+of a run whose row is published fails, so that the published feed stays the one the row counts, while one whose earlier attempt did
+not publish adds its row. Only a 404 for the published series starts a new one: when it cannot be
+read for any other reason, or does not validate, the run fails and deploys nothing, and so does one
+whose series would be shorter than the published one or would change a row of it. Just before the
+deploy that is checked against the custom domain and against the files of the production deployment
+itself; when the host cannot say which that is, or it cannot be read, nothing is deployed. The file is served
+with `Cache-Control: no-store`, and a run ends only when the new series is what is served. Each run
+also keeps the series as a workflow artifact, from which it can be restored.
+
+A run is not a day: a run started by hand adds a row too, and a failed run leaves a gap. The series
+starts with the first run that wrote it; earlier publications were not kept, and the measurements in
+this document are not part of it. Fields may be added to later rows, and a client ignores those it
+does not know; `historyVersion` changes when a field is removed or changes meaning.
+
 ### Versions
 
 `schemaVersion` changes when a field is removed or changes meaning; adding an optional field does
@@ -811,6 +864,9 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Adding `/v0/history.json` (spec `0.14-draft`) added a file and changed no existing field, fact or
+tier, so `schemaVersion` stays 3.
 
 Shared platforms on an organisation's domain (spec `0.12-draft`) changed values, not fields:
 `hostDomain` and `issuerDomain` of a customer's host name the customer's domain, and the facts and

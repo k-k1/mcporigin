@@ -222,8 +222,8 @@ func TestAssembleWritesTheSitemap(t *testing.T) {
 		}
 	}
 	wantLocs := []string{
-		"https://mcporigin.dev/", "https://mcporigin.dev/facts/", "https://mcporigin.dev/docs/",
-		"https://mcporigin.dev/ja/", "https://mcporigin.dev/ja/facts/", "https://mcporigin.dev/ja/docs/",
+		"https://mcporigin.dev/", "https://mcporigin.dev/facts/", "https://mcporigin.dev/docs/", "https://mcporigin.dev/stats/",
+		"https://mcporigin.dev/ja/", "https://mcporigin.dev/ja/facts/", "https://mcporigin.dev/ja/docs/", "https://mcporigin.dev/ja/stats/",
 	}
 	if !slices.Equal(locs, wantLocs) {
 		t.Errorf("urls %v, want exactly %v", locs, wantLocs)

@@ -17,9 +17,9 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.13-draft`. The feed and the website are live at
-> https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`
-> and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
+> Status: **early**, specification `0.14-draft`. The feed and the website are live at
+> https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
+> `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
 Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applications](https://zenn.dev/kk1/articles/07e2e6b9eb04e4) — why it exists and how it checks who runs a server.
 
@@ -40,8 +40,8 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms kept off the shortlist |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `site` (combine `site/` and `public/` into `dist/`) |
-| [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean and how to use the JSON, by task. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `site` (combine `site/` and `public/` into `dist/`) |
+| [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
 
@@ -68,6 +68,10 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   each with why it is listed (`listedBy`). Prominence selects and orders; it never changes a tier;
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
   parts and sizes `notable.json` and `shortlist.json`, and the schema.
+
+`mcporigin history` then writes `v0/history.json`: one row of counts for each run, appended to the
+series that is live, which is the only lasting copy of it (the run commits nothing; see Deploying).
+`SPEC.md` (History) has its rules.
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -98,7 +102,7 @@ lookup; the docs read their sizes and counts from `v0/origin.json`, never from t
 `mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both, and
 writes two things itself: `dist/server-head/<3 hex>.json`, what the server pages' tags are made of
 (4,096 small files keyed by the first three hex digits of the SHA-256 of the name; the website's own,
-not part of the feed), and `dist/sitemap.xml`: the home, facts and docs pages and the indexable
+not part of the feed), and `dist/sitemap.xml`: the home, facts, docs and stats pages and the indexable
 servers' pages, in both languages as absolute URLs with their `hreflang` alternates, and `lastmod`
 the publication's `generatedAt`.
 
@@ -138,8 +142,43 @@ script or stylesheet goes missing during a deployment.
 `wrangler` compiles `functions/` from the directory it runs in, so run it from the repository
 root. The Functions' tests need Node 22.7 or later: `go test ./cmd/mcporigin` publishes a small
 feed and runs them. The daily (or manually dispatched) run on the default branch deploys `dist/` to the `mcporigin`
-Pages project with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; where they are
+Pages project with the `PAGES_DEPLOY_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; where they are
 not set (a fork, say), it builds but does not deploy.
+
+## Deploying
+
+The live `v0/history.json` is the only lasting copy of the series, so a deploy without it loses the
+series: the next run finds a 404 and starts a new one.
+
+**Before the first run with the history** (once, by the repository's owner):
+
+1. Create a new Cloudflare API token ("Cloudflare Pages: Edit" on the one account) and save it as
+   the repository secret `PAGES_DEPLOY_TOKEN`.
+2. Delete the secret `CLOUDFLARE_API_TOKEN`, and revoke the old token in Cloudflare. A re-run of a
+   run from before the history uses that run's commit and workflow, which read the old name and
+   would deploy a site without the series. Never create a secret of that name again.
+3. After that first run, check that `curl -sI https://mcporigin.dev/v0/history.json` says
+   `cache-control: no-store` and no `cf-cache-status: HIT`. A cache rule of the zone that stores the
+   file whatever its headers must bypass this path.
+
+Until step 1 is done, a run on this repository fails at the deploy step.
+
+Just before deploying, a run checks its series against the custom domain and against the production
+deployment's own `*.pages.dev` URL, which it asks the Pages API for. It deploys nothing when that
+cannot be read, so the project's deployment URLs must stay readable without signing in (no
+Cloudflare Access in front of them).
+
+**Do not roll the Pages project back** to a deployment from before the history, or to any older one
+without need: it serves an older series or none, and the next run carries that on. To recover, before
+the next run:
+
+- roll the project forward to the latest deployment whose `v0/history.json` has the whole series; or,
+  if there is none, download the `data-<attempt>` artifact of the last good run (kept 14 days),
+  unpack `dist.tar.gz`, replace `dist/v0/history.json` with the newest good copy (the
+  `history-<attempt>` artifacts are kept 90 days) and run, from the repository root,
+  `npx wrangler@4 pages deploy dist --project-name mcporigin --branch main`.
+
+A run that fails with "this run's row is already published" was a re-run: start a new run instead.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`

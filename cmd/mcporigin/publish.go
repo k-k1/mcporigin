@@ -36,6 +36,8 @@ func runPublish(args []string) error {
 	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the ranked first-party domains that are not overlay organisations yet")
 	declPath := fs.String("declined", "overlay/declined.json", "reviewed domains that are not an organisation, left out of the candidates")
 	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
+	rowPath := fs.String("history-row", "data/history-row.json", "where to write this publication's aggregates, which history appends to the series")
+	runID := fs.String("run-id", os.Getenv("GITHUB_RUN_ID"), "the workflow run, recorded in the history row")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
 	_ = fs.Parse(args)
 
@@ -87,6 +89,12 @@ func runPublish(args []string) error {
 	fmt.Fprintf(os.Stderr, "publish: %d servers in %s\n", len(servers), *out)
 	if sl != nil {
 		fmt.Fprintf(os.Stderr, "publish: shortlist of %d servers\n", len(sl.Servers))
+	}
+	// Not a warning: a run whose row is missing must not look like a complete one.
+	row := feed.Summarize(info, servers, sl)
+	row.RunID = *runID
+	if err := writeJSON(*rowPath, row); err != nil {
+		return fmt.Errorf("history row: %w", err)
 	}
 	// For a reviewer, like the shared platform candidates below: failing to write them is a warning.
 	written := false

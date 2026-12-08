@@ -383,6 +383,34 @@ code.nowrap, code .nowrap { white-space: nowrap; }
   .prose th[scope="row"] { display: block; padding-bottom: 0; border: 0; }
 }
 
+/* The stats page (/stats/): a panel per series, each section with its data table. */
+.stats-page section { margin-top: 2.5rem; }
+.stats-page section h2 { margin-top: 0; }
+.stats-page > p { max-width: 46rem; }
+.spec-changes { padding-left: 1.25rem; font-size: 0.9rem; }
+.spec-changes:empty { display: none; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 0.75rem; }
+.chart-panel { margin: 0; min-width: 0; padding: 0.6rem 0.75rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.chart-panel h3 { margin: 0; font-size: 0.95rem; }
+.chart-panel .readout { margin: 0 0 0.25rem; font-size: 0.85rem; }
+.chart-panel .readout strong { font-size: 1.15rem; }
+.chart-panel svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; }
+.chart-panel svg:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.chart-panel svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-panel .grid { stroke: var(--border); stroke-width: 1; }
+.chart-panel .axis { stroke: var(--control); stroke-width: 1; }
+.chart-panel .cross { stroke: var(--control); stroke-width: 1; }
+.chart-panel .spec-mark { stroke: var(--notice-border); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart-panel .series { fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-panel .dot { fill: var(--link); stroke: var(--card); stroke-width: 2; }
+.chart-data { margin-top: 0.6rem; }
+.chart-data summary { width: fit-content; color: var(--link); cursor: pointer; font-weight: 600; padding-block: 0.4rem; }
+.chart-data .table-wrap { max-height: 24rem; overflow: auto; }
+.chart-data table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+.chart-data th, .chart-data td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.chart-data tbody th { font-weight: 500; }
+.chart-data .num { text-align: right; font-variant-numeric: tabular-nums; }
+
 /* The check box on the home page. */
 .check-result:not(:empty) { margin-top: 0.75rem; }
 .problem { padding: 0.6rem 0.8rem; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); }

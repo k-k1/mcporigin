@@ -72,7 +72,7 @@ func TestPublishWritesPlatformCandidates(t *testing.T) {
 		"-registry", reg, "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
-		"-platform-candidates", out,
+		"-platform-candidates", out, "-history-row", filepath.Join(dir, "history-row.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,7 @@ func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"),
 		"-platform-candidates", dir, // a directory
+		"-history-row", filepath.Join(dir, "history-row.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -249,6 +250,7 @@ func TestPublishOverlayCandidates(t *testing.T) {
 			"-registry", path("registry.json"), "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
 			"-readings", path("readings.json"), "-prominence", list, "-declined", declined,
 			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"),
+			"-history-row", path("history-row.json"),
 		}
 	}
 	read := func(p string) string {

@@ -248,6 +248,22 @@ export default {
     onlyStreamable: "mcporigin judges streamable-http remotes only.",
   },
 
+  stats: {
+    registration: { cimd: "CIMD only", dcr: "DCR only", both: "CIMD and DCR", none: "Neither" },
+    summary: (n, first, last) =>
+      n === 1 ? `1 publication so far, of ${first}. Lines appear from the second one.` : `${n.toLocaleString("en")} publications, from ${first} to ${last}.`,
+    none: "No history has been published yet.",
+    couldNotLoad: (message) => `Could not load the history: ${message}`,
+    at: (time, spec) => `${time} · spec ${spec}`,
+    chartLabel: (name, first, firstTime, last, lastTime, n) =>
+      n === 1 ? `${name}: ${last} on ${lastTime}. One publication.` : `${name}: ${first} on ${firstTime}, ${last} on ${lastTime}. ${n} publications.`,
+    table: "Data table",
+    published: "Published",
+    spec: "Spec",
+    noValue: "no data",
+    specChange: (time, from, to) => `${time}: spec ${from} → ${to}`,
+  },
+
   docs: {
     parts: ["part", "parts"],
     catalogTotal: (parts, partWord, servers, size) => `${parts.toLocaleString("en")} ${partWord} of ${servers.toLocaleString("en")} servers, ${size}`,
