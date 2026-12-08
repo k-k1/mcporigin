@@ -111,7 +111,8 @@ in the tags only when every judged remote is first-party. Only the servers of th
 relative to an organisation are. Every other server page says `noindex` and keeps its preview tags,
 and a name the publication does not have answers 404 with `noindex`. Without a name, with a shard
 that cannot be read, or over the host's daily Function limit (the project fails open), the static
-page is served as it is.
+page is served as it is. It says `noindex` itself, since it cannot tell which server is asked for:
+a listed server crawled in that state reads as `noindex` until it is crawled again.
 
 Search engines: every static page but the server pages names itself in its own language as
 `rel="canonical"` (one file serves every `?name=`, so a static canonical would call every server

@@ -643,6 +643,16 @@ func TestServerPagesHaveNoCanonical(t *testing.T) {
 		if got := readFacts(t, rel).canonical; len(got) != 0 {
 			t.Errorf("%s has canonical %v: the Function writes each server's own", rel, got)
 		}
+		// Served as it is when the Function cannot answer, so it must not get any server listed.
+		var robots []string
+		walk(parseRepoHTML(t, rel), func(n *html.Node) {
+			if n.Data == "meta" && mustAttr(n, "name") == "robots" {
+				robots = append(robots, mustAttr(n, "content"))
+			}
+		})
+		if !slices.Equal(robots, []string{"noindex"}) {
+			t.Errorf("%s: robots meta %v, want noindex", rel, robots)
+		}
 	}
 	scripts, _ := filepath.Glob(filepath.Join("..", "..", "site", "assets", "*.js"))
 	for _, f := range scripts {

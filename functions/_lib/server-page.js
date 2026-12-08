@@ -7,7 +7,6 @@ import { CATALOGUES, pathFor } from "../../site/assets/i18n/index.js";
 import { SECURITY_HEADERS } from "./http.js";
 
 const ORIGIN = "https://mcporigin.dev";
-const MAX_NAME = 256;
 const MAX_TITLE = 80; // of the publisher's title, so that the tier after it still shows
 const FACTS = ["N", "H", "R", "O", "C", "L", "S"];
 // Every tier of a server is named, the one to heed first.
@@ -43,15 +42,25 @@ async function headShard(name) {
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+const optional = (v, type) => v === undefined || typeof v === type;
+
+// What the page needs of an entry, as head.go writes it. Not a check of every value.
+const isEntry = (s) =>
+  isObject(s) && optional(s.t, "string") && optional(s.d, "string") && optional(s.s, "string") && optional(s.i, "boolean") &&
+  Array.isArray(s.r) &&
+  s.r.every((r) => isObject(r) && typeof r.tier === "string" && optional(r.rel, "string") && optional(r.why, "string") && isObject(r.facts) && Number.isInteger(r.n));
+
 // The server's entry, null when the publication has none of the name. Throws when it cannot be
-// told, which is not the same.
+// told, which is not the same. The name is matched exactly, however long: the feed sets no limit,
+// and what head.go indexes must be found.
 async function readHead(env, origin, name) {
-  if (name.length > MAX_NAME) return null;
   const res = await env.ASSETS.fetch(new Request(new URL(`/server-head/${await headShard(name)}.json`, origin)));
   if (!res.ok) throw new Error(`head shard: HTTP ${res.status}`);
   const doc = await res.json();
   if (!isObject(doc?.servers)) throw new Error("head shard: no servers");
-  return Object.hasOwn(doc.servers, name) ? doc.servers[name] : null;
+  if (!Object.hasOwn(doc.servers, name)) return null;
+  if (!isEntry(doc.servers[name])) throw new Error("head shard: a broken entry");
+  return doc.servers[name];
 }
 
 const label = (t, tier) => (Object.hasOwn(t.tiers, tier) ? t.tiers[tier] : String(tier));
@@ -100,7 +109,7 @@ export function headOf(lang, name, server) {
     meta("name", "twitter:title", title),
     meta("name", "twitter:description", description),
   ].filter(Boolean);
-  return { title, tags: tags.join("\n") };
+  return { title, tags: tags.join("\n"), query };
 }
 
 /** summaryOf is the classification as plain HTML, which the page's script replaces. */
@@ -128,16 +137,20 @@ export function summaryOf(lang, name, server) {
   ].join("");
 }
 
-// The static page's title and alternates give way to the server's; the summary goes in front of
-// "Loading…". The replacements are functions, so that "$&" in a publisher's text stays text.
-function render(template, { title, tags, body }) {
-  const marks = [/<title>[^<]*<\/title>/, /<\/head>/, /<div id="server"[^>]*>/];
+// The static page says noindex, so that nothing it stands in for gets listed; its title, robots
+// tag, alternates and "Loading…" give way to the server's. The language switch keeps the name, for
+// a reader without scripts. The replacements are functions, so that "$&" in a publisher's text
+// stays text.
+function render(template, { title, tags, body, query = "" }) {
+  const marks = [/<title>[^<]*<\/title>/, /<\/head>/, /(<div id="server"[^>]*>)\s*<p class="status">[^<]*<\/p>/];
   if (!marks.every((m) => m.test(template))) throw new Error("the page lacks a place for the tags");
   return template
     .replace(/<link rel="alternate" hreflang="[^"]*" href="[^"]*"\s*\/?>\s*/g, "")
+    .replace(/<meta name="robots" content="noindex"\s*\/?>\s*/, "")
+    .replace(/(<a class="lang-switch" href="[^"?]*)"/, (_, start) => `${start}${escape(query)}"`)
     .replace(marks[0], () => `<title>${escape(title)}</title>`)
     .replace(marks[1], () => `${tags}\n</head>`)
-    .replace(marks[2], (open) => open + body);
+    .replace(marks[2], (_, open) => open + body);
 }
 
 // What the host would have answered, with the headers _headers does not give a Function's answer.
@@ -149,8 +162,8 @@ async function passThrough(context) {
 }
 
 /** serverPage answers /server/?name= (and /ja/server/). Anything it cannot answer, a request
- * without a name or a shard that cannot be read, gets the static page as before; a name the
- * publication does not have gets the page with 404 and noindex. */
+ * without a name or a shard that cannot be read, gets the static page, which says noindex; a name
+ * the publication does not have gets the page with 404 and noindex. */
 export async function serverPage(context, lang) {
   const { request, env } = context;
   const url = new URL(request.url);

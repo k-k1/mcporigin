@@ -67,10 +67,15 @@ test("a listed server's page carries its own tags in both languages", options, a
   assert.match(html, /relative to <strong>Notion<\/strong>/);
   assert.match(html, /N Namespace: <span lang="en">pass<\/span>/);
   assert.match(html, /<script type="module" src="\/site-assets\/[0-9a-f]+\/server\.js">/);
+  assert.ok(!html.includes('class="status"'), "no Loading… is left under the summary");
+  assert.match(html, /<a class="lang-switch" href="\/ja\/server\/\?name=com\.notion%2Fmcp"/);
 
   const japanese = (await page("com.notion/mcp", "ja")).html;
   assert.equal(titleOf(japanese), "Notion (com.notion/mcp) — 未確認、ファーストパーティ（基準: Notion） · mcporigin");
   assert.deepEqual(links(japanese, "canonical"), [[undefined, jaURL]]);
+  assert.equal(content(japanese, "robots"), null);
+  assert.ok(!japanese.includes('class="status"'));
+  assert.match(japanese, /<a class="lang-switch" href="\/server\/\?name=com\.notion%2Fmcp"/);
   assert.deepEqual(links(japanese, "alternate"), alternates);
   assert.equal(content(japanese, "og:locale"), "ja_JP");
 
@@ -129,18 +134,52 @@ test("a name the publication does not have is a 404 that is not indexed", option
     assert.deepEqual(links(html, "canonical"), []);
     assert.deepEqual(links(html, "alternate"), []);
     assert.ok(!html.includes("alert(1)"), "the request is not echoed");
+    assert.ok(!html.includes('class="status"'));
   }
 });
 
-test("without a name, or without a readable shard, the page is the static one", options, async () => {
-  const plain = await asset("/server/").then((r) => r.text());
-  assert.equal((await get("/server/")).html, plain);
-  const broken = { ASSETS: { fetch: async (req) => (req.url.includes("server-head") ? new Response("<html>", { status: 404 }) : env.ASSETS.fetch(req)) } };
-  const { res, html } = await get("/server/?name=com.notion%2Fmcp", { assets: broken });
-  assert.equal(res.status, 200);
-  assert.equal(html, plain);
+// The head shards answered with something else than they hold.
+const shards = (answer) => ({ ASSETS: { fetch: async (req) => (req.url.includes("server-head") ? answer() : env.ASSETS.fetch(req)) } });
+
+test("without a name, or without a readable shard, the page is the static one, which is noindex", options, async () => {
+  const entry = { r: [{ tier: "warning", facts: {}, n: 1 }] };
+  const json = (doc) => () => Response.json(doc);
+  const holding = (value) => json({ servers: { "com.notion/mcp": value } });
+  const broken = [
+    () => new Response("<html>", { status: 404 }),
+    () => new Response('{"servers":'),
+    json({}),
+    json({ servers: [] }),
+    holding(null),
+    holding("x"),
+    holding({}),
+    holding({ ...entry, i: "false" }),
+    holding({ ...entry, t: 1 }),
+    holding({ r: [null] }),
+    holding({ r: [{ tier: "warning", n: 1 }] }),
+  ];
+  for (const path of ["/server/", "/ja/server/"]) {
+    const plain = await asset(path).then((r) => r.text());
+    assert.match(plain, /<meta name="robots" content="noindex"\/?>/);
+    assert.ok(plain.includes('class="status"'));
+    assert.equal((await get(path)).html, plain);
+    for (const [at, answer] of broken.entries()) {
+      const { res, html } = await get(`${path}?name=com.notion%2Fmcp`, { assets: shards(answer) });
+      assert.equal(res.status, 200, `broken shard ${at}`);
+      assert.equal(html, plain, `broken shard ${at}`);
+    }
+  }
+  const sound = await get("/server/?name=com.notion%2Fmcp", { assets: shards(holding(entry)) });
+  assert.match(titleOf(sound.html), / — warning · mcporigin$/);
   const head = await get("/server/?name=com.notion%2Fmcp", { method: "HEAD" });
   assert.equal(head.html, "");
+});
+
+test("a long name is found as the generator wrote it", options, async () => {
+  const name = `com.long/${"n".repeat(300)}`;
+  const { res, html } = await page(name);
+  assert.equal(res.status, 200);
+  assert.ok(titleOf(html).startsWith(`${name} — `));
 });
 
 // _headers does not apply to a Function's response, so the Functions repeat it.

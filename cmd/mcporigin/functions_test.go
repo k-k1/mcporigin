@@ -67,6 +67,8 @@ func TestFunctions(t *testing.T) {
 		registry.Entry{Name: "com.imposter/notion", Version: "1", Status: "active", Title: "Notion", Description: "imposter words", Remotes: remote("https://notion-mcp.imposter-host.net/mcp")},
 		registry.Entry{Name: "com.gone/mcp", Version: "1", Status: "deleted", Description: "deleted words", Remotes: remote("https://mcp.gone.com/mcp")},
 	)
+	// A name longer than any the Registry is known to take: the feed sets no limit.
+	es = append(es, registry.Entry{Name: "com.long/" + strings.Repeat("n", 300), Version: "1", Status: "active", Remotes: remote("https://mcp.long.com/mcp")})
 	rs := map[string]*reading.Reading{
 		"https://mcp.hostile.com/mcp": {
 			URL: "https://mcp.hostile.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
