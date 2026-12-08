@@ -1,0 +1,61 @@
+name: Add or correct an organisation
+description: An organisation whose domains the overlay should list, or an entry that is wrong.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [overlay](https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json) is maintained by hand. [Its rules](https://github.com/k-k1/mcporigin/blob/main/overlay/README.md) in short:
+
+        - Domains are registrable domains. Never a public suffix or a shared platform, whose subdomains belong to other people.
+        - Every domain needs its own evidence.
+
+        A person reviews each request. Issues are public, so do not include a token, a key or a private address.
+  - type: dropdown
+    id: request
+    attributes:
+      label: Request
+      options:
+        - Add an organisation
+        - Correct an entry
+    validations:
+      required: true
+  - type: input
+    id: organisation
+    attributes:
+      label: Organisation
+    validations:
+      required: true
+  - type: textarea
+    id: domains
+    attributes:
+      label: Domains
+      description: One per line.
+      placeholder: example.com
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence for each domain
+      description: Public pages on the organisation's own domains that show each domain is theirs.
+    validations:
+      required: true
+  - type: textarea
+    id: github
+    attributes:
+      label: GitHub accounts
+      description: Only accounts whose `io.github.<account>` names are the organisation's. Say where GitHub shows the verified badge, or which official page links to the account.
+  - type: textarea
+    id: brands
+    attributes:
+      label: Brand terms
+      description: Names people use for the organisation and its products. Say if one is also an ordinary word.
+  - type: textarea
+    id: other-people
+    attributes:
+      label: Names or pages of other people on these domains
+      description: For example customer subdomains, repositories or spaces.
+  - type: input
+    id: relation
+    attributes:
+      label: Your relation to the organisation

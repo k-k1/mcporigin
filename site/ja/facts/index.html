@@ -41,6 +41,7 @@
       <li><a href="#tiers">判定項目から分類が決まる流れ</a></li>
       <li><a href="#unconfirmed">未確認になる理由（<code>unconfirmedBy</code>）</a></li>
       <li><a href="#auth">クライアントの認証方式（<code>auth.kind</code>）</a></li>
+      <li><a href="#reports">訂正の報告</a></li>
     </ol>
   </nav>
 
@@ -266,12 +267,15 @@
   </div>
   <p><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#authentication">SPEC.md, Authentication</a></p>
 
+  <h2 id="reports">訂正の報告</h2>
+  <p>判定が把握している事実と合わないときは、GitHub の Issue で報告できます（フォームは英語です）。<a href="https://github.com/k-k1/mcporigin/issues/new?template=wrong-judgement.yml">判定の誤り</a>、<a href="https://github.com/k-k1/mcporigin/issues/new?template=overlay-organisation.yml">組織の追加や修正</a>、<a href="https://github.com/k-k1/mcporigin/issues/new?template=shared-platform.yml">共有プラットフォーム</a>の 3 つのフォームがあります。報告は人が確認し、自動で反映されることはありません。オーバーレイやルールの変更は根拠を付けた Pull Request でレビューし、その後の公開データに反映します。Issue は公開されるので、トークン、キー、非公開のアドレスは書かないでください。</p>
+
   <aside class="notice" aria-label="トークンを送る前にもう一度確認する">
     <p><strong>トークンの送り先を決めるクライアントは、サインインの時点でもう一度確認してください。</strong>フィードは過去のチェック結果です（日時は <code>readAt</code>）。確認方法は <a href="/ja/docs/#meaning">JSON の使い方</a> にあります。</p>
   </aside>
 </main>
 <footer class="site">
-  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="/ja/docs/">JSON の使い方</a></p>
+  <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="/ja/docs/">JSON の使い方</a> / <a href="https://github.com/k-k1/mcporigin/issues/new/choose">訂正を報告する</a></p>
 </footer>
 </body>
 </html>

@@ -211,6 +211,14 @@ export default {
     endpoints: (n) => `${n} ${n === 1 ? "endpoint" : "endpoints"}`,
   },
 
+  // The links to the issue forms (report.js). The two hidden endings tell the links apart for a
+  // screen reader.
+  report: {
+    link: "Is this wrong? Report it",
+    ofServer: " (this server)",
+    ofEndpoint: " (this endpoint)",
+  },
+
   server: {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "Not found · mcporigin",

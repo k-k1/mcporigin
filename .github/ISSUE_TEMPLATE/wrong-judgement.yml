@@ -1,0 +1,54 @@
+name: A judgement looks wrong
+description: The tier or a fact shown for a server or remote does not match what you know.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        mcporigin compares a server's published name, its host and its OAuth issuer. A mismatch is evidence, not an accusation. The feed holds only what anyone can read without signing in.
+
+        A person reviews each report. Issues are public, so do not include a token, a key or a private address.
+  - type: input
+    id: server-name
+    attributes:
+      label: Server name
+      description: The name in the Official MCP Registry.
+      placeholder: com.example/mcp
+    validations:
+      required: true
+  - type: input
+    id: remote-url
+    attributes:
+      label: Remote URL
+      description: As mcporigin shows it, with hidden parts left as "…". Leave empty if the report is about the whole server.
+      placeholder: https://mcp.example.com/mcp
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier shown
+      options:
+        - First-party
+        - Third-party
+        - Warning
+        - Unconfirmed
+        - Several, or a different problem
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: Facts shown
+      description: The results under "Why" that you disagree with.
+      placeholder: "H fail, L fail"
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you believe is right, and why
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Links to public pages, preferably on the domain in question (documentation that names the endpoint, for example).
+    validations:
+      required: true

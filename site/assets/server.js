@@ -1,6 +1,6 @@
 // One server's page: its entry comes from the by-name shard SPEC.md defines, so a lookup is one
 // small file rather than the whole catalog.
-import { h, fetchJSON, shardOf, remoteBlock, authBadge, tierBadge, formatTime, pagePath } from "./common.js";
+import { h, fetchJSON, shardOf, remoteBlock, authBadge, tierBadge, formatTime, pagePath, reportLink } from "./common.js";
 import { loadShortlist, entryFor } from "./shortlist.js";
 import { pageLang, strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
@@ -99,6 +99,7 @@ function endpointBrowser(server, remotes, dialog, publishedAt) {
       onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index), entryFor(shortlist, server.name, r)?.listedBy) });
     const block = remoteBlock(r, { tag: "div", listedBy: entryFor(shortlist, server.name, r)?.listedBy });
     block.insertBefore(add, block.querySelector("details.why"));
+    block.append(reportLink(server.name, r));
     inspector.replaceChildren(...h("div", {},
       h("h3", { id: "endpoint-title", tabindex: "-1", text: title }),
       info ? h("p", { class: "endpoint-purpose", text: info[pageLang()] }) : null,
@@ -229,6 +230,7 @@ async function main() {
           h("p", { class: "muted", text: T.onlyStreamable }),
           h("ul", {}, others.map((r) => h("li", {}, h("code", { text: r.type }), " ", h("code", { class: "url", text: r.url })))))
       : null,
+    reportLink(s.name),
   ).childNodes);
   root.removeAttribute("aria-live");
   root.after(dialog.element);

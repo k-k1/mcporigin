@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { CATALOGUES, langOf, langOfPath, pathFor, strings } from "../../site/assets/i18n/index.js";
 import { PLACEHOLDER, buildSnippets } from "../../site/assets/snippets.js";
 import { readFileSync } from "node:fs";
-import { authLabel, factsTable, formatBytes, remoteBlock, serverHref, tierBadge, tierLabel, unconfirmedLabel, UNCONFIRMED_BY } from "../../site/assets/common.js";
+import { authLabel, factsTable, formatBytes, remoteBlock, reportLink, serverHref, tierBadge, tierLabel, unconfirmedLabel, UNCONFIRMED_BY } from "../../site/assets/common.js";
 import { createSnippetDialog } from "../../site/assets/snippet-panel.js";
 import { liveText } from "../../site/assets/live.js";
 import { preferredLang } from "../../site/assets/lang.js";
@@ -352,6 +352,22 @@ test("an unconfirmed remote says why, in the page's language, and nothing else d
   const ja = render("ja", () => shown(remoteBlock(unconfirmed("github-namespace"), { open: true })));
   const all = [...ja.text, ...ja.attrs].join("|");
   for (const w of ["GitHub account namespace", "Why it is unconfirmed", "proves which GitHub account"]) assert.ok(!all.includes(w), `ja leaks "${w}"`);
+});
+
+// ---- the report link --------------------------------------------------------------------------
+
+test("the report link reads in the page's language and fills only what the feed publishes", () => {
+  const r = remote({ url: "https://h.example/mcp?token=…" });
+  for (const lang of ["en", "ja"]) {
+    const t = CATALOGUES[lang].report;
+    for (const [target, ending] of [[r, t.ofEndpoint], [null, t.ofServer]]) {
+      const link = render(lang, () => shown(reportLink("com.example/mcp", target)));
+      assert.deepEqual(link.text, [t.link, ending], lang);
+      const query = new URL(link.hrefs[0]).searchParams;
+      assert.equal(query.get("server-name"), "com.example/mcp");
+      assert.equal(query.get("remote-url"), target ? "https://h.example/mcp?token=…" : null);
+    }
+  }
 });
 
 // ---- the check box's "not found" -------------------------------------------------------------

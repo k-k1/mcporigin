@@ -311,6 +311,10 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .endpoint-purpose { margin: 0.3rem 0 0.5rem; }
 .endpoint-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; margin: 0.4rem 0 0.55rem; font-size: 0.85rem; }
 .endpoint-add { margin: 0.65rem 0 0.35rem; scroll-margin-block: 0.5rem; }
+.report { margin: 0.6rem 0 0; font-size: 0.85rem; }
+#server > .report { margin-top: 1.25rem; }
+/* With one endpoint on show, its own link does: the server's would be the same words again. */
+.endpoint-browser.single:has(.report) ~ .report { display: none; }
 
 .prose { max-width: 50rem; }
 .toc ol { columns: 2; padding-left: 1.25rem; }

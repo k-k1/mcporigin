@@ -6,6 +6,7 @@ import { strings, pageLang, pathFor } from "./i18n/index.js";
 import { appliesTo } from "./shortlist.js";
 import { ORG_ICONS } from "./org-icons.js";
 import { endpointFragment } from "./remote-display.js";
+import { judgementReportURL } from "./report.js";
 
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
@@ -281,6 +282,15 @@ export function remoteBlock(remote, opts = {}) {
     h("code", { class: "url", text: remote.url }),
     h("div", { class: "meta" }, readingLine(remote)),
     whyBlock(remote, opts));
+}
+
+/** reportLink is the quiet line that opens the "wrong judgement" issue form for a server, or for
+ * one of its remotes when remote (as the feed publishes it) is given. */
+export function reportLink(name, remote = null) {
+  const t = strings().report;
+  return h("p", { class: "report" },
+    h("a", { href: judgementReportURL(name, remote?.url), rel: "nofollow noopener" },
+      t.link, h("span", { class: "visually-hidden", text: remote ? t.ofEndpoint : t.ofServer })));
 }
 
 /** endorsementNote is the line every result of the check box repeats. */
