@@ -96,7 +96,7 @@ function endpointBrowser(server, remotes, dialog, publishedAt) {
     for (const [index, { button }] of controls) button.setAttribute("aria-pressed", String(index === r.index));
     const title = labels.get(r.index);
     const add = h("button", { class: "primary endpoint-add", type: "button", "aria-haspopup": "dialog", text: S.snippets.heading,
-      onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index)) });
+      onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index), entryFor(shortlist, server.name, r)?.listedBy) });
     const block = remoteBlock(r, { tag: "div", listedBy: entryFor(shortlist, server.name, r)?.listedBy });
     block.insertBefore(add, block.querySelector("details.why"));
     inspector.replaceChildren(...h("div", {},
@@ -233,8 +233,8 @@ async function main() {
   root.after(dialog.element);
   endpoints.revealLinkedEndpoint();
 
-  // The page does not wait for the shortlist: the badge and its reason are added beside the tier
-  // when it is of this publication. Only a first-party remote can be listed, so other pages do not
+  // The page does not wait for the shortlist: the organisation's icon, the badge and its reason are
+  // added to the tier when it is of this publication. Only a first-party remote can be listed, so other pages do not
   // fetch it.
   if (!origin.remotes.some((r) => r.tier === "first-party")) return;
   endpoints.listRemotes(await loadShortlist(shard.info.generatedAt, fetchJSON));

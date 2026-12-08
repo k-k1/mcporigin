@@ -1,0 +1,185 @@
+{
+  "note": "Each icon is the mark of the organisation it is named after and belongs to its owner. It is not covered by this repository's licences (neither Apache-2.0 nor CC0-1.0). It was taken from the source URL, on one of the organisation's own domains, and resized to a 32x32 PNG; nothing else was changed. An owner who wants an icon removed can open an issue at https://github.com/k-k1/mcporigin/issues.",
+  "icons": {
+    "amplitude": {
+      "source": "https://amplitude.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "48x48",
+        "bytes": 15406,
+        "sha256": "8f5622fd15d7b12a1e58ccdd1b6e2c2253dbb434840f1859043af73150f235ae"
+      }
+    },
+    "appsflyer": {
+      "source": "https://www.appsflyer.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "32x32",
+        "bytes": 4286,
+        "sha256": "b07485e6c1bbf309ee9b84ba906c06e2ff045f19f1901ebeee59b6f584c8b7f0"
+      }
+    },
+    "atlassian": {
+      "source": "https://www.atlassian.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "180x180",
+        "bytes": 4757,
+        "sha256": "54a4140b008fed64cbe5a054ae08c39ffafe73cad4ce3cfb2b1b78bb08738781"
+      }
+    },
+    "cloudflare": {
+      "source": "https://www.cloudflare.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "99x96",
+        "bytes": 908,
+        "sha256": "5414bc6e4b3f6e10f99b5d37abf4420da4dcaece66f8f2c08e090e87267adbc5"
+      }
+    },
+    "deepl": {
+      "source": "https://www.deepl.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "256x256",
+        "bytes": 12306,
+        "sha256": "3ad4596ec2678a3eec891689ef105647e8366a78025ec1c224beea19c678bd54"
+      }
+    },
+    "figma": {
+      "source": "https://www.figma.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "64x64",
+        "bytes": 16958,
+        "sha256": "4d654c2215e4221dae039969441be0c739df6ec6f7ccf469b2580af54b5c7c2d"
+      }
+    },
+    "fiverr": {
+      "source": "https://www.fiverr.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "180x180",
+        "bytes": 8229,
+        "sha256": "c9ebc76f318e7fe945418a15aa5d8385ef750fbae18583866d777dd7f6f3097a"
+      }
+    },
+    "github": {
+      "source": "https://github.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "120x120",
+        "bytes": 10942,
+        "sha256": "d1d73228e8af9229326a39b03d88e6f56c336bc3afadee792e54808772e53592"
+      }
+    },
+    "gitlab": {
+      "source": "https://gitlab.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "180x180",
+        "bytes": 7455,
+        "sha256": "b049d4bc0dd9626f31db825d61880737befc7835982586d015bded10b4435460"
+      }
+    },
+    "google": {
+      "source": "https://www.google.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "32x32",
+        "bytes": 5430,
+        "sha256": "6da5620880159634213e197fafca1dde0272153be3e4590818533fab8d040770"
+      }
+    },
+    "huggingface": {
+      "source": "https://huggingface.co/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "256x256",
+        "bytes": 205556,
+        "sha256": "7266292a5073388702cfca169d26766460cb90ba978bacc95c914ad7a5c611cb"
+      }
+    },
+    "jotform": {
+      "source": "https://www.jotform.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "57x57",
+        "bytes": 2334,
+        "sha256": "7560dc4734e7c391ee827afb2298f04473407ad26f96f6c6b59379ca10e97c77"
+      }
+    },
+    "linear": {
+      "source": "https://linear.app/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "48x48",
+        "bytes": 15086,
+        "sha256": "0e05c8b9f5a4a1b7ef3083d57df0184185e748978f93ca5bd94509280f0e918e"
+      }
+    },
+    "nvidia": {
+      "source": "https://www.nvidia.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "48x48",
+        "bytes": 25214,
+        "sha256": "bedcb14e0470ff8abe26405a630e9604ac4fa581b385a7cfb00420c22f541b6e"
+      }
+    },
+    "paypal": {
+      "source": "https://www.paypal.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "32x32",
+        "bytes": 5430,
+        "sha256": "1690c4e20869c3763b7fc111e2f94035b0a7ee830311dd680ac91421daad3667"
+      }
+    },
+    "porkbun": {
+      "source": "https://porkbun.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "128x128",
+        "bytes": 140206,
+        "sha256": "d9d04ef48df9f92785a26b02b338d8b50d0f7c196193ed9c1da20e20e0d86485"
+      }
+    },
+    "stripe": {
+      "source": "https://stripe.com/favicon.ico",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "ICO",
+        "frame": "48x48",
+        "bytes": 15086,
+        "sha256": "50630726cbd85299c64dbb510f051e5d70013abcd620fa2b23be82e618140150"
+      }
+    },
+    "vercel": {
+      "source": "https://vercel.com/apple-touch-icon.png",
+      "retrieved": "2026-12-08",
+      "original": {
+        "format": "PNG",
+        "frame": "180x180",
+        "bytes": 534,
+        "sha256": "527984385aaadb1ee0cebafc3d2c3873fbea854bb41817982d24f0e31b0f931e"
+      }
+    }
+  }
+}

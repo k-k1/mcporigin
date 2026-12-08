@@ -104,12 +104,14 @@ export function createSnippetDialog() {
     onclose: () => { if (opener?.isConnected) opener.focus(); } },
     h("div", { class: "setup-heading" }, title, close), address, tier, body);
 
-  function open(button, serverName, remote, endpointTitle, configName) {
+  // listedBy is the remote's shortlist entry's reason, if any: it gives the organisation's name its
+  // icon under the same condition as on the page (orgIcon), without the badge.
+  function open(button, serverName, remote, endpointTitle, configName, listedBy = null) {
     opener = button;
     title.textContent = S().dialogHeading(endpointTitle);
     address.textContent = remote.url;
     const lines = S().tierLine;
-    tier.replaceChildren(tierBadge(remote));
+    tier.replaceChildren(tierBadge(remote, listedBy, { listed: false }));
     if (Object.hasOwn(lines, remote.tier)) tier.append(" ", h("span", { class: "muted", text: lines[remote.tier] }));
 
     const built = buildSnippets(serverName, remote, undefined, { displayName: endpointTitle, configName });

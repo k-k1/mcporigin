@@ -215,7 +215,7 @@ function catalogRemote(remote, note, listedBy, heading, deprecated) {
   return h("li", { class: "remote" },
     h("div", { class: "remote-header" },
       heading ? h("div", { class: "endpoint-card-address" }, heading, h("code", { class: "url", text: remote.url })) : h("code", { class: "url", text: remote.url }),
-      h("div", { class: "badges" }, tierBadge(remote), listedBadge(remote, listedBy), authBadge(auth, { compact: true }),
+      h("div", { class: "badges" }, tierBadge(remote, listedBy, { listed: false }), listedBadge(remote, listedBy), authBadge(auth, { compact: true }),
         deprecated ? h("span", { class: "badge provider-deprecated", text: T.endpoints.deprecated }) : null)),
     whyBlock(remote, { context, note }));
 }
