@@ -49,6 +49,10 @@ export default {
       label: "GitHub の名前空間",
       meaning: "名前が io.github.<account> です。公開した GitHub アカウントは分かりますが、ホストの運営元は分からず、ホストと比べるドメインもありません（オーバーレイに載っているアカウントは、その組織として判定します）。",
     },
+    "platform-account": {
+      label: "ホスティングのアカウント",
+      meaning: "ホストは名前と合っていますが、ホスティングサービスのアカウント（<account>.workers.dev や <app>.vercel.app など）です。配信しているアカウントは分かりますが、その持ち主は分かりません（オーバーレイに載っているアカウントは、その組織として判定します）。",
+    },
     "not-read": {
       label: "未チェック",
       meaning: "ホストは名前と合っています（または同じ組織のものです）が、まだチェックしていないので OAuth の認可サーバーが分かりません。",
@@ -66,6 +70,7 @@ export default {
     "": "すべての理由",
     "status-not-active": "ステータスが active 以外",
     "github-namespace": "GitHub の名前空間",
+    "platform-account": "ホスティングのアカウント",
     "not-read": "未チェック",
     "issuer-unknown": "認可サーバー不明",
     "host-not-in-namespace": "ホストが名前空間の外",

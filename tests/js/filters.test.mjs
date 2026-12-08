@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chooseReason, chooseTier, fromLink, linkParams, loaded } from "../../site/assets/filters.js";
 
-const KNOWN = ["status-not-active", "github-namespace", "not-read", "issuer-unknown", "host-not-in-namespace"];
+const KNOWN = ["status-not-active", "github-namespace", "platform-account", "not-read", "issuer-unknown", "host-not-in-namespace"];
 const S = (tier = "", why = "", pendingTier = "", pendingWhy = "") => ({ tier, why, pendingTier, pendingWhy });
 
 test("links: a known reason wins over the tier, an unknown one waits and leaves the tier alone", () => {

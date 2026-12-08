@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.12-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.13-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -38,7 +38,9 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   platforms* (`sharedPlatforms`: domains that hand out subdomains to unrelated people without
   being in the PSL) count as private-section suffixes too, so `app.alice.chatgpt.site` has the
   registrable domain `alice.chatgpt.site`, never `chatgpt.site`. A platform's own domain, like a
-  public suffix, has none.
+  public suffix, has none. Where the PSL has a suffix below a platform's domain
+  (`*.compute.amazonaws.com` under `amazonaws.com`), the PSL decides for the names under it: the
+  platform never joins two of the PSL's registrable domains into one.
 - **A shared platform on an organisation's domain** hands out names under a domain the organisation
   keeps using itself. Its listed domain is a zone below the organisation's registrable domain
   (`search.ai.cloudflare.com`) or that domain itself (`typeform.com`). Two kinds of host are not
@@ -57,6 +59,15 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   organisation's domain, when an organisation's whole domain is listed without an `own` host below
   it, when an `own` host is not below one of its entry's domains (or is a listed domain, or within a
   more specific one), and when an `ipWildcard` platform is on an organisation's domain or has `own`.
+- **Platform account**: a host whose registrable domain is directly under a suffix of the PSL's
+  **private section** or under a shared platform, a customer's name on an organisation's domain
+  included (`x.vercel.app`, `app.alice.workers.dev`, `app.alice.chatgpt.site`,
+  `acme.typeform.com`). The domain names an account there, not who holds it. A host under an ICANN
+  suffix or under a suffix the list does not have is not one, and neither is a suffix or a platform's
+  own domain, which has no registrable domain. A host an organisation keeps on its own platform (its
+  listed domain's name, an `own` host) is not one by that platform; where the PSL's private section
+  makes it one all the same (`mcp.acme.vercel.app`), it is, and only O binds it.
+  Every private-section suffix counts (Tiers, Platform accounts).
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
   an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
@@ -148,7 +159,7 @@ The first tier whose condition holds:
 |---|---|
 | `warning` | L fails; or S is `deleted`; or R fails; or the URL is not `https` or its host is an IP literal (a URL with no host, or a variable in the host, is not judged by this rule) |
 | `third-party` | C fails |
-| `first-party` | S is `active`, and either O passes, or N and H pass and R passes or is `n/a` |
+| `first-party` | S is `active`, and either O passes, or N and H pass, R passes or is `n/a`, and the host is not a platform account (Definitions) |
 | `unconfirmed` | anything else: a `deprecated` entry or a remote not yet read lands here only when no condition above holds (L and C need no reading, so an unread remote can be a `warning` or `third-party`) |
 
 A client must show which domain or organisation a `first-party` tier is relative to. The tier
@@ -165,8 +176,9 @@ more reads the facts, which are published. The first that holds, in this order:
 
 | `unconfirmedBy` | Condition |
 |---|---|
-| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass and R passes or is `n/a`), or the namespace is not `io.github.*` (an unread one is `github-namespace`, the next row), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings: another entry publishing the same URL gets it read only when that entry meets every condition there). |
+| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass, R passes or is `n/a` and the host is not a platform account), or the namespace is not `io.github.*` and the remote is not one the `platform-account` row takes (an unread one of these is `github-namespace` or `platform-account`, the next rows), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings: another entry publishing the same URL gets it read only when that entry meets every condition there). |
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
+| `platform-account` | N and H pass, the host is a platform account (Definitions) and O is neither `pass` nor `unknown`: the account is what keeps the namespace from binding the remote, and no reading would make the namespace bind it. Whether or not the remote was read, and whatever its status. An organisation that lists the account binds it through O, and then the first row or `first-party` takes it; unread or without an issuer (O is `unknown`) it is `not-read`, `issuer-unknown` or, unread and never to be read while S is not `pass`, `status-not-active`, like any organisation's remote. See below. |
 | `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable. `readAt` is present only in the first case. |
 | `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or below it but across the line between an organisation and a customer (H), or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
@@ -175,6 +187,8 @@ The order puts first what makes the remote bound but for its status, then the ca
 cannot lift: a `deprecated` remote that is bound is `status-not-active`, and so is one that is
 unread and will stay so (one whose URL is read through another entry is `not-read` until that
 reading is taken); and an `io.github.*` one is `github-namespace` unless O passes for the overlay's account.
+An `io.github.*` namespace has no D and so never meets `platform-account`, and a host outside D, on a
+platform or not, is `host-not-in-namespace`.
 
 **`io.github.*` is not made bindable** (decision 2026-12-06). The namespace proves which GitHub
 account published the entry, not who runs the host, and there is no domain to compare the host with.
@@ -197,6 +211,36 @@ Measured on the same feed (60,835 remotes, 47,524 `unconfirmed`):
 | `issuer-unknown` | 1,870 | 1,870 |
 | `status-not-active` | 21 | 21 |
 
+### Platform accounts
+
+**A namespace does not bind a platform account** (decision 2026-12-08, issue #67). `<account>` on
+`workers.dev` or `vercel.app` proves what `io.github.<account>` proves: which account published and
+serves the entry, not who holds it. The reverse-DNS namespace for such a host is had by serving a file
+on the account's own name, which any account can. So a personal app on a free account was
+`first-party` beside an organisation's server on its own domain. The registrable domain is still the
+account's: ownership, R, C and L are unchanged, so a token from another account fails R, a brand claim
+is `third-party` and a look-alike is `warning`. The overlay is the one exception, as for `github`: an
+organisation that runs servers on an account lists the account's domain (`<account>.workers.dev`, or
+`<account>.chatgpt.site` under a shared platform of no organisation), with evidence, and binds through
+O.
+
+**Every private-section suffix counts**, with no list of those open to the public. The section is where
+a domain's owner says that names below it are other parties'. Rejudged on the registry and readings of
+run 47964639854 (2026-12-08, 62,091 remotes), 80 private suffixes occur in the remotes. One is not
+open to the public: `googleapis.com`, whose 15 remotes in the Registry are Google's, listed by the
+overlay host by host and `first-party` through O, so the rule does not touch them. A new Google host
+is `unconfirmed` until it is listed. A few of the others are second-level domains sold like any domain
+(`us.com`, `ae.org`, `it.com`): 11 remotes that were `first-party` are on those three. Telling them
+apart would take a hand-kept list for little, and the error is towards `unconfirmed`, not `warning`.
+
+Measured on the same data: 542 remotes on 295 accounts moved from `first-party` to `unconfirmed`
+(`first-party` 29,265 to 28,723), and 177 that were `unconfirmed` already changed their reason (153
+from `issuer-unknown`, 15 from `status-not-active`, 9 from `not-read`), so 719 are `platform-account`.
+No other tier moved, no remote of an overlay organisation changed, and with Tranco list `648YX` the
+shortlist (101 servers, 130 remotes) and the overlay candidates (394) are the same. `notable.json`
+holds 29,709 servers, from 30,243. On the read schedule, 711 of the
+36,370 first-party candidates (counted with no readings) become monthly re-reads.
+
 ## Readings
 
 **Which remotes are read.** A remote is read when its server is `active`, its type is
@@ -214,7 +258,8 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
   change both. The limits are per run, not per day: a manual run or a re-run adds to that day's
   readings of a host.
 - A remote that was never read is due; a read one is due again by class: those of an overlay
-  organisation daily, first-party candidates (N and H pass) weekly, the rest monthly.
+  organisation daily, first-party candidates (N and H pass and the host is not a platform account)
+  weekly, the rest monthly.
 - A run takes the due remotes in this order, and fills each host's limit in it: those of an overlay
   organisation (never-read first, then oldest); then every never-read remote, candidates before the
   rest; then the other re-reads, candidates before the rest, oldest first (#41: with class before
@@ -295,9 +340,10 @@ Public Suffix List (`chatgpt.site`). The overlay lists them under `sharedPlatfor
 evidence, and the registrable domain of a tenant is its own subdomain (Definitions), so the
 platform's rank is never lent to it. Tranco may still rank the platform; like a listed public
 suffix, it is then a rank no registrable domain can match. Tranco ranks pay-level domains by the
-PSL, so it never ranks a tenant on its own either. A platform on an organisation's domain differs:
+PSL, so it never ranks a tenant on its own either, and a tenant is not `first-party` relative to its
+namespace in the first place (Tiers, Platform accounts). A platform on an organisation's domain differs:
 the domain is the organisation's registrable domain and keeps its rank, for D on its apex or an own
-host, while a customer's name, as D, has the customer's domain and no rank.
+host, while a customer's name is a platform account.
 
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.
@@ -637,13 +683,13 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 | `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
-| `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
+| `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `platform-account`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
 | `readAt` | When the reading was taken; absent when the remote has not been read. |
 | `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
 
 `relativeTo.registrableDomain` is D's registrable domain (Definitions), computed as everywhere
-else here, overlay shared platforms included: `cloudflare.com` for D `mcp.cloudflare.com`, and
-`alice.chatgpt.site`, never `chatgpt.site`, for a tenant of that platform. It is for a client that
+else here: `cloudflare.com` for D `mcp.cloudflare.com`. A platform account's domain never appears,
+because a namespace does not bind one (Tiers). It is for a client that
 wants its own popularity threshold: it looks this domain up in a list it chooses, under that
 list's licence. Every remote that is `first-party` relative to a domain D that has a registrable
 domain has it, whether or not any list ranks that domain, and no ranking is consulted to compute
@@ -752,6 +798,11 @@ values, not fields: such remotes no longer fail L. `schemaVersion` stays 3.
 Passing C for a `websiteUrl` on a user's page of an organisation's domain (spec `0.11-draft`)
 changed values, not fields: such remotes no longer fail C and take their tier from the other facts.
 `schemaVersion` stays 3.
+
+Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `platform-account` to
+`unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
+`schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
+value.
 
 Shared platforms on an organisation's domain (spec `0.12-draft`) changed values, not fields:
 `hostDomain` and `issuerDomain` of a customer's host name the customer's domain, and the facts and
