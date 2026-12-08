@@ -390,7 +390,7 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 						}
 					}
 				case n.Data == "option" && n.Parent != nil && n.Parent.Data == "select":
-					group := map[string]string{"tier": "tierOptions", "auth": "authOptions", "why": "whyOptions"}[mustAttr(n.Parent, "id")]
+					group := map[string]string{"tier": "tierOptions", "auth": "authOptions", "why": "whyOptions", "theme": "theme"}[mustAttr(n.Parent, "id")]
 					options++
 					if got, want := textOf(n), cat.str(t, group, mustAttr(n, "value")); got != want {
 						t.Errorf("%s option %q reads %q, the catalogue %q", group, mustAttr(n, "value"), got, want)
@@ -399,6 +399,14 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					views++
 					if got, want := textOf(n), cat.str(t, "views", mustAttr(n, "data-view")); got != want {
 						t.Errorf("view button %q reads %q, the catalogue %q", mustAttr(n, "data-view"), got, want)
+					}
+				case mustAttr(n, "id") == "toggle-filters":
+					if got, want := textOf(n), cat.str(t, "catalog", "moreFilters"); got != want {
+						t.Errorf("filter button reads %q, the catalogue %q", got, want)
+					}
+				case n.Data == "summary" && n.Parent != nil && mustAttr(n.Parent, "id") == "why-breakdown":
+					if got, want := textOf(n), cat.str(t, "catalog", "whyBreakdown"); got != want {
+						t.Errorf("breakdown summary reads %q, the catalogue %q", got, want)
 					}
 				case n.Data == "div" && n.Parent != nil && hasClass(n.Parent, "legend"):
 					legends++
@@ -409,8 +417,8 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					}
 				}
 			})
-			if badges != 4 || options != 16 || legends != 4 || views != 3 {
-				t.Errorf("found %d tier badges, %d filter options, %d legend rows, %d view buttons; want 4, 16, 4, 3", badges, options, legends, views)
+			if badges != 4 || options != 19 || legends != 4 || views != 3 {
+				t.Errorf("found %d tier badges, %d select options, %d legend rows, %d view buttons; want 4, 19, 4, 3", badges, options, legends, views)
 			}
 		})
 	}

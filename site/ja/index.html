@@ -12,6 +12,7 @@
 <link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/">
 <link rel="canonical" href="https://mcporigin.dev/ja/">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="preload" href="/v0/notable.json" as="fetch" crossorigin="anonymous">
 <script type="module" src="/assets/catalog.js"></script>
@@ -21,90 +22,117 @@
 <header class="site">
   <a class="brand" href="/ja/">mcporigin</a>
   <nav aria-label="サイト"><a href="/ja/" aria-current="page">カタログ</a> <a href="/ja/facts/">判定の仕組み</a> <a href="/ja/docs/">JSON の使い方</a> <a class="lang-switch" href="/" hreflang="en" lang="en">English</a></nav>
+  <label class="theme-control" hidden>
+    テーマ
+    <select id="theme">
+      <option value="system">端末設定</option>
+      <option value="light">ライト</option>
+      <option value="dark">ダーク</option>
+    </select>
+  </label>
 </header>
 <main id="main">
-  <h1>その MCP サーバー、本当は誰が運営している？</h1>
-  <p class="lede"><a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> で確認できるのは、サーバー名を公開したのが誰かまでです。その URL の先を誰が運営しているかは確認されていません。mcporigin はリモート MCP サーバーごとに、<strong>公開名</strong>、リクエストの送り先の<strong>ホスト</strong>、トークンを発行する <strong>OAuth の認可サーバー</strong>が同じ運営元のものかを、公開されているメタデータだけでチェックします。</p>
-  <aside class="notice" aria-label="ファーストパーティと判定されたサーバーについて">
-    <p><strong>ファーストパーティと判定された MCP サーバーでも、おすすめという意味ではありません。</strong>判定が示すのは上の 3 つが揃っていることだけで、提供元や MCP プロジェクトがそのサーバーを保証しているわけでも、サーバーが安全だというわけでもありません。判定項目にはそれぞれ、何をいつチェックしたかが付いています。トークンの送り先を決めるクライアントは、サインインの時点でもう一度確認してください。</p>
-  </aside>
-  <details class="legend-box">
-    <summary>分類の意味</summary>
-    <dl class="legend" aria-label="分類">
-      <div><dt><span class="badge tier-first-party">ファーストパーティ</span></dt><dd>名前・ホスト・認可サーバーが、同じドメインまたは同じ組織のものです。</dd></div>
-      <div><dt><span class="badge tier-third-party">サードパーティ</span></dt><dd>他の組織のブランドを名乗っていますが、その組織のものではないホストで動いています。</dd></div>
-      <div><dt><span class="badge tier-warning">警告</span></dt><dd>類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかです。</dd></div>
-      <div><dt><span class="badge tier-unconfirmed">未確認</span></dt><dd>判断できる材料が足りないか、まだチェックしていません。</dd></div>
-    </dl>
-  </details>
+  <div class="catalog-intro">
+    <div>
+      <h1>この MCP サーバーの運営元は？</h1>
+      <p class="lede"><a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> のリモート MCP サーバーの運営元を調べます。</p>
+      <details class="legend-box">
+        <summary>分類の意味</summary>
+        <dl class="legend" aria-label="分類">
+          <div><dt><span class="badge tier-first-party">ファーストパーティ</span></dt><dd>名前・ホスト・認可サーバーが、同じドメインまたは同じ組織のものです。</dd></div>
+          <div><dt><span class="badge tier-third-party">サードパーティ</span></dt><dd>他の組織のブランドを名乗っていますが、その組織のものではないホストで動いています。</dd></div>
+          <div><dt><span class="badge tier-warning">警告</span></dt><dd>類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかです。</dd></div>
+          <div><dt><span class="badge tier-unconfirmed">未確認</span></dt><dd>判断できる材料が足りないか、まだチェックしていません。</dd></div>
+        </dl>
+      </details>
+    </div>
+    <aside class="notice" aria-label="ファーストパーティと判定されたサーバーについて">
+      <p><strong>ファーストパーティは運営元についての判定です。</strong> 安全性の保証やおすすめを意味しません。</p>
+    </aside>
+  </div>
 
-  <form id="check" class="check" aria-labelledby="check-title">
+  <section class="check panel" aria-labelledby="check-title">
     <h2 id="check-title">サーバーを調べる</h2>
-    <p>サーバー名（<code>com.notion/mcp</code>）か、クライアントの設定にある URL を貼り付けてください。URL のクエリの値は送信前にマスクします。それ以外の認証情報は貼り付けないでください。</p>
-    <div class="filters">
-      <div class="field grow">
-        <label for="check-input">サーバー名または URL</label>
-        <input id="check-input" type="text" autocomplete="off" spellcheck="false" placeholder="com.notion/mcp または https://mcp.notion.com/mcp" required>
+    <form id="check">
+      <div class="check-fields">
+        <div class="field">
+          <label for="check-input">サーバー名または URL</label>
+          <input id="check-input" type="text" aria-describedby="check-help" autocomplete="off" spellcheck="false" placeholder="例: com.notion/mcp" required>
+        </div>
+        <button class="primary" type="submit">調べる</button>
       </div>
-      <button type="submit">調べる</button>
-    </div>
-  </form>
-  <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+      <p id="check-help" class="muted">URL のクエリの値は送信前にマスクします。それ以外の認証情報は貼り付けないでください。</p>
+    </form>
+    <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+  </section>
 
-  <h2>カタログを検索する</h2>
-  <form id="filters" class="filters" role="search">
-    <div class="field grow">
-      <label for="q">名前・タイトル・ホストで検索</label>
-      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="例: notion, github.com">
+  <section class="catalog-browser panel" aria-labelledby="catalog-title">
+    <h2 id="catalog-title">カタログを検索する</h2>
+    <form id="filters" class="catalog-filters" role="search">
+      <div class="field">
+        <label for="q">名前・タイトル・ホスト</label>
+        <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="例: notion, github.com">
+      </div>
+      <button id="toggle-filters" class="toggle-filters" type="button" aria-expanded="false" aria-controls="advanced-filters">詳細フィルター</button>
+      <div id="advanced-filters" class="advanced-filters" hidden>
+        <div class="field">
+          <label for="tier">分類</label>
+          <select id="tier">
+            <option value="">すべての分類</option>
+            <option value="first-party">ファーストパーティ</option>
+            <option value="third-party">サードパーティ</option>
+            <option value="warning">警告</option>
+            <option value="unconfirmed" disabled>未確認（全サーバー検索時のみ）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="why">未確認の理由</label>
+          <select id="why" disabled>
+            <option value="">すべての理由</option>
+            <option value="status-not-active">ステータスが active 以外</option>
+            <option value="github-namespace">GitHub の名前空間</option>
+            <option value="not-read">未チェック</option>
+            <option value="issuer-unknown">認可サーバー不明</option>
+            <option value="host-not-in-namespace">ホストが名前空間の外</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="auth">認証方式</label>
+          <select id="auth">
+            <option value="">すべての認証方式</option>
+            <option value="oauth">OAuth</option>
+            <option value="none">認証なし</option>
+            <option value="other">その他</option>
+            <option value="unknown">不明</option>
+          </select>
+        </div>
+      </div>
+    </form>
+    <p id="active-filters" class="active-filters muted" hidden></p>
+    <div class="catalog-actions">
+      <div id="views" class="views" hidden>
+        <p class="view-buttons" role="group" aria-label="表示">
+          <button type="button" data-view="shortlist" aria-pressed="false">ショートリスト</button>
+          <button type="button" data-view="first-party" aria-pressed="false">ファーストパーティすべて</button>
+          <button type="button" data-view="all" aria-pressed="false">すべての分類</button>
+        </p>
+        <p><a href="/ja/docs/#shortlist">ショートリストについて</a></p>
+      </div>
+      <div class="scope">
+        <button id="load-all" type="button" disabled>全サーバーを読み込む <span id="all-size" class="muted"></span></button>
+        <p id="all-note" class="muted" aria-live="polite"></p>
+      </div>
     </div>
-    <div class="field">
-      <label for="tier">分類</label>
-      <select id="tier">
-        <option value="">すべての分類</option>
-        <option value="first-party">ファーストパーティ</option>
-        <option value="third-party">サードパーティ</option>
-        <option value="warning">警告</option>
-        <option value="unconfirmed" disabled>未確認（全サーバー検索時のみ）</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="why">未確認の理由</label>
-      <select id="why" disabled>
-        <option value="">すべての理由</option>
-        <option value="status-not-active">ステータスが active 以外</option>
-        <option value="github-namespace">GitHub の名前空間</option>
-        <option value="not-read">未チェック</option>
-        <option value="issuer-unknown">認可サーバー不明</option>
-        <option value="host-not-in-namespace">ホストが名前空間の外</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="auth">認証方式</label>
-      <select id="auth">
-        <option value="">すべての認証方式</option>
-        <option value="oauth">OAuth</option>
-        <option value="none">認証なし</option>
-        <option value="other">その他</option>
-        <option value="unknown">不明</option>
-      </select>
-    </div>
-  </form>
-  <div id="views" class="views" hidden>
-    <p class="view-buttons" role="group" aria-label="表示">
-      <button type="button" data-view="shortlist" aria-pressed="false">ショートリスト</button>
-      <button type="button" data-view="first-party" aria-pressed="false">ファーストパーティすべて</button>
-      <button type="button" data-view="all" aria-pressed="false">すべての分類</button>
-    </p>
-    <p class="muted">ショートリストは、mcporigin が管理する組織と、よく使われているドメインのファーストパーティのリモートを集めたものです。最初に見せるものを選んでいるだけで、人気があることは安全という意味ではありません。分類も変わりません。 <a href="/ja/docs/#shortlist">ショートリストについて</a></p>
-  </div>
-  <div class="scope">
-    <p id="notable-note">一覧に出しているのは<em>注目の</em>リモートです。active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のものを載せています。</p>
-    <button id="load-all" type="button" disabled>全サーバーを検索 <span id="all-size" class="muted"></span></button>
-    <p id="all-note" class="muted" aria-live="polite"></p>
-  </div>
-  <div id="why-breakdown" class="why-breakdown" hidden></div>
+    <p id="notable-note" hidden>注目のサーバーを表示中。未確認のリモートは全サーバーを読み込むと検索できます。</p>
+  </section>
 
-  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div class="results-summary">
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <details id="why-breakdown" class="why-breakdown" hidden>
+      <summary>未確認の理由別件数（全サーバー）</summary>
+      <ul id="why-counts" class="why-counts"></ul>
+    </details>
+  </div>
   <ol id="results" class="servers"></ol>
   <button id="more" type="button" hidden>さらに表示</button>
 </main>

@@ -851,8 +851,14 @@
         }
       }
     },
+    "descriptionExcerpt": {
+      "description": "A plain-text excerpt of the redacted Registry description, for a result card. Whitespace is collapsed and the excerpt is at most 120 Unicode code points including any ellipsis. Read the full description from the server page or its by-name shard.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
     "catalogServer": {
-      "description": "One server in a catalog part. Without description, updatedAt, and non-streamable remotes; read them from a page or the Registry.",
+      "description": "One server in a catalog part. The full description, updatedAt and non-streamable remotes are on a page or in the Registry.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -872,6 +878,9 @@
         },
         "title": {
           "type": "string"
+        },
+        "descriptionExcerpt": {
+          "$ref": "#/$defs/descriptionExcerpt"
         },
         "websiteUrl": {
           "$ref": "#/$defs/redactedUrl"
@@ -1243,6 +1252,9 @@
               },
               "title": {
                 "type": "string"
+              },
+              "descriptionExcerpt": {
+                "$ref": "#/$defs/descriptionExcerpt"
               },
               "status": {
                 "enum": [

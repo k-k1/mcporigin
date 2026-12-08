@@ -12,6 +12,7 @@
 <link rel="alternate" hreflang="x-default" href="https://mcporigin.dev/">
 <link rel="canonical" href="https://mcporigin.dev/">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="preload" href="/v0/notable.json" as="fetch" crossorigin="anonymous">
 <script type="module" src="/assets/catalog.js"></script>
@@ -21,90 +22,117 @@
 <header class="site">
   <a class="brand" href="/">mcporigin</a>
   <nav aria-label="Site"><a href="/" aria-current="page">Catalog</a> <a href="/facts/">What the facts mean</a> <a href="/docs/">Using the JSON</a> <a class="lang-switch" href="/ja/" hreflang="ja" lang="ja">日本語</a></nav>
+  <label class="theme-control" hidden>
+    Theme
+    <select id="theme">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
 </header>
 <main id="main">
-  <h1>Who actually runs this MCP server?</h1>
-  <p class="lede">The <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a> proves who published a server's name, not who controls its URL. For every remote server, mcporigin checks from public metadata alone whether the <strong>published name</strong>, the <strong>host</strong> your requests go to and the <strong>OAuth issuer</strong> your token comes from belong to one party.</p>
-  <aside class="notice" aria-label="What first-party means">
-    <p><strong>First-party is not an endorsement.</strong> It means the bindings above hold. It does not mean the vendor or the MCP project vouches for the server, or that the server is safe. Every fact says what was read and when; a client that decides where tokens go should check again at sign-in.</p>
-  </aside>
-  <details class="legend-box">
-    <summary>What the tiers mean</summary>
-    <dl class="legend" aria-label="Tiers">
-      <div><dt><span class="badge tier-first-party">First-party</span></dt><dd>Name, host and issuer belong to one domain or organisation.</dd></div>
-      <div><dt><span class="badge tier-third-party">Third-party</span></dt><dd>Claims another organisation's brand from someone else's host.</dd></div>
-      <div><dt><span class="badge tier-warning">Warning</span></dt><dd>A look-alike, a foreign issuer, a deleted entry, or no HTTPS.</dd></div>
-      <div><dt><span class="badge tier-unconfirmed">Unconfirmed</span></dt><dd>Not enough evidence either way, or not read yet.</dd></div>
-    </dl>
-  </details>
+  <div class="catalog-intro">
+    <div>
+      <h1>Who runs this MCP server?</h1>
+      <p class="lede">Check who runs a remote server listed in the <a href="https://registry.modelcontextprotocol.io">Official MCP Registry</a>.</p>
+      <details class="legend-box">
+        <summary>What the tiers mean</summary>
+        <dl class="legend" aria-label="Tiers">
+          <div><dt><span class="badge tier-first-party">First-party</span></dt><dd>Name, host and issuer belong to one domain or organisation.</dd></div>
+          <div><dt><span class="badge tier-third-party">Third-party</span></dt><dd>Claims another organisation's brand from someone else's host.</dd></div>
+          <div><dt><span class="badge tier-warning">Warning</span></dt><dd>A look-alike, a foreign issuer, a deleted entry, or no HTTPS.</dd></div>
+          <div><dt><span class="badge tier-unconfirmed">Unconfirmed</span></dt><dd>Not enough evidence either way, or not read yet.</dd></div>
+        </dl>
+      </details>
+    </div>
+    <aside class="notice" aria-label="What first-party means">
+      <p><strong>First-party describes who runs the server.</strong> It does not certify safety.</p>
+    </aside>
+  </div>
 
-  <form id="check" class="check" aria-labelledby="check-title">
+  <section class="check panel" aria-labelledby="check-title">
     <h2 id="check-title">Check a server</h2>
-    <p>Paste a server's name (<code>com.notion/mcp</code>) or the URL from your client's configuration. Query values in a URL are replaced before anything is sent; do not paste other secrets.</p>
-    <div class="filters">
-      <div class="field grow">
-        <label for="check-input">Server name or URL</label>
-        <input id="check-input" type="text" autocomplete="off" spellcheck="false" placeholder="com.notion/mcp or https://mcp.notion.com/mcp" required>
+    <form id="check">
+      <div class="check-fields">
+        <div class="field">
+          <label for="check-input">Server name or URL</label>
+          <input id="check-input" type="text" aria-describedby="check-help" autocomplete="off" spellcheck="false" placeholder="e.g. com.notion/mcp" required>
+        </div>
+        <button class="primary" type="submit">Check</button>
       </div>
-      <button type="submit">Check</button>
-    </div>
-  </form>
-  <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+      <p id="check-help" class="muted">URL query values are masked before sending. Avoid pasting other secrets.</p>
+    </form>
+    <div id="check-result" class="check-result" role="status" aria-live="polite"></div>
+  </section>
 
-  <h2>Search the catalog</h2>
-  <form id="filters" class="filters" role="search">
-    <div class="field grow">
-      <label for="q">Search name, title or host</label>
-      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. notion, github.com">
+  <section class="catalog-browser panel" aria-labelledby="catalog-title">
+    <h2 id="catalog-title">Search the catalog</h2>
+    <form id="filters" class="catalog-filters" role="search">
+      <div class="field">
+        <label for="q">Search name, title or host</label>
+        <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. notion, github.com">
+      </div>
+      <button id="toggle-filters" class="toggle-filters" type="button" aria-expanded="false" aria-controls="advanced-filters">More filters</button>
+      <div id="advanced-filters" class="advanced-filters" hidden>
+        <div class="field">
+          <label for="tier">Tier</label>
+          <select id="tier">
+            <option value="">Any tier</option>
+            <option value="first-party">First-party</option>
+            <option value="third-party">Third-party</option>
+            <option value="warning">Warning</option>
+            <option value="unconfirmed" disabled>Unconfirmed (all servers only)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="why">Why unconfirmed</label>
+          <select id="why" disabled>
+            <option value="">Any reason</option>
+            <option value="status-not-active">Not active</option>
+            <option value="github-namespace">GitHub account namespace</option>
+            <option value="not-read">Not read yet</option>
+            <option value="issuer-unknown">Issuer unknown</option>
+            <option value="host-not-in-namespace">Host outside the name's domain</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="auth">Auth</label>
+          <select id="auth">
+            <option value="">Any auth</option>
+            <option value="oauth">OAuth</option>
+            <option value="none">None</option>
+            <option value="other">Other</option>
+            <option value="unknown">Unknown</option>
+          </select>
+        </div>
+      </div>
+    </form>
+    <p id="active-filters" class="active-filters muted" hidden></p>
+    <div class="catalog-actions">
+      <div id="views" class="views" hidden>
+        <p class="view-buttons" role="group" aria-label="View">
+          <button type="button" data-view="shortlist" aria-pressed="false">Shortlist</button>
+          <button type="button" data-view="first-party" aria-pressed="false">All first-party</button>
+          <button type="button" data-view="all" aria-pressed="false">All tiers</button>
+        </p>
+        <p><a href="/docs/#shortlist">About the shortlist</a></p>
+      </div>
+      <div class="scope">
+        <button id="load-all" type="button" disabled>Load all servers <span id="all-size" class="muted"></span></button>
+        <p id="all-note" class="muted" aria-live="polite"></p>
+      </div>
     </div>
-    <div class="field">
-      <label for="tier">Tier</label>
-      <select id="tier">
-        <option value="">Any tier</option>
-        <option value="first-party">First-party</option>
-        <option value="third-party">Third-party</option>
-        <option value="warning">Warning</option>
-        <option value="unconfirmed" disabled>Unconfirmed (all servers only)</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="why">Why unconfirmed</label>
-      <select id="why" disabled>
-        <option value="">Any reason</option>
-        <option value="status-not-active">Not active</option>
-        <option value="github-namespace">GitHub account namespace</option>
-        <option value="not-read">Not read yet</option>
-        <option value="issuer-unknown">Issuer unknown</option>
-        <option value="host-not-in-namespace">Host outside the name's domain</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="auth">Auth</label>
-      <select id="auth">
-        <option value="">Any auth</option>
-        <option value="oauth">OAuth</option>
-        <option value="none">None</option>
-        <option value="other">Other</option>
-        <option value="unknown">Unknown</option>
-      </select>
-    </div>
-  </form>
-  <div id="views" class="views" hidden>
-    <p class="view-buttons" role="group" aria-label="View">
-      <button type="button" data-view="shortlist" aria-pressed="false">Shortlist</button>
-      <button type="button" data-view="first-party" aria-pressed="false">All first-party</button>
-      <button type="button" data-view="all" aria-pressed="false">All tiers</button>
-    </p>
-    <p class="muted">The shortlist holds first-party remotes of organisations mcporigin knows and of popular domains. It selects what to show first: popular does not mean safe, and it never changes a tier. <a href="/docs/#shortlist">About the shortlist</a></p>
-  </div>
-  <div class="scope">
-    <p id="notable-note">The list holds the <em>notable</em> remotes: first-party, third-party and warnings of active and deprecated servers.</p>
-    <button id="load-all" type="button" disabled>Search all servers <span id="all-size" class="muted"></span></button>
-    <p id="all-note" class="muted" aria-live="polite"></p>
-  </div>
-  <div id="why-breakdown" class="why-breakdown" hidden></div>
+    <p id="notable-note" hidden>Notable servers are loaded. Load all servers to include unconfirmed remotes.</p>
+  </section>
 
-  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div class="results-summary">
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <details id="why-breakdown" class="why-breakdown" hidden>
+      <summary>Unconfirmed counts (all servers)</summary>
+      <ul id="why-counts" class="why-counts"></ul>
+    </details>
+  </div>
   <ol id="results" class="servers"></ol>
   <button id="more" type="button" hidden>Show more</button>
 </main>

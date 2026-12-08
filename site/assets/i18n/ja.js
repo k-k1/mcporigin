@@ -153,7 +153,11 @@ export default {
     "ファーストパーティという判定が示すのは、公開名・ホスト・OAuth の認可サーバーが同じ運営元のものだということだけで、おすすめという意味ではありません。mcporigin・提供元・MCP プロジェクトのどれもそのサーバーを保証しておらず、安全かどうかも示していません。",
   loading: "読み込み中…",
 
+  theme: { system: "端末設定", light: "ライト", dark: "ダーク" },
   catalog: {
+    moreFilters: "詳細フィルター",
+    activeFilters: (labels) => `適用中のフィルター ${labels}`,
+    publisherDescription: "登録者の説明",
     count: (n, one, many) => `${n.toLocaleString("ja")} ${n === 1 ? one : many}`,
     server: ["件のサーバー", "件のサーバー"],
     remote: ["件のリモート", "件のリモート"],
@@ -168,10 +172,10 @@ export default {
     loadingAll: "全サーバーを読み込んでいます…",
     published: (time, servers, remotes) =>
       `${time} 時点のデータです（Registry のサーバー ${servers.toLocaleString("ja")} 件、リモート ${remotes.toLocaleString("ja")} 件）。`,
-    pendingTier: "このリンクは未確認のリモートで絞り込みます。未確認と判定されたリモートは全サーバーのデータにしかないので、「全サーバーを検索」を押してください。",
-    whyBreakdown: "未確認のリモートの理由別件数（全サーバー）",
+    pendingTier: "このリンクは未確認のリモートで絞り込みます。表示するには全サーバーを読み込んでください。",
+    whyBreakdown: "未確認の理由別件数（全サーバー）",
     whyCount: (label, n) => `${label}: ${n.toLocaleString("ja")}`,
-    searchingAll: (n, time) => `全 ${n.toLocaleString("ja")} 件のサーバーを検索しています（${time} 時点のデータ）。`,
+    searchingAll: (n, time) => `全 ${n.toLocaleString("ja")} 件のサーバーを読み込み済み（${time} 時点）`,
     couldNotLoadAll: (message) => `全サーバーを読み込めませんでした: ${message}`,
     couldNotLoad: (message) => `カタログを読み込めませんでした: ${message}`,
     size: (size) => `（圧縮前 ${size}）`,

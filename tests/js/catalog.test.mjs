@@ -164,3 +164,27 @@ test("a broken notable.json leaves every server reachable", async () => {
   assert.equal(el("load-all").hidden, true, el("all-note").textContent);
   assert.ok(results().includes("https://b.notion.com/mcp"));
 });
+
+test("cards show the title fallback and the publisher's excerpt as text", async () => {
+  const el = page();
+  const server = host();
+  const files = publication(A["/v0/origin.json"].generatedAt, "https://a.notion.com/mcp");
+  const description = "Search, read and update your <workspace>.";
+  files["/v0/notable.json"].servers[0].descriptionExcerpt = description;
+  server.files = files;
+  await import("../../site/assets/catalog.js?description");
+  await settle();
+
+  const card = el("results").children[0];
+  const header = card.children[0];
+  assert.equal(header.children[0].children[0].textContent, NAME);
+  assert.equal(header.children[1].className, "publisher-description");
+  assert.equal(header.children[1].children[0].textContent, "Publisher description");
+  assert.deepEqual(header.children[1].children[1].children, [description]);
+  assert.equal(server.asked.filter((path) => path === "/v0/origin.json").length, 1);
+
+  // Older catalog parts have no excerpt, so there is no empty description row after loading them.
+  el("load-all").listeners.click();
+  await settle();
+  assert.equal(el("results").children[0].children[0].children.length, 1);
+});

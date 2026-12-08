@@ -1011,7 +1011,7 @@ func TestNotableIsSlim(t *testing.T) {
 	if len(raw.Servers) == 0 {
 		t.Fatal("no notable servers")
 	}
-	allowedServer := []string{"name", "title", "status", "remotes"}
+	allowedServer := []string{"name", "title", "descriptionExcerpt", "status", "remotes"}
 	allowedRemote := []string{"index", "url", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons"}
 	sawReasons, sawReading := false, false
 	for _, s := range raw.Servers {
@@ -1046,6 +1046,36 @@ func TestNotableIsSlim(t *testing.T) {
 	e := pageServer(t, dir, "com.notion/mcp")
 	if e.Server.Version == "" || e.Meta.Origin.Remotes[0].Facts.H.Detail == "" {
 		t.Errorf("the page lost what notable.json left out: %+v", e.Server)
+	}
+}
+
+func TestDescriptionExcerpts(t *testing.T) {
+	entries, readings := fixture(0)
+	const urlDescription = "Use https://example.com/mcp?token="
+	tests := []struct{ name, input, want string }{
+		{"whitespace", " Read\n\tthe workspace.  ", "Read the workspace."},
+		{"empty", " \t\n", ""},
+		{"at limit", strings.Repeat("文", 120), strings.Repeat("文", 120)},
+		{"multibyte", strings.Repeat("文", 121), strings.Repeat("文", 119) + "…"},
+		{"redacted", urlDescription + secret, "Use …"},
+	}
+	ov := loadOverlay(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := entries[0] // Notion has a notable remote in this fixture.
+			entry.Description = tt.input
+			s := Build([]registry.Entry{entry}, ov, readings)[0]
+			notable, ok, _ := Notable(s)
+			if !ok {
+				t.Fatal("fixture has no notable remote")
+			}
+			if got := notable.DescriptionExcerpt; got != tt.want {
+				t.Errorf("notable excerpt = %q, want %q", got, tt.want)
+			}
+			if got := Catalog(s).DescriptionExcerpt; got != tt.want {
+				t.Errorf("catalog excerpt = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
