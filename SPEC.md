@@ -808,11 +808,13 @@ is not zero.
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
 what the rules of its `specVersion` made of the Registry then, so a step where `specVersion` changes
 can come from the rules, not the Registry. A publication whose `generatedAt` is not later than the
-last row's adds nothing. A run adds at most one row: another attempt of a run whose row is published
-fails, so that the published feed stays the one the row counts, while one whose earlier attempt did
+last row's adds nothing. A run has at most one row (a series with two of one `runId` is not valid): another attempt
+of a run whose row is published fails, so that the published feed stays the one the row counts, while one whose earlier attempt did
 not publish adds its row. Only a 404 for the published series starts a new one: when it cannot be
 read for any other reason, or does not validate, the run fails and deploys nothing, and so does one
-whose series would be shorter than the published one or would change a row of it. The file is served
+whose series would be shorter than the published one or would change a row of it. Just before the
+deploy that is checked against the custom domain and against the files of the production deployment
+itself; when the host cannot say which that is, or it cannot be read, nothing is deployed. The file is served
 with `Cache-Control: no-store`, and a run ends only when the new series is what is served. Each run
 also keeps the series as a workflow artifact, from which it can be restored.
 

@@ -28,7 +28,8 @@ export function parseHistory(data) {
 export function valuesOf(rows, group, key) {
   return rows.map((r) => {
     const v = GROUPS[group].of(r.active)?.[key];
-    return Number.isInteger(v) && v >= 0 ? v : null;
+    // Past the safe integers a scale's arithmetic overflows and its ticks never end.
+    return Number.isSafeInteger(v) && v >= 0 ? v : null;
   });
 }
 

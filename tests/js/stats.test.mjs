@@ -51,6 +51,18 @@ test("only runs' rows are drawn, and only counts", () => {
   assert.deepEqual(valuesOf(rows, "auth", "oauth"), [null, null]);
 });
 
+test("a count too large to be one is missing, and the panel is still drawn", () => {
+  const data = series(3);
+  data.rows[0].active.auth.oauth = 1.79e308;
+  data.rows[1].active.auth.oauth = 2 ** 53;
+  data.rows[2].active.auth.oauth = Number.MAX_SAFE_INTEGER;
+  const rows = parseHistory(data);
+  const values = valuesOf(rows, "auth", "oauth");
+  assert.deepEqual(values, [null, null, Number.MAX_SAFE_INTEGER]);
+  const g = layout(rows, values, 400);
+  assert.ok(g.ticks.length <= 6 && g.ticks.every((t) => Number.isFinite(t.value) && Number.isFinite(t.y)));
+});
+
 test("every group has a label for every key in both languages", () => {
   for (const lang of ["en", "ja"]) {
     assert.deepEqual(Object.keys(CATALOGUES[lang].stats.registration), GROUPS.registration.keys, lang);

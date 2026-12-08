@@ -232,6 +232,9 @@ func ParseHistory(b []byte) (*History, error) {
 		if i > 0 && !t.After(h.times[i-1]) {
 			return nil, fmt.Errorf("history row %d: generatedAt is not after the row before", i)
 		}
+		if run != "" && slices.Contains(h.runs, run) {
+			return nil, fmt.Errorf("history row %d: run %s has a row already", i, run)
+		}
 		h.Rows = append(h.Rows, raw)
 		h.times = append(h.times, t)
 		h.runs = append(h.runs, run)
@@ -259,9 +262,9 @@ func rowKey(raw []byte) (time.Time, string, error) {
 	return t, r.RunID, nil
 }
 
-// Append returns h with row at its end. A row that is not later than the last one (the same
-// publication again, or an older one) is not appended, and appended says so. Another publication
-// by a run that has a row is ErrRunPublished.
+// Append returns h with row at its end. A row of a run that has one is ErrRunPublished, whatever
+// its time: a run has one row. Any other row that is not later than the last one is not appended,
+// and appended says so.
 func (h *History) Append(row HistoryRow) (next *History, appended bool, err error) {
 	raw, err := json.Marshal(row)
 	if err != nil {
@@ -274,10 +277,8 @@ func (h *History) Append(row HistoryRow) (next *History, appended bool, err erro
 	if err != nil {
 		return nil, false, fmt.Errorf("new history row: %w", err)
 	}
-	if run != "" {
-		if i := slices.Index(h.runs, run); i >= 0 && !h.times[i].Equal(t) {
-			return nil, false, fmt.Errorf("run %s: %w", run, ErrRunPublished)
-		}
+	if run != "" && slices.Contains(h.runs, run) {
+		return nil, false, fmt.Errorf("run %s: %w", run, ErrRunPublished)
 	}
 	if n := len(h.times); n > 0 && !t.After(h.times[n-1]) {
 		return h, false, nil

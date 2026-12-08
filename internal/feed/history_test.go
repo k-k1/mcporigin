@@ -306,9 +306,43 @@ func TestHistoryAppendRefusesASecondAttempt(t *testing.T) {
 	if _, _, err := h.Append(again); !errors.Is(err, ErrRunPublished) {
 		t.Errorf("a second publication of a published run: %v", err)
 	}
+	if _, _, err := h.Append(first); !errors.Is(err, ErrRunPublished) {
+		t.Errorf("the same row of a published run: %v", err)
+	}
 	again.RunID = "101"
 	if _, appended, err := h.Append(again); err != nil || !appended {
 		t.Errorf("another run: %v %v", appended, err)
+	}
+}
+
+// A series in which a run has two rows is not valid, whatever their times.
+func TestParseHistoryRefusesTwoRowsOfOneRun(t *testing.T) {
+	one := row("2026-12-06T03:17:00Z")
+	one.RunID = "100"
+	two := row("2026-12-07T03:17:00Z")
+	two.RunID = "101"
+	h, _, err := NewHistory().Append(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _, err = h.Append(two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := h.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseHistory(b); err != nil {
+		t.Fatal(err)
+	}
+	twice := bytes.Replace(b, []byte(`"runId":"101"`), []byte(`"runId":"100"`), 1)
+	if _, err := ParseHistory(twice); err == nil || !strings.Contains(err.Error(), "has a row already") {
+		t.Errorf("two rows of one run: %v", err)
+	}
+	huge := bytes.Replace(b, []byte(`"read":0`), []byte(`"read":1.79e308`), 1)
+	if _, err := ParseHistory(huge); err == nil {
+		t.Error("a count past what a browser holds exactly was accepted")
 	}
 }
 

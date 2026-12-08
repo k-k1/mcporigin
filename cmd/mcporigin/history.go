@@ -17,6 +17,9 @@ import (
 
 const liveHistoryURL = siteOrigin + "/" + feed.HistoryFile
 
+// historyTransport carries history's requests; tests replace it.
+var historyTransport http.RoundTripper
+
 // historyRetryWait is the pause before the next attempt; tests shorten it.
 var historyRetryWait = 5 * time.Second
 
@@ -35,10 +38,12 @@ func runHistory(ctx context.Context, args []string) error {
 	out := fs.String("out", "public/"+feed.HistoryFile, "where to write the series")
 	verify := fs.String("verify", "", "write nothing; fail unless this file extends the published series")
 	published := fs.String("published", "", "write nothing; wait until the published series is this file")
+	project := fs.String("pages-project", "", "with --verify: also hold the file to what this Cloudflare Pages project's production deployment serves")
 	_ = fs.Parse(args)
 
 	client := &http.Client{
-		Timeout: 60 * time.Second,
+		Transport: historyTransport,
+		Timeout:   60 * time.Second,
 		// A redirect is not the series: it fails like any other unexpected status.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -63,7 +68,10 @@ func runHistory(ctx context.Context, args []string) error {
 			return fmt.Errorf("history: refusing to publish %s: %w", *verify, err)
 		}
 		fmt.Fprintf(os.Stderr, "history: %s extends the published series (%d rows, %d published)\n", *verify, len(next.Rows), len(prev.Rows))
-		return nil
+		if *project == "" {
+			return nil
+		}
+		return verifyDeployment(ctx, client, *project, *verify, next)
 	}
 
 	var row feed.HistoryRow
@@ -93,6 +101,49 @@ func runHistory(ctx context.Context, args []string) error {
 		fmt.Fprintf(os.Stderr, "history: %d rows in %s (%d bytes)\n", len(next.Rows), *out, len(b))
 	}
 	return nil
+}
+
+// verifyDeployment holds next to the series of the production deployment itself. The custom domain
+// can still serve the one before after a run that ended without seeing its deploy served.
+func verifyDeployment(ctx context.Context, client *http.Client, project, path string, next *feed.History) error {
+	base, err := productionDeployment(ctx, client, pagesAPI, os.Getenv("CLOUDFLARE_ACCOUNT_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"), project)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	prev, err := fetchHistory(ctx, client, base+"/"+feed.HistoryFile)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	// A 404 for the series means something only where the deployment's other files are served.
+	if len(prev.Rows) == 0 {
+		if err := checkServed(ctx, client, base+"/"+feed.InfoFile); err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+	}
+	if err := feed.CheckExtends(prev, next); err != nil {
+		return fmt.Errorf("history: refusing to publish %s over %s: %w", path, base, err)
+	}
+	fmt.Fprintf(os.Stderr, "history: %s extends the series of %s (%d rows)\n", path, base, len(prev.Rows))
+	return nil
+}
+
+func checkServed(ctx context.Context, client *http.Client, url string) error {
+	return withRetries(ctx, func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return false, err
+		}
+		req.Header.Set("User-Agent", userAgent)
+		res, err := client.Do(req)
+		if err != nil {
+			return true, err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return res.StatusCode >= 500, fmt.Errorf("GET %s: HTTP %d", url, res.StatusCode)
+		}
+		return false, nil
+	})
 }
 
 // confirmHistory waits until the host serves the series in path, so that the next run, which waits
@@ -133,26 +184,38 @@ func confirmHistory(ctx context.Context, client *http.Client, url, path string) 
 
 // fetchHistory reads the published series. Only a 404 means there is none yet: any other failure,
 // and a series that does not validate, is an error, never an empty series.
-func fetchHistory(ctx context.Context, client *http.Client, url string) (*feed.History, error) {
+func fetchHistory(ctx context.Context, client *http.Client, url string) (h *feed.History, err error) {
+	err = withRetries(ctx, func() (retry bool, err error) {
+		h, retry, err = fetchHistoryOnce(ctx, client, url)
+		return retry, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
+// withRetries runs try again, up to historyAttempts times, while it says another attempt may help.
+func withRetries(ctx context.Context, try func() (retry bool, err error)) error {
 	var last error
 	for attempt := range historyAttempts {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return ctx.Err()
 			case <-time.After(historyRetryWait):
 			}
 		}
-		h, retry, err := fetchHistoryOnce(ctx, client, url)
+		retry, err := try()
 		if err == nil {
-			return h, nil
+			return nil
 		}
 		last = err
 		if !retry {
 			break
 		}
 	}
-	return nil, last
+	return last
 }
 
 func fetchHistoryOnce(ctx context.Context, client *http.Client, url string) (h *feed.History, retry bool, err error) {

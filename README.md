@@ -163,6 +163,11 @@ series: the next run finds a 404 and starts a new one.
 
 Until step 1 is done, a run on this repository fails at the deploy step.
 
+Just before deploying, a run checks its series against the custom domain and against the production
+deployment's own `*.pages.dev` URL, which it asks the Pages API for. It deploys nothing when that
+cannot be read, so the project's deployment URLs must stay readable without signing in (no
+Cloudflare Access in front of them).
+
 **Do not roll the Pages project back** to a deployment from before the history, or to any older one
 without need: it serves an older series or none, and the next run carries that on. To recover, before
 the next run:

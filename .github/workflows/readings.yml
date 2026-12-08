@@ -195,8 +195,9 @@ jobs:
             echo "Cloudflare secrets not set; not deploying."
             exit 0
           fi
-          # Once more against what is live now: never replace the series with a shorter one.
-          ./mcporigin history --verify dist/v0/history.json
+          # Once more against what is live now, on the custom domain and in the production deployment
+          # itself: never replace the series with a shorter one.
+          ./mcporigin history --verify dist/v0/history.json --pages-project mcporigin
           npx --yes wrangler@4 pages deploy dist --project-name mcporigin --branch main --commit-hash "$GITHUB_SHA"
           # The run is not over, and the next cannot start, until the new series is what is served.
           ./mcporigin history --published dist/v0/history.json
