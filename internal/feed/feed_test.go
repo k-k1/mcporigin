@@ -1176,7 +1176,7 @@ func unconfirmedByEnum(t *testing.T) []string {
 // notable.json (which holds no unconfirmed remote).
 func TestUnconfirmedBy(t *testing.T) {
 	got := unconfirmedByEnum(t)
-	want := []string{judge.UnconfirmedStatus, judge.UnconfirmedGitHub, judge.UnconfirmedNotRead, judge.UnconfirmedIssuerUnknown, judge.UnconfirmedHost}
+	want := []string{judge.UnconfirmedStatus, judge.UnconfirmedGitHub, judge.UnconfirmedPlatform, judge.UnconfirmedNotRead, judge.UnconfirmedIssuerUnknown, judge.UnconfirmedHost}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

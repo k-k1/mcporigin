@@ -294,7 +294,7 @@ test("a fact's value labels are translated, and the feed's own prose is marked a
 const SCHEMA_WHYS = JSON.parse(readFileSync(new URL("../../schema/feed.schema.json", import.meta.url), "utf8")).$defs.unconfirmedBy.enum;
 
 test("the catalogues and the scripts know exactly the schema's unconfirmedBy values", () => {
-  assert.equal(SCHEMA_WHYS.length, 5);
+  assert.equal(SCHEMA_WHYS.length, 6);
   assert.deepEqual(UNCONFIRMED_BY, SCHEMA_WHYS);
   for (const lang of Object.keys(CATALOGUES)) {
     const c = CATALOGUES[lang];

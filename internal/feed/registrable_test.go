@@ -60,16 +60,15 @@ func TestRegistrableDomain(t *testing.T) {
 	}{
 		{"com.vendor.mcp/sub", "https://mcp.vendor.com/mcp", "active", judge.TierFirstParty, "vendor.com"},
 		{"jp.co.vendor.api/psl", "https://api.vendor.co.jp/mcp", "active", judge.TierFirstParty, "vendor.co.jp"},
-		// A tenant of a public suffix and of an overlay shared platform is its own domain.
-		{"app.vercel.alice/tenant", "https://alice.vercel.app/mcp", "active", judge.TierFirstParty, "alice.vercel.app"},
-		{"site.chatgpt.alice.app/platform", "https://app.alice.chatgpt.site/mcp", "active", judge.TierFirstParty, "alice.chatgpt.site"},
-		// A customer's name on an organisation's domain is its own domain, never the
-		// organisation's, so no list lends it the organisation's rank (#63).
-		{"com.typeform.mysite/customer", "https://mysite.typeform.com/mcp", "active", judge.TierFirstParty, "mysite.typeform.com"},
-		{"com.cloudflare.ai.search.abc/customer", "https://abc.search.ai.cloudflare.com/mcp", "active", judge.TierFirstParty, "abc.search.ai.cloudflare.com"},
+		// An account on a public suffix, on an overlay shared platform or under an organisation's
+		// domain is not first-party relative to its namespace, so it carries none (#67).
+		{"app.vercel.alice/tenant", "https://alice.vercel.app/mcp", "active", judge.TierUnconfirmed, ""},
+		{"site.chatgpt.alice.app/platform", "https://app.alice.chatgpt.site/mcp", "active", judge.TierUnconfirmed, ""},
+		{"com.typeform.mysite/customer", "https://mysite.typeform.com/mcp", "active", judge.TierUnconfirmed, ""},
+		{"com.cloudflare.ai.search.abc/customer", "https://abc.search.ai.cloudflare.com/mcp", "active", judge.TierUnconfirmed, ""},
 		// D is a public suffix or a shared platform itself: it has no registrable domain.
-		{"app.vercel/suffix", "https://x.vercel.app/mcp", "active", judge.TierFirstParty, ""},
-		{"site.chatgpt/bare", "https://app.chatgpt.site/mcp", "active", judge.TierFirstParty, ""},
+		{"app.vercel/suffix", "https://vercel.app/mcp", "active", judge.TierFirstParty, ""},
+		{"site.chatgpt/bare", "https://chatgpt.site/mcp", "active", judge.TierFirstParty, ""},
 		// D is an IP address, which a host name can still be within.
 		{"4.3.2.1/ip", "https://mcp.1.2.3.4/mcp", "active", judge.TierFirstParty, ""},
 		// Relative to an organisation: the organisation, not a domain.

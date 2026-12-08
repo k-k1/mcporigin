@@ -41,10 +41,13 @@ const (
 const (
 	// UnconfirmedStatus: the Registry status is not active, and everything else would make the
 	// remote first-party, or only an issuer is missing and the remote is never read (an unread
-	// io.github.* one stays UnconfirmedGitHub).
+	// io.github.* one stays UnconfirmedGitHub, and one on a platform account whose O is not unknown UnconfirmedPlatform).
 	UnconfirmedStatus = "status-not-active"
 	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
 	UnconfirmedGitHub = "github-namespace"
+	// UnconfirmedPlatform: the host is within the namespace's domain, but is an account on a hosting
+	// platform, which does not say who holds it.
+	UnconfirmedPlatform = "platform-account"
 	// UnconfirmedNotRead: the remote has not been read yet, read selects its URL, and an issuer
 	// would bind it.
 	UnconfirmedNotRead = "not-read"
@@ -162,6 +165,18 @@ func registrable(ov *overlay.Overlay, host string) string {
 		return ""
 	}
 	return ov.Registrable(host)
+}
+
+// OnPlatformAccount reports whether host is on an account of a hosting platform (SPEC.md,
+// Definitions). No namespace binds a remote there, so read does not take it for a first-party
+// candidate.
+func OnPlatformAccount(ov *overlay.Overlay, host string) bool {
+	return onPlatformAccount(ov, asciiHost(host))
+}
+
+// onPlatformAccount is OnPlatformAccount of a host already in asciiHost's form.
+func onPlatformAccount(ov *overlay.Overlay, host string) bool {
+	return validHost(host) && ov.PlatformAccount(host)
 }
 
 // IPLiteral reports whether host is an IP literal (SPEC.md, Definitions): an IP address, or a
@@ -378,9 +393,10 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	f.C = brandClaim(ov, e, host, hostReg)
 	f.L = lookalike(ov, d, hostReg)
 
-	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, hostVar, https, isIP, host == "")
+	account := onPlatformAccount(ov, host)
+	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, account, hostVar, https, isIP, host == "")
 	if res.Tier == TierUnconfirmed {
-		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, rd != nil, selected)
+		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, account, rd != nil, selected)
 	}
 	return res
 }
@@ -502,7 +518,8 @@ func domainOf(hostReg, host string) string {
 // "alice" for "alice.chatgpt.site" (a shared platform of the overlay counts as a suffix).
 func label(ov *overlay.Overlay, reg string) string {
 	suffix, _ := publicsuffix.PublicSuffix(reg)
-	if p, d := ov.SharedPlatform(reg); p != nil && reg != d {
+	// Unless the PSL's suffix is the longer one, which then decided the registrable domain.
+	if p, d := ov.SharedPlatform(reg); p != nil && reg != d && len(d) > len(suffix) {
 		suffix = d
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(reg, suffix), ".")
@@ -716,7 +733,20 @@ func editDistance(a, b string) int {
 	return prev[len(rb)]
 }
 
-func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string, []string) {
+// namespaceBinds reports whether the namespace makes a remote first-party apart from S: N and H
+// pass, R passes or is n/a, and the host is not a platform account.
+func namespaceBinds(f *Facts, account bool) bool {
+	return !account && f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)
+}
+
+// onlyAccount reports whether the platform account is what keeps the remote from being bound: H
+// passes, and O, as it is now, neither passes nor waits for an issuer. No reading makes the
+// namespace bind it; one with an organisation's issuer could still make O pass.
+func onlyAccount(f *Facts, account bool) bool {
+	return account && f.H.Result == Pass && f.O.Result != Pass && f.O.Result != Unknown
+}
+
+func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (string, string, []string) {
 	var warn []string
 	if f.L.Result == Fail {
 		warn = append(warn, "look-alike: "+f.L.Detail)
@@ -741,7 +771,7 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 		if f.O.Result == Pass {
 			return TierFirstParty, f.O.Detail, nil
 		}
-		if f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA) {
+		if namespaceBinds(f, account) {
 			return TierFirstParty, d, nil
 		}
 	}
@@ -749,6 +779,8 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 	switch {
 	case f.S.Result == Fail:
 		why = append(why, "Registry status "+f.S.Detail)
+	case onlyAccount(f, account):
+		why = append(why, "the host is an account on a hosting platform, which does not say who holds it")
 	case f.R.Result == Unknown && f.H.Result == Pass:
 		why = append(why, "token issuer not confirmed: "+strings.TrimSpace(f.R.Detail))
 	case f.N.Result == Fail:
@@ -762,15 +794,17 @@ func tier(f *Facts, d string, hostVar, https, isIP, noHost bool) (string, string
 // unconfirmedBy says why a remote whose tier is unconfirmed is not first-party: the first of
 // SPEC.md's reasons that holds. The reasons partition the tier, so every unconfirmed remote has
 // exactly one.
-func unconfirmedBy(f *Facts, isGitHub, hasReading, selected bool) string {
+func unconfirmedBy(f *Facts, isGitHub, account, hasReading, selected bool) string {
 	switch {
-	case f.O.Result == Pass || (f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)):
+	case f.O.Result == Pass || namespaceBinds(f, account):
 		// Bound by an organisation or by its namespace: only S keeps it from first-party.
 		return UnconfirmedStatus
 	case isGitHub:
 		// An account the overlay lists, with a host and issuer of the same organisation, passed O
 		// and was taken by the row above.
 		return UnconfirmedGitHub
+	case onlyAccount(f, account):
+		return UnconfirmedPlatform
 	case f.R.Result == Unknown && (f.H.Result == Pass || f.O.Result == Unknown):
 		// An issuer would bind it: the namespace's host, or the organisation's.
 		switch {

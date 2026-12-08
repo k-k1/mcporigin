@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -17,30 +18,35 @@ func TestDomainsAreRegistrable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := func(owner, d string) {
-		r, err := publicsuffix.EffectiveTLDPlusOne(d)
-		if err != nil || r != d || d != strings.ToLower(d) {
-			t.Errorf("%s: %q is not a registrable domain (eTLD+1 is %q, err %v)", owner, d, r, err)
-		}
+	for _, bad := range badDomains(ov) {
+		t.Error(bad)
 	}
+}
+
+// badDomains is the check of the overlay file's domains and evidence.
+func badDomains(ov *Overlay) (bad []string) {
+	fail := func(format string, args ...any) { bad = append(bad, fmt.Sprintf(format, args...)) }
 	for _, o := range ov.Organisations {
 		if len(o.Evidence) == 0 {
-			t.Errorf("%s has no evidence", o.ID)
+			fail("%s has no evidence", o.ID)
 		}
+		// Registrable as the overlay counts it: an account on a shared platform is one.
 		for _, d := range o.Domains {
-			check(o.ID, d)
+			if _, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || d != strings.ToLower(d) || !ov.listable(d) {
+				fail("%s: %q is not a registrable domain (err %v)", o.ID, d, err)
+			}
 		}
 	}
 	// A shared platform that is a public suffix already gives each tenant its own registrable
 	// domain and needs no entry. A zone is below an organisation's registrable domain (Load).
 	for _, p := range ov.SharedPlatforms {
 		if len(p.Evidence) == 0 {
-			t.Errorf("%s has no evidence", p.ID)
+			fail("%s has no evidence", p.ID)
 		}
 		for _, d := range p.Domains {
 			r, err := publicsuffix.EffectiveTLDPlusOne(d)
 			if err != nil || d != strings.ToLower(d) || (r != d && ov.ByDomain(r) == nil) {
-				t.Errorf("%s: %q is neither a registrable domain nor a zone of an organisation's (eTLD+1 %q, err %v)", p.ID, d, r, err)
+				fail("%s: %q is neither a registrable domain nor a zone of an organisation's (eTLD+1 %q, err %v)", p.ID, d, r, err)
 			}
 		}
 	}
@@ -48,12 +54,42 @@ func TestDomainsAreRegistrable(t *testing.T) {
 	// and the entry matches by containment (overlay.IdentityProvider).
 	for _, p := range ov.DelegatedIdentityProviders {
 		if len(p.Evidence) == 0 {
-			t.Errorf("%s has no evidence", p.ID)
+			fail("%s has no evidence", p.ID)
 		}
 		for _, d := range p.Domains {
 			if s, _ := publicsuffix.PublicSuffix(d); s != d {
-				check(p.ID, d)
+				if r, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || r != d || d != strings.ToLower(d) {
+					fail("%s: %q is not a registrable domain (eTLD+1 is %q, err %v)", p.ID, d, r, err)
+				}
 			}
+		}
+	}
+	return bad
+}
+
+// The file's check accepts what Load accepts for an organisation, an account on a shared platform
+// included, and still refuses a public suffix, upper case and a missing evidence.
+func TestBadDomains(t *testing.T) {
+	ev := []Evidence{{Date: "2026-12-08", Note: "x"}}
+	for _, c := range []struct {
+		domain string
+		ev     []Evidence
+		ok     bool
+	}{
+		{"acme.chatgpt.site", ev, true},
+		{"acme.vercel.app", ev, true},
+		{"vercel.app", ev, false},
+		{"Acme.com", ev, false},
+		{"mcp.acme.com", ev, false},
+		{"acme.com", nil, false},
+	} {
+		o := &Overlay{
+			Organisations:   []Organisation{{ID: "acme", Domains: []string{c.domain}, Evidence: c.ev}},
+			SharedPlatforms: []SharedPlatform{{ID: "sites", Domains: []string{"chatgpt.site"}, Evidence: ev}},
+		}
+		_ = o.index() // the check is also held against what Load refuses
+		if bad := badDomains(o); (len(bad) == 0) != c.ok {
+			t.Errorf("%s: %v, want ok %v", c.domain, bad, c.ok)
 		}
 	}
 }
@@ -167,5 +203,46 @@ func TestSharedPlatformKind(t *testing.T) {
 	o.SharedPlatforms[0].Kind = KindIPWildcard
 	if err := o.index(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An organisation may list its own account on a shared platform of no organisation, as it may one
+// under a public suffix, so that its servers there bind through O (SPEC.md, Tiers). Nothing deeper,
+// and no customer's name on an organisation's domain.
+func TestOrganisationAccountOnSharedPlatform(t *testing.T) {
+	load := func(domain string) error {
+		o := &Overlay{
+			Organisations: []Organisation{{ID: "acme", Domains: []string{domain}}, {ID: "formco", Domains: []string{"formco.com"}}},
+			SharedPlatforms: []SharedPlatform{
+				{ID: "sites", Domains: []string{"chatgpt.site"}},
+				{ID: "wild", Domains: []string{"sslip.io"}, Kind: KindIPWildcard},
+				{ID: "formco-accounts", Domains: []string{"formco.com"}, Own: []string{"api.formco.com"}},
+			},
+		}
+		return o.index()
+	}
+	for domain, ok := range map[string]bool{
+		"acme.chatgpt.site":     true,
+		"acme.vercel.app":       true,
+		"app.acme.chatgpt.site": false,
+		"acme.sslip.io":         false,
+		"acme.formco.com":       false,
+		"mcp.acme.com":          false,
+	} {
+		if err := load(domain); (err == nil) != ok {
+			t.Errorf("%s: %v, want accepted %v", domain, err, ok)
+		}
+	}
+}
+
+// run.app is a registrable domain, so it can be listed as a shared platform, and a.run.app below it
+// is a public suffix: an organisation listing it would own every service there.
+func TestOrganisationNeverPublicSuffix(t *testing.T) {
+	o := &Overlay{
+		Organisations:   []Organisation{{ID: "acme", Domains: []string{"a.run.app"}}},
+		SharedPlatforms: []SharedPlatform{{ID: "run", Domains: []string{"run.app"}}},
+	}
+	if err := o.index(); err == nil {
+		t.Fatal("a public suffix below a shared platform was accepted as an organisation's domain")
 	}
 }

@@ -417,8 +417,8 @@ func TestStaticLabelsAreTheCataloguesOwn(t *testing.T) {
 					}
 				}
 			})
-			if badges != 4 || options != 19 || legends != 4 || views != 3 {
-				t.Errorf("found %d tier badges, %d select options, %d legend rows, %d view buttons; want 4, 19, 4, 3", badges, options, legends, views)
+			if badges != 4 || options != 20 || legends != 4 || views != 3 {
+				t.Errorf("found %d tier badges, %d select options, %d legend rows, %d view buttons; want 4, 20, 4, 3", badges, options, legends, views)
 			}
 		})
 	}

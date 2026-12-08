@@ -37,6 +37,13 @@ domain belongs to the organisation.
 
 **Domains**: registrable domains (eTLD+1, Public Suffix List private section included), lower case.
 
+- An organisation that runs servers on an account of a hosting platform lists the account's own
+  domain (`<account>.workers.dev`, `<account>.chatgpt.site`), never the platform's. Without it such a
+  server is `unconfirmed` (`platform-account`). Cite what ties the account to the organisation: its
+  own site or documentation naming the endpoint. The Registry entry and the account's name are not
+  enough, since anyone can have both. An account on a shared platform of no organisation can be
+  listed; a customer's name on an organisation's domain cannot.
+
 - Never a public suffix (`vercel.app`, `googleapis.com`) or a shared platform of no organisation:
   its subdomains belong to other people. Where a vendor's hosts are under a suffix, list them one by
   one, as the `google` entry does.

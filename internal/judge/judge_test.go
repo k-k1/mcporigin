@@ -56,8 +56,9 @@ func TestJudge(t *testing.T) {
 		// A small vendor's own server is first-party relative to its own domain.
 		{"ac.compare/air-conditioners", "", "active", "https://compare.ac/api/mcp", open, ov, TierFirstParty, "compare.ac"},
 		{"ac.compare/air-conditioners", "", "active", "https://compare.ac/api/mcp", nil, ov, TierUnconfirmed, ""},
-		// A public-suffix subdomain binds to itself, never to the platform.
-		{"app.vercel.stripecheckup/stripecheckup", "", "active", "https://stripecheckup.vercel.app/api/mcp", open, ov, TierFirstParty, "stripecheckup.vercel.app"},
+		// A public-suffix subdomain is its own domain, never the platform's, and an account there
+		// says nothing about who holds it (#67).
+		{"app.vercel.stripecheckup/stripecheckup", "", "active", "https://stripecheckup.vercel.app/api/mcp", open, ov, TierUnconfirmed, ""},
 		// The publisher lists a host outside its namespace.
 		{"com.example/x", "", "active", "https://mcp.other.com/mcp", open, ov, TierUnconfirmed, ""},
 
@@ -149,15 +150,15 @@ func TestSharedPlatforms(t *testing.T) {
 		reason           string // a substring of one of the reasons, when not first-party
 	}{
 		{"tenant, no OAuth", "site.chatgpt.snugguppy5.accessgraph/mcp", "https://accessgraph.snugguppy5.chatgpt.site/mcp", open,
-			TierFirstParty, "accessgraph.snugguppy5.chatgpt.site", ""},
+			TierUnconfirmed, "", "account on a hosting platform"},
 		{"issuer on the same tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.alice.chatgpt.site"),
-			TierFirstParty, "app.alice.chatgpt.site", ""},
+			TierUnconfirmed, "", "account on a hosting platform"},
 		{"issuer on another tenant", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://auth.mallory.chatgpt.site"),
 			TierWarning, "", "is not on alice.chatgpt.site"},
 		{"issuer on the platform itself", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://chatgpt.site"),
 			TierWarning, "", "token issuer"},
 		{"VPS host name", "cloud.hstgr.srv1024618.aval/trust", "https://aval.srv1024618.hstgr.cloud/mcp", open,
-			TierFirstParty, "aval.srv1024618.hstgr.cloud", ""},
+			TierUnconfirmed, "", "account on a hosting platform"},
 		// The tenant's own label is what L reads, not the platform's: "gogle" is one edit from
 		// Google, "gogle.chatgpt" is not.
 		{"tenant imitating a brand", "site.chatgpt.gogle.app/mcp", "https://app.gogle.chatgpt.site/mcp", open,
@@ -197,9 +198,9 @@ func TestSharedPlatforms(t *testing.T) {
 			TierWarning, "", "has no registrable domain to tie"},
 		// A root dot, ASCII or ideographic, changes nothing.
 		{"tenant with a root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site./mcp", oauth("https://auth.alice.chatgpt.site。"),
-			TierFirstParty, "app.alice.chatgpt.site", ""},
+			TierUnconfirmed, "", "account on a hosting platform"},
 		{"tenant with an ideographic root dot", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site。/mcp", open,
-			TierFirstParty, "app.alice.chatgpt.site", ""},
+			TierUnconfirmed, "", "account on a hosting platform"},
 		// The platform's own domain is not a name under it, with or without a root dot.
 		{"IP wildcard apex", "io.sslip/x", "https://sslip.io。/mcp", open,
 			TierFirstParty, "sslip.io", ""},
