@@ -114,7 +114,10 @@ test("every tier is named, the warning first, and a long title keeps the tier in
   const server = { t: "x".repeat(500), r: [{ tier: "first-party", rel: "A", facts, n: 1 }, { tier: "first-party", rel: "B", facts, n: 2 }, { tier: "warning", facts, n: 1 }] };
   const { title } = headOf("en", "com.a/b", server);
   assert.equal(title, `${"x".repeat(79)}… (com.a/b) — warning, first-party relative to A and B · mcporigin`);
-  assert.match(summaryOf("en", "com.a/b", server), /2 endpoints/);
+  const summary = summaryOf("en", "com.a/b", server);
+  assert.match(summary, /2 endpoints/);
+  assert.ok(summary.indexOf("tier-warning") < summary.indexOf("tier-first-party"), "the warning is first in the body too");
+  assert.equal(summaryOf("en", "com.a/b", { r: [] }).split("com.a/b").length - 1, 1, "an untitled server is named once");
 });
 
 test("a name the publication does not have is a 404 that is not indexed", options, async () => {

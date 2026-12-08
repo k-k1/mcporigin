@@ -56,8 +56,9 @@ async function readHead(env, origin, name) {
 
 const label = (t, tier) => (Object.hasOwn(t.tiers, tier) ? t.tiers[tier] : String(tier));
 
+const rank = (tier) => (TIER_ORDER.includes(tier) ? TIER_ORDER.indexOf(tier) : TIER_ORDER.length);
+
 function tierSummary(t, remotes) {
-  const rank = (tier) => (TIER_ORDER.includes(tier) ? TIER_ORDER.indexOf(tier) : TIER_ORDER.length);
   const tiers = [...new Set(remotes.map((r) => r.tier))].sort((a, b) => rank(a) - rank(b));
   return tiers.map((tier) => {
     const names = [...new Set(remotes.filter((r) => r.tier === tier && r.rel).map((r) => clean(r.rel)))];
@@ -106,7 +107,7 @@ export function headOf(lang, name, server) {
 export function summaryOf(lang, name, server) {
   const t = CATALOGUES[lang];
   const own = clean(server.t) || clean(name);
-  const items = server.r.map((r) => {
+  const items = server.r.toSorted((a, b) => rank(a.tier) - rank(b.tier)).map((r) => {
     const why = r.tier === "unconfirmed" && Object.hasOwn(t.unconfirmedBy, r.why) ? t.unconfirmedBy[r.why].label : r.why;
     const facts = FACTS.map((f) => `${f} ${t.facts[f].name}: <span lang="en">${escape(r.facts?.[f] ?? "unknown")}</span>`);
     return [
@@ -120,7 +121,7 @@ export function summaryOf(lang, name, server) {
   });
   return [
     `<h1>${escape(own)}</h1>`,
-    `<p><code>${escape(clean(name))}</code></p>`,
+    own === clean(name) ? "" : `<p><code>${escape(clean(name))}</code></p>`,
     server.s ? `<p>${escape(t.head.status(clean(server.s)))}</p>` : "",
     `<h2>${escape(t.head.summary)}</h2>`,
     `<ul class="remotes">${items.join("")}</ul>`,
