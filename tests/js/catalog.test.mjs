@@ -165,7 +165,35 @@ test("a catalog card with one published match links to its actual endpoint index
     const target = new URLSearchParams(hash.slice(1));
     assert.equal(target.get("remote"), "2");
     assert.equal(target.get("url"), remote.url);
+    assert.equal(target.get("at"), info.generatedAt);
   }
+});
+
+test("the rendered labels for duplicate and unavailable endpoints are searchable", async () => {
+  const el = page();
+  const hostState = host();
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const remotes = [
+    { index: 1, url: "https://example.com/same?token=…", tier: "warning" },
+    { index: 2, url: "…", tier: "warning" },
+    { index: 3, url: "https://example.com/same?token=…", tier: "warning" },
+  ];
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes }] },
+  };
+  await import("../../site/assets/catalog.js?find-labels");
+  await settle();
+  const results = el("results");
+  assert.match(results.textContent, /example\.com\/same · #2.*Endpoint 3.*example\.com\/same · #4/);
+  el("q").value = "example.com/same · #4";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /example\.com\/same · #4/);
+  assert.doesNotMatch(results.textContent, /· #2|Endpoint 3/);
+  el("q").value = "Endpoint 3";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /Endpoint 3/);
+  assert.doesNotMatch(results.textContent, /example\.com\/same/);
 });
 
 test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {

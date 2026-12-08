@@ -39,6 +39,7 @@ const notableNote = document.getElementById("notable-note");
 
 const state = {
   servers: [], // {name, title, status, remotes, search, endpointSearch}
+  at: "", // publication of the servers currently displayed
   notable: new Map(), // "name#index" -> notable remote, to show its reasons and reading once the catalog replaces the list
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
@@ -64,10 +65,8 @@ const count = (n, [one, many]) => T.catalog.count(n, one, many);
 
 function indexServer(s) {
   const search = `${s.name} ${s.title || ""}`.toLowerCase();
-  const endpointSearch = s.remotes.map((r) => {
-    const info = endpointMetadata(s.name, r.url);
-    return `${search} ${endpointAddress(r.url)} ${info?.title || ""}`.toLowerCase();
-  });
+  const labels = endpointLabels(s.name, s.remotes, T.endpoints.unnamed);
+  const endpointSearch = s.remotes.map((r) => `${search} ${endpointAddress(r.url)} ${labels.get(r.index)}`.toLowerCase());
   return { ...s, rank: rank(s), search, endpointSearch };
 }
 
@@ -183,7 +182,7 @@ function serverCard({ s, remotes }) {
   return h("li", { class: "server" },
     h("div", { class: "server-card-head" },
       h("div", { class: "server-head" },
-        h("h3", {}, h("a", { href: remotes.length === 1 ? serverHref(s.name, remotes[0]) : href, text: title || s.name })),
+        h("h3", {}, h("a", { href: remotes.length === 1 ? serverHref(s.name, remotes[0], state.at) : href, text: title || s.name })),
         s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
       title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
       description ? h("p", { class: "publisher-description" },
@@ -196,7 +195,7 @@ function serverCard({ s, remotes }) {
       const notable = state.notable.get(`${s.name}#${r.index}`);
       // Only for the remote the list matched on: otherwise what is shown is that one itself.
       const full = notable && sameRemote(notable, r) ? notable : null;
-      const target = serverHref(s.name, r);
+      const target = serverHref(s.name, r, state.at);
       const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: target, text: T.catalog.serverPage })));
       const info = endpointMetadata(s.name, r.url);
       const heading = many || info ? h("h4", { class: "endpoint-card-title" }, h("a", { href: target, text: labels.get(r.index) })) : null;
@@ -296,6 +295,7 @@ async function loadAll() {
     // Everything of the page changes here at once: until now a redraw showed the old publication.
     if (!sameNotable) useNotable(notable);
     state.servers = dump.servers.map(indexServer).sort(byRank);
+    state.at = at;
     state.all = true;
     useShortlist(shortlist);
     if (state.view === "shortlist") state.view = ""; // "search all" means every server
@@ -404,6 +404,7 @@ async function main() {
     const nd = await notable;
     useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
+    state.at = nd.info.generatedAt;
     useShortlist(await within(shortlist, SHORTLIST_WAIT));
     state.notableReady = true;
     const i = nd.info;

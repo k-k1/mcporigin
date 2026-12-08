@@ -40,7 +40,7 @@ function skipToMain() {
   });
 }
 
-function endpointBrowser(server, remotes, dialog) {
+function endpointBrowser(server, remotes, dialog, publishedAt) {
   const labels = endpointLabels(server.name, remotes, S.endpoints.unnamed);
   const names = clientNames(server.name, remotes);
   const metadata = new Map(remotes.map((r) => [r.index, endpointMetadata(server.name, r.url)]));
@@ -67,7 +67,13 @@ function endpointBrowser(server, remotes, dialog) {
     h("summary", { text: T.deprecatedRemotes(deprecated.length) }), rows(deprecated)) : null;
   const list = h("div", {}, active.length ? rows(active) : null, retired);
   const element = h("div", { class: "endpoint-browser" }, list, slot);
-  const deepLink = endpointFromFragment(remotes, location.hash);
+  const defaultRemote = active[0] || deprecated[0];
+  const deepLink = endpointFromFragment(remotes, location.hash, publishedAt);
+
+  function keepInView(focus) {
+    const { top, bottom } = focus.getBoundingClientRect();
+    if (top < 0 || bottom > innerHeight) focus.scrollIntoView({ block: "nearest" });
+  }
 
   function placeInspector() {
     const row = controls.get(selected?.index)?.row;
@@ -78,10 +84,7 @@ function endpointBrowser(server, remotes, dialog) {
       container.append(inspector);
       focus?.focus({ preventScroll: true });
     }
-    if (focus) {
-      const { top, bottom } = focus.getBoundingClientRect();
-      if (top < 0 || bottom > innerHeight) focus.scrollIntoView({ block: "nearest" });
-    }
+    if (focus) keepInView(focus);
   }
 
   function select(r, share) {
@@ -97,7 +100,7 @@ function endpointBrowser(server, remotes, dialog) {
     const block = remoteBlock(r, { tag: "div", listedBy: entryFor(shortlist, server.name, r)?.listedBy });
     block.insertBefore(add, block.querySelector("details.why"));
     inspector.replaceChildren(...h("div", {},
-      h("h3", { id: "endpoint-title", text: title }),
+      h("h3", { id: "endpoint-title", tabindex: "-1", text: title }),
       info ? h("p", { class: "endpoint-purpose", text: info[pageLang()] }) : null,
       info ? h("p", { class: "endpoint-source" },
         info.deprecated ? h("span", { class: "badge provider-deprecated", text: S.endpoints.deprecated }) : null,
@@ -105,15 +108,19 @@ function endpointBrowser(server, remotes, dialog) {
       block).childNodes);
     placeInspector();
     if (share) {
-      history.replaceState(null, "", endpointFragment(r));
+      history.replaceState(null, "", endpointFragment(r, publishedAt));
       refreshSwitch();
+      const button = controls.get(r.index).button;
       if (list.hidden) add.focus();
+      else if (document.activeElement === button) keepInView(button);
     }
   }
 
   function showSelection(match) {
+    element.hidden = !defaultRemote && !match?.problem;
+    if (element.hidden) return;
     if (!match?.problem) {
-      select(match?.remote || active[0] || deprecated[0], false);
+      select(match?.remote || defaultRemote, false);
       return;
     }
     selected = null;
@@ -121,7 +128,7 @@ function endpointBrowser(server, remotes, dialog) {
     element.classList.toggle("single", list.hidden);
     for (const { button } of controls.values()) button.setAttribute("aria-pressed", "false");
     inspector.replaceChildren(
-      h("h3", { id: "endpoint-title", text: T.chooseEndpoint }),
+      h("h3", { id: "endpoint-title", tabindex: "-1", text: T.chooseEndpoint }),
       h("p", { class: "endpoint-purpose", text: T.selectionProblem[match.problem] }));
     placeInspector();
   }
@@ -135,11 +142,17 @@ function endpointBrowser(server, remotes, dialog) {
     mobile.addEventListener("change", placeInspector);
     retired?.addEventListener("toggle", placeInspector);
     window.addEventListener("hashchange", () => {
-      const match = endpointFromFragment(remotes, location.hash);
-      if (!match || match.remote === selected && !match.problem) return;
+      const match = endpointFromFragment(remotes, location.hash, publishedAt);
+      if (!match?.problem && (match?.remote || defaultRemote) === selected) return;
+      const focus = dialog.element.open || inspector.contains(document.activeElement);
       if (dialog.element.open) dialog.element.close();
       showSelection(match);
-      reveal();
+      if (focus && !element.hidden) {
+        const button = !list.hidden && controls.get(selected?.index)?.button;
+        (button || inspector.querySelector("h3")).focus();
+      } else if (match) {
+        reveal();
+      }
     });
   } else {
     element.hidden = true;
@@ -191,7 +204,7 @@ async function main() {
   const registryURL = `${REGISTRY}/v0.1/servers/${encodeURIComponent(s.name)}/versions/${encodeURIComponent(s.version)}`;
 
   const dialog = createSnippetDialog();
-  const endpoints = endpointBrowser(s, origin.remotes, dialog);
+  const endpoints = endpointBrowser(s, origin.remotes, dialog, shard.info.generatedAt);
 
   // replaceChildren would print a skipped (null) part as "null"; h() skips them, so wrap.
   root.replaceChildren(...h("div", {},

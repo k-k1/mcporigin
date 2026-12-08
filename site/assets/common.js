@@ -60,8 +60,8 @@ export function pagePath(path) {
   return pathFor(path, pageLang());
 }
 
-export function serverHref(name, remote) {
-  return pagePath("/server/") + "?name=" + encodeURIComponent(name) + (remote ? endpointFragment(remote) : "");
+export function serverHref(name, remote, publishedAt) {
+  return pagePath("/server/") + "?name=" + encodeURIComponent(name) + (remote ? endpointFragment(remote, publishedAt) : "");
 }
 
 /** hostOf returns the host of a published URL, or "" for "…" and anything unparsable. */

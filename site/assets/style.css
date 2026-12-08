@@ -294,7 +294,7 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 .endpoint-list { list-style: none; display: grid; gap: 0.35rem; padding: 0; margin: 0; }
 .endpoint-list > li > button {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.5rem;
-  width: 100%; text-align: start; align-items: baseline; overflow-wrap: anywhere;
+  width: 100%; text-align: start; align-items: baseline; overflow-wrap: anywhere; scroll-margin-block: 0.5rem;
 }
 .endpoint-list > li > button > span { min-width: 0; }
 .endpoint-list > li > button[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-fg); border-color: var(--link); }

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { endpointFragment, endpointFromFragment, endpointLabels, endpointMetadata } from "../../site/assets/remote-display.js";
 
 const NAME = "com.cloudflare.mcp/mcp";
+const AT = "2026-12-08T00:00:00Z";
 const browser = { index: 6, url: "https://browser.mcp.cloudflare.com/mcp" };
 const logs = { index: 7, url: "https://logs.mcp.cloudflare.com/mcp" };
 
@@ -33,17 +34,22 @@ test("catalog links select the matching address and never reuse a stale index by
   const r = { index: 0, url: "https://example.com/one?a=…&b=%2F" };
   const later = { ...r, index: 8 };
   const sibling = { index: 0, url: "https://example.com/two" };
-  const link = endpointFragment(r);
+  const link = endpointFragment(r, AT);
 
-  assert.deepEqual(endpointFromFragment([sibling, later, r], link), { remote: r, problem: null });
+  assert.deepEqual(endpointFromFragment([sibling, later, r], link, AT), { remote: r, problem: null });
   assert.deepEqual(endpointFromFragment([sibling, later], link), { remote: later, problem: null });
   assert.deepEqual(endpointFromFragment([sibling], link), { remote: null, problem: "missing" });
   assert.equal(endpointFromFragment([r], "#main"), null);
 });
 
-test("an old index cannot pick among remotes with the same redacted URL", () => {
+test("only the same publication can resolve an index for a duplicate published URL", () => {
   const url = "https://example.com/mcp?token=…";
   const moved = [{ index: 3, url }, { index: 4, url }];
-  assert.deepEqual(endpointFromFragment(moved, endpointFragment({ index: 0, url })), { remote: null, problem: "ambiguous" });
-  assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1])), { remote: moved[1], problem: null });
+  const expected = { remote: null, problem: "ambiguous" };
+  const fromOld = endpointFragment(moved[1], "2026-12-07T00:00:00Z");
+  assert.deepEqual(endpointFromFragment(moved, fromOld, AT), expected);
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment({ index: 0, url }, AT), AT), expected);
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1]), AT), expected);
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1], AT)), expected);
+  assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1], AT), AT), { remote: moved[1], problem: null });
 });

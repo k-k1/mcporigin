@@ -50,19 +50,22 @@ export function endpointLabels(name, remotes, fallback) {
 }
 
 // Keep the endpoint in the fragment so sharing a selection sends only the server name to the
-// site. A later publication can move a unique URL to another index without changing the target.
-export function endpointFragment(remote) {
-  return "#" + new URLSearchParams({ remote: remote.index, url: remote.url }).toString();
+// site. Only a publication's own index can disambiguate identical published URLs.
+export function endpointFragment(remote, publishedAt) {
+  const params = new URLSearchParams({ remote: remote.index, url: remote.url });
+  if (publishedAt) params.set("at", publishedAt);
+  return "#" + params.toString();
 }
 
-export function endpointFromFragment(remotes, hash) {
+export function endpointFromFragment(remotes, hash, publishedAt) {
   const params = new URLSearchParams(hash.slice(1));
   const url = params.get("url");
   const index = params.get("remote");
   if (index === null) return null;
   if (!url) return { remote: null, problem: "missing" };
   const matches = remotes.filter((r) => r.url === url);
-  const exact = matches.find((r) => String(r.index) === index);
-  if (exact || matches.length === 1) return { remote: exact || matches[0], problem: null };
+  if (matches.length === 1) return { remote: matches[0], problem: null };
+  const exact = publishedAt && params.get("at") === publishedAt && matches.find((r) => String(r.index) === index);
+  if (exact) return { remote: exact, problem: null };
   return { remote: null, problem: matches.length ? "ambiguous" : "missing" };
 }
