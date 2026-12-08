@@ -47,6 +47,12 @@ domain belongs to the organisation.
 GitHub's verified-domain badge or a link from the official site. This asks more than the one
 existing account (`github`) records.
 
+**`userContent`**: where other people have pages on the organisation's hosts (repositories,
+Spaces). Without it C counts a `websiteUrl` there as a claim to be the organisation. Give the
+`host`, the `path` the users' pages are below (`/` when absent) and under `own` the first segments
+there that are the organisation's: its accounts and the platform's own routes, which no account can
+have. List a host only when its other pages below `path` are other people's, and cite the evidence.
+
 **Brand terms**: the names people use for the organisation and its products. A term only ever
 lowers a verdict, and it lowers other people's.
 

@@ -19,7 +19,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.10-draft"
+const SpecVersion = "0.11-draft"
 
 // Meta keys, as the Registry names its own.
 const (

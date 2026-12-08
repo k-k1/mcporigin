@@ -189,6 +189,58 @@
       "github": [
         "github"
       ],
+      "userContent": [
+        {
+          "host": "github.com",
+          "own": [
+            "about",
+            "apps",
+            "collections",
+            "contact",
+            "copilot",
+            "customer-stories",
+            "enterprise",
+            "events",
+            "explore",
+            "features",
+            "github",
+            "join",
+            "login",
+            "logout",
+            "marketplace",
+            "mcp",
+            "new",
+            "notifications",
+            "orgs",
+            "password_reset",
+            "pricing",
+            "readme",
+            "resources",
+            "search",
+            "security",
+            "session",
+            "sessions",
+            "settings",
+            "signup",
+            "site",
+            "solutions",
+            "sponsors",
+            "team",
+            "topics",
+            "trending",
+            "users"
+          ]
+        },
+        {
+          "host": "gist.github.com",
+          "own": [
+            "discover",
+            "github",
+            "search",
+            "starred"
+          ]
+        }
+      ],
       "brands": [
         {
           "term": "GitHub"
@@ -198,6 +250,11 @@
         {
           "date": "2026-12-05",
           "note": "Registry io.github.github/github-mcp-server at https://api.githubcopilot.com/mcp/; its PRM names https://github.com/login/oauth. Without this entry no binding holds: the namespace is a GitHub account and the host is not under github.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Measured for #61 on a Registry sync of 2026-12-08: 601 active remotes failed C as GitHub's through a websiteUrl on an account's page or gist (github.com/<account>/..., gist.github.com/<account>/...), 593 of them for nothing else. github.com/<account> belongs to the account's holder; own lists GitHub's account and the platform's own routes.",
+          "url": "https://github.com/k-k1/mcporigin/issues/61"
         }
       ]
     },
@@ -206,6 +263,55 @@
       "name": "GitLab",
       "domains": [
         "gitlab.com"
+      ],
+      "userContent": [
+        {
+          "host": "gitlab.com",
+          "own": [
+            "-",
+            ".well-known",
+            "404.html",
+            "422.html",
+            "500.html",
+            "502.html",
+            "503.html",
+            "admin",
+            "api",
+            "apple-touch-icon.png",
+            "assets",
+            "dashboard",
+            "deploy.html",
+            "explore",
+            "favicon.ico",
+            "favicon.png",
+            "files",
+            "groups",
+            "health_check",
+            "help",
+            "import",
+            "jwt",
+            "login",
+            "oauth",
+            "profile",
+            "projects",
+            "public",
+            "robots.txt",
+            "s",
+            "search",
+            "sitemap",
+            "sitemap.xml",
+            "sitemap.xml.gz",
+            "slash-command-logo.png",
+            "snippets",
+            "unsubscribes",
+            "uploads",
+            "users",
+            "v2",
+            "gitlab",
+            "gitlab-com",
+            "gitlab-org"
+          ]
+        }
       ],
       "brands": [
         {
@@ -222,6 +328,11 @@
           "date": "2026-12-08",
           "note": "GitLab's documentation gives https://<instance>/api/v4/mcp, with gitlab.com as the instance on GitLab.com. gitlab.io, where users publish, is a public suffix and is not listed.",
           "url": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Measured for #61 on the same sync: org.thorchain/thorchain-mcp failed C through websiteUrl gitlab.com/thorchain/thorchain-mcp, the project's own repository. gitlab.com/<namespace> belongs to the namespace's holder; own lists GitLab's namespaces and its reserved top-level names (https://docs.gitlab.com/user/reserved_names/, read 2026-12-08).",
+          "url": "https://github.com/k-k1/mcporigin/issues/61"
         }
       ]
     },
@@ -275,6 +386,15 @@
       "domains": [
         "huggingface.co"
       ],
+      "userContent": [
+        {
+          "host": "huggingface.co",
+          "path": "/spaces/",
+          "own": [
+            "huggingface"
+          ]
+        }
+      ],
       "brands": [
         {
           "term": "Hugging Face"
@@ -292,6 +412,11 @@
           "date": "2026-12-08",
           "note": "Hugging Face's documentation names https://huggingface.co/mcp. hf.space, where users publish, is a public suffix and is not listed.",
           "url": "https://huggingface.co/docs/hub/agents-mcp"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Measured for #61 on the same sync: four remotes failed C through a websiteUrl on the publisher's own Space (huggingface.co/spaces/<account>/<space>).",
+          "url": "https://github.com/k-k1/mcporigin/issues/61"
         }
       ]
     },

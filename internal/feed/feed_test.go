@@ -560,6 +560,13 @@ func TestSpecVersion(t *testing.T) {
 	if m == nil || string(m[1]) != SpecVersion {
 		t.Errorf("SPEC.md states version %q, feed.SpecVersion is %q", m, SpecVersion)
 	}
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "specification `" + SpecVersion + "`"; !strings.Contains(string(readme), want) {
+		t.Errorf("README.md does not state %s", want)
+	}
 }
 
 func TestRemoteIdentityAndStatus(t *testing.T) {

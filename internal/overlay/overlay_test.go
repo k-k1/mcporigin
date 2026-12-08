@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,6 +51,71 @@ func TestDomainsAreRegistrable(t *testing.T) {
 			if s, _ := publicsuffix.PublicSuffix(d); s != d {
 				check(p.ID, d)
 			}
+		}
+	}
+}
+
+// A user-content rule that could not apply, or that would take back what another rule keeps as the
+// organisation's, is refused when the overlay is loaded.
+func TestUserContentRefused(t *testing.T) {
+	load := func(rules ...UserContent) error {
+		o := &Overlay{Organisations: []Organisation{
+			{ID: "acme", Domains: []string{"acme.com", "x.googleapis.com"}, UserContent: rules},
+			{ID: "other", Domains: []string{"other.com"}},
+		}}
+		return o.index()
+	}
+	good := []UserContent{{Host: "acme.com", Path: "/a/", Own: []string{"acme", "-"}}, {Host: "acme.com", Path: "/b/"}, {Host: "git.acme.com"}, {Host: "x.googleapis.com"}}
+	if err := load(good...); err != nil {
+		t.Errorf("%+v: %v", good, err)
+	}
+	for _, bad := range [][]UserContent{
+		{{Host: ""}},
+		{{Host: "other.com"}},
+		{{Host: "ACME.com"}},
+		{{Host: "www.acme.com"}},
+		{{Host: "acme.com."}},
+		{{Host: "acme.com/u"}},
+		{{Host: "acme.com", Path: "u/"}},
+		{{Host: "acme.com", Path: "/u"}},
+		{{Host: "acme.com", Path: "//"}},
+		{{Host: "acme.com", Path: "/./"}},
+		{{Host: "acme.com", Path: "/a/../"}},
+		{{Host: "acme.com", Path: `/a\b/`}},
+		{{Host: "acme.com", Path: "/a%2Fb/"}},
+		{{Host: "acme.com", Own: []string{""}}},
+		{{Host: "acme.com", Own: []string{"a/b"}}},
+		{{Host: "acme.com", Own: []string{".."}}},
+		{{Host: "acme.com", Own: []string{`a\b`}}},
+		{{Host: "acme.com", Own: []string{"a%20b"}}},
+		{{Host: "acme.com"}, {Host: "acme.com"}},
+		{{Host: "acme.com", Own: []string{"features"}}, {Host: "acme.com", Path: "/features/"}},
+		{{Host: "acme.com", Path: "/Features/"}, {Host: "acme.com", Own: []string{"features"}}},
+	} {
+		if err := load(bad...); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+// Paths and segments ignore the case of ASCII letters only, the same way when a URL is matched and
+// when two rules are checked for overlap: the Kelvin sign and the long s are other characters.
+func TestUserContentCase(t *testing.T) {
+	org := Organisation{ID: "acme", Domains: []string{"acme.com"}, UserContent: []UserContent{
+		{Host: "acme.com", Path: "/k/", Own: []string{"acme"}},
+		{Host: "acme.com", Path: "/s/", Own: []string{"k"}},
+		{Host: "acme.com", Path: "/ſ/"},
+	}}
+	if err := org.checkUserContent(); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]bool{
+		"/k/x": true, "/K/x": true, "/\u212a/x": false, // Kelvin sign
+		"/k/ACME": false, "/S/x": true, "/ſ/x": true,
+		"/s/K": false, "/s/\u212a": true,
+	} {
+		if got := org.UserPage("acme.com", &url.URL{Path: p}); got != want {
+			t.Errorf("UserPage(%q) = %v, want %v", p, got, want)
 		}
 	}
 }

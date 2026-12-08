@@ -450,16 +450,18 @@ func wordRe(term string) *regexp.Regexp {
 }
 
 // brandClaim looks only at what an entry says it *is*: its name and title, and the site it points
-// to. Descriptions are left out because a vendor's own server routinely names the services it
+// to (unless that is a user's page on an organisation's domain). Descriptions are left out because a vendor's own server routinely names the services it
 // works with, and that is not a claim to be them.
 func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fact {
 	// The namespace is left out: it is a domain, which H and L judge. "app.vercel.x" names the
 	// platform it is hosted on, not a claim to be the platform.
 	_, server, _ := strings.Cut(e.Name, "/")
 	nameTitle := server + " " + e.Title
-	siteReg := ""
-	if su, err := url.Parse(e.WebsiteURL); err == nil {
-		siteReg = Registrable(ov, su.Hostname())
+	siteReg, siteHost := "", ""
+	site, err := url.Parse(e.WebsiteURL)
+	if err == nil {
+		siteHost = asciiHost(site.Hostname())
+		siteReg = registrable(ov, siteHost)
 	}
 	for i := range ov.Organisations {
 		org := &ov.Organisations[i]
@@ -476,7 +478,9 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fac
 					Match: "term", Organisation: org.ID, Term: b.Term, HostDomain: hostReg}
 			}
 		}
-		if siteReg != "" && org.Owns(siteReg) {
+		// Somebody's own page on the organisation's domain (a repository, a Space) is not a
+		// claim to be the organisation.
+		if siteReg != "" && org.Owns(siteReg) && !org.UserPage(siteHost, site) {
 			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + domainOf(hostReg, host),
 				Match: "websiteUrl", Organisation: org.ID, WebsiteDomain: siteReg, HostDomain: hostReg}
 		}

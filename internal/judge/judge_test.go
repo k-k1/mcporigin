@@ -507,6 +507,73 @@ func TestCalibration(t *testing.T) {
 	}
 }
 
+// A websiteUrl on somebody's own page under an organisation's domain is not a claim to be the
+// organisation; one on the organisation's own pages still is (#61).
+func TestBrandClaimUserContent(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		website, org string // org "" means C passes
+	}{
+		// The five of #60.
+		{"https://huggingface.co/spaces/joe-you-know/crt-evaluation-mcp", ""},
+		{"https://huggingface.co/spaces/lcm3/ega-v9-mcp", ""},
+		{"https://huggingface.co/spaces/srikarjy025/biolab-mcp", ""},
+		{"https://huggingface.co/spaces/Hoyant-Su/Agentic-RL", ""},
+		{"https://gitlab.com/thorchain/thorchain-mcp", ""},
+		// Accounts, repositories, gists, and the spellings of one URL.
+		{"https://github.com/someone", ""},
+		{"https://github.com/someone/server/tree/main/docs#readme", ""},
+		{"https://www.GitHub.com./Someone/Server", ""},
+		{"https://gist.github.com/someone/686cb5288678c521510c4d51d8ec60a7", ""},
+		// The organisation's own pages.
+		{"https://huggingface.co", "huggingface"},
+		{"https://huggingface.co/docs/hub/agents-mcp", "huggingface"},
+		{"https://huggingface.co/spaces", "huggingface"},
+		{"https://huggingface.co/spaces/huggingface/mcp", "huggingface"},
+		{"https://huggingface.co/spaces/../docs", "huggingface"},
+		{"https://github.com", "github"},
+		{"https://github.com/", "github"},
+		{"https://github.com/GitHub/github-mcp-server", "github"},
+		{"https://github.com/features/copilot", "github"},
+		{"https://github.com/someone/../features", "github"},
+		{"https://docs.github.com/en/copilot", "github"},
+		{"https://gitlab.com/gitlab-org/gitlab", "gitlab"},
+		{"https://docs.gitlab.com/user/model_context_protocol/", "gitlab"},
+		// Platform routes, which no account can have.
+		{"https://github.com/orgs/github/people", "github"},
+		{"https://github.com/mcp", "github"},
+		{"https://github.com/copilot", "github"},
+		{"https://gist.github.com/discover", "github"},
+		{"https://gist.github.com/search?q=mcp", "github"},
+		{"https://gist.github.com/starred", "github"},
+		{"https://github.com/login", "github"},
+		{"https://github.com/marketplace/actions/x", "github"},
+		{"https://gitlab.com/users/sign_in", "gitlab"},
+		{"https://gitlab.com/-/snippets/1", "gitlab"},
+		// A path a browser would divide differently than it reads here is not taken as a user's.
+		{`https://github.com/someone\..\features`, "github"},
+		{`https://github.com/features\copilot`, "github"},
+		{"https://github.com/someone%5C..%5Cfeatures", "github"},
+		{"https://huggingface.co/spaces%2Fx", "huggingface"},
+		{"https://huggingface.co/spaces%2fx/é y", "huggingface"},
+		{"https://github.com/features//../someone", "github"},
+		{"https://github.com/features ", "github"},
+		{"https://github.com/someone/%2e%2e/features", "github"},
+		// An organisation that lists no user content: every page is its own.
+		{"https://www.google.com/someone/server", "google"},
+	} {
+		e := registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: c.website}
+		C := Judge(e, registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
+		want := Pass
+		if c.org != "" {
+			want = Fail
+		}
+		if C.Result != want || C.Organisation != c.org {
+			t.Errorf("%s: C %+v, want %s %q", c.website, C, want, c.org)
+		}
+	}
+}
+
 // An issuer is read in the same ASCII form as the remote's host: a fullwidth or Unicode spelling
 // of the same issuer gives the same R and tier (review of #2).
 func TestIssuerSpellings(t *testing.T) {
