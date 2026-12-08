@@ -197,7 +197,8 @@ async function main() {
   const official = entry._meta["io.modelcontextprotocol.registry/official"];
   const origin = entry._meta["dev.mcporigin/origin"];
   const title = s.title || s.name;
-  document.title = T.title(title);
+  // The host's title says the tier too keep it where the host wrote one (og:url marks that).
+  if (!document.querySelector('meta[property="og:url"]')) document.title = T.title(title);
 
   const judged = new Set(origin.remotes.map((r) => r.index));
   const others = s.remotes.map((r, i) => ({ ...r, i })).filter((r) => !judged.has(r.i));

@@ -1,5 +1,6 @@
 # Cloudflare Pages response headers. A header set by two matching rules is joined with a comma, so
-# Cache-Control is set by exactly one rule per path. The Functions (/v0/servers, /v0/lookup) set their own.
+# Cache-Control is set by exactly one rule per path. The Functions (/v0/servers, /v0/lookup and the
+# server pages) set their own, with the /* rule's headers (functions/_lib/http.js).
 
 # Strict-Transport-Security: 30 days, no includeSubDomains, no preload; raise it once nothing breaks.
 # Set in this rule only (rules that match twice are comma-joined).
@@ -37,6 +38,11 @@
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
+
+# What the server pages' Function reads (mcporigin site writes it): data, not pages to list.
+/server-head/*
+  Cache-Control: public, max-age=300
   X-Robots-Tag: noindex
 
 # For crawlers: the sitemap is written by `mcporigin site` with the publication's date, so it

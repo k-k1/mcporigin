@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,14 +32,40 @@ const SitemapFile = "sitemap.xml"
 // siteOrigin is where the site is served; the sitemap's URLs are absolute, as the protocol requires.
 const siteOrigin = "https://mcporigin.dev"
 
-// sitemapPages are the pages in the sitemap, as English paths; each is listed in both languages
-// (Japanese under /ja/). The server pages are left out: one file serves every ?name=, and a page
-// per server comes with the per-server URLs. 404.html is not a page.
+// sitemapPages are the static pages in the sitemap, as English paths; each is listed in both
+// languages (Japanese under /ja/), as are the pages of the indexable servers (head.go). 404.html
+// is not a page.
 var sitemapPages = []string{"/", "/facts/", "/docs/"}
+
+// maxSitemapURLs is the protocol's limit for one sitemap.
+const maxSitemapURLs = 50000
+
+// serverPath is a server page's English path, as the Function writes it in its canonical URL.
+func serverPath(name string) string {
+	return "/server/?name=" + encodeURIComponent(name)
+}
+
+// encodeURIComponent is JavaScript's, so that the sitemap and the pages spell a URL alike.
+func encodeURIComponent(s string) string {
+	var b strings.Builder
+	for _, c := range []byte(s) {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', strings.IndexByte("-_.!~*'()", c) >= 0:
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
 
 // sitemap renders the sitemaps.org urlset for the pages, each with its alternates in both
 // languages (hreflang en, ja and x-default, the English page) and lastmod, the publication's time.
-func sitemap(lastmod time.Time) []byte {
+func sitemap(lastmod time.Time, servers []string) []byte {
+	pages := slices.Clone(sitemapPages)
+	for _, name := range servers {
+		pages = append(pages, serverPath(name))
+	}
 	var b bytes.Buffer
 	esc := func(s string) string {
 		var e bytes.Buffer
@@ -49,7 +76,7 @@ func sitemap(lastmod time.Time) []byte {
 	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">` + "\n")
 	mod := lastmod.UTC().Format("2006-01-02T15:04:05Z")
 	for _, lang := range []string{"", "/ja"} {
-		for _, p := range sitemapPages {
+		for _, p := range pages {
 			fmt.Fprintf(&b, "  <url>\n    <loc>%s</loc>\n    <lastmod>%s</lastmod>\n", esc(siteOrigin+lang+p), mod)
 			for _, alt := range [][2]string{{"en", p}, {"ja", "/ja" + p}, {"x-default", p}} {
 				fmt.Fprintf(&b, "    <xhtml:link rel=\"alternate\" hreflang=\"%s\" href=\"%s\"/>\n", alt[0], esc(siteOrigin+alt[1]))
@@ -185,6 +212,15 @@ func assemble(out, site, pub string) (int, error) {
 		}
 	}
 
+	heads, indexed, err := writeHeads(tmp, pub, feed.MaxFiles-files-1)
+	if err != nil {
+		return 0, err
+	}
+	files += heads
+	if n := 2 * (len(sitemapPages) + len(indexed)); n > maxSitemapURLs {
+		return 0, fmt.Errorf("%w: %d URLs for one sitemap, over %d", feed.ErrLimit, n, maxSitemapURLs)
+	}
+
 	// The sitemap is made here, so a copy of it in either source would be shadowed: refuse it as
 	// any other path in more than one place.
 	if files >= feed.MaxFiles {
@@ -194,7 +230,7 @@ func assemble(out, site, pub string) (int, error) {
 	if _, err := os.Lstat(sm); err == nil {
 		return 0, fmt.Errorf("%s is in more than one source", SitemapFile)
 	}
-	if err := os.WriteFile(sm, sitemap(lastmod), 0o644); err != nil {
+	if err := os.WriteFile(sm, sitemap(lastmod, indexed), 0o644); err != nil {
 		return 0, err
 	}
 	files++

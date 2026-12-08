@@ -75,7 +75,8 @@ and every field.
 
 ## The website
 
-The site is in English (at the root) and Japanese (under `/ja/`), both plain static files. The
+The site is in English (at the root) and Japanese (under `/ja/`), both plain static files (the server
+pages get their tags on the way out, below). The
 language switch in the header links the same page in the other language and keeps its query and
 fragment; every page lists both as `hreflang` alternates (`x-default` is English). The browser's
 language only ever produces a dismissible suggestion banner, never a redirect, so links stay
@@ -95,13 +96,31 @@ lookup; the docs read their sizes and counts from `v0/origin.json`, never from t
 `site/assets/urlkey.js` normalises URLs and is shared by the page and the Function.
 
 `mcporigin site` copies `site/` and `public/` into `dist/`, refusing any path that is in both, and
-writes `dist/sitemap.xml` itself: the home, facts and docs pages in both languages as absolute URLs
-with their `hreflang` alternates, and `lastmod` the publication's `generatedAt`. Search engines: every
-page but the server pages names itself in its own language as `rel="canonical"`; the server pages have
-none (one file serves every `?name=`, so a static canonical would call every server `/server/`);
-`404.html` is `noindex` and not in the sitemap; the files under `/v0/` and `/schema/` and every
-answer of the Functions carry `X-Robots-Tag: noindex`; and `site/robots.txt` allows everything and
-announces the sitemap (it must not `Disallow` the data, or a crawler could never see the header).
+writes two things itself: `dist/server-head/<3 hex>.json`, what the server pages' tags are made of
+(4,096 small files keyed by the first three hex digits of the SHA-256 of the name; the website's own,
+not part of the feed), and `dist/sitemap.xml`: the home, facts and docs pages and the indexable
+servers' pages, in both languages as absolute URLs with their `hreflang` alternates, and `lastmod`
+the publication's `generatedAt`.
+
+A server page (`/server/?name=…`, `/ja/server/?name=…`) is the static file passed through a Function
+(`functions/_lib/server-page.js`), which writes into it the server's title (with its name and tiers),
+description, canonical URL, `hreflang` alternates, Open Graph and Twitter card tags (no image) and a
+short summary of the classification, which the page's script replaces. The publisher's description is
+in the tags only when every judged remote is first-party. Only the servers of the shortlist
+("Well-known") are indexable; in a publication without a shortlist, the active servers first-party
+relative to an organisation are. Every other server page says `noindex` and keeps its preview tags,
+and a name the publication does not have answers 404 with `noindex`. Without a name, with a shard
+that cannot be read, or over the host's daily Function limit (the project fails open), the static
+page is served as it is. It says `noindex` itself, since it cannot tell which server is asked for:
+a listed server crawled in that state reads as `noindex` until it is crawled again.
+
+Search engines: every static page but the server pages names itself in its own language as
+`rel="canonical"` (one file serves every `?name=`, so a static canonical would call every server
+`/server/`); `404.html` is `noindex` and not in the sitemap; the files under `/v0/`, `/schema/` and
+`/server-head/` and every JSON answer of the Functions carry `X-Robots-Tag: noindex`; and
+`site/robots.txt` allows everything and announces the sitemap (it must not `Disallow` the data, or a
+crawler could never see the header). The Functions' answers carry the security headers of
+`site/_headers`, which the host does not add to them.
 Every response, files and Functions alike, carries `Strict-Transport-Security: max-age=2592000` (30 days,
 no `includeSubDomains`, no `preload`).
 Serve it locally with the Function, as the host will:

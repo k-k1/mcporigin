@@ -198,6 +198,19 @@ export default {
     size: (size) => `(${size} uncompressed)`,
   },
 
+  // The tags and the summary the host writes into a server's page (functions/_lib/server-page.js).
+  // No word here may vouch for a server.
+  head: {
+    tier: (label, what) => (what ? `${label.toLowerCase()} relative to ${what}` : label.toLowerCase()),
+    namesSep: " and ",
+    tiersSep: ", ",
+    description: (name, tiers) => `MCP server ${name}: ${tiers}. A classification by mcporigin, not an endorsement.`,
+    status: (status) => `Registry status: ${status}.`,
+    publisher: (text) => `Publisher's description: ${text}`,
+    summary: "How mcporigin classifies it",
+    endpoints: (n) => `${n} ${n === 1 ? "endpoint" : "endpoints"}`,
+  },
+
   server: {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "Not found · mcporigin",

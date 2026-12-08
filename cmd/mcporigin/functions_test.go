@@ -57,7 +57,23 @@ func TestFunctions(t *testing.T) {
 	for i := range 8 {
 		es = append(es, registry.Entry{Name: fmt.Sprintf("com.shared%d/x", i), Version: "1", Status: "active", Remotes: remote("https://shared.example/mcp?tools=x")})
 	}
+	// For the server pages: publisher text that tries to leave its attribute or element, to use
+	// String.replace's patterns, to reorder the line and to carry a secret; all first-party, so
+	// that its description is in the tags. A warning and a deleted server, whose is not.
+	hostile := "\"'></title></head><script>alert(1)</script><meta x=\"$& $' $` \u202egnp"
+	es = append(es,
+		registry.Entry{Name: "com.hostile/mcp", Version: "1", Status: "active", Title: hostile,
+			Description: hostile + " see https://user:hunter2@docs.hostile.com/?token=s3cr3t-value", Remotes: remote("https://mcp.hostile.com/mcp")},
+		registry.Entry{Name: "com.imposter/notion", Version: "1", Status: "active", Title: "Notion", Description: "imposter words", Remotes: remote("https://notion-mcp.imposter-host.net/mcp")},
+		registry.Entry{Name: "com.gone/mcp", Version: "1", Status: "deleted", Description: "deleted words", Remotes: remote("https://mcp.gone.com/mcp")},
+	)
+	// A name longer than any the Registry is known to take: the feed sets no limit.
+	es = append(es, registry.Entry{Name: "com.long/" + strings.Repeat("n", 300), Version: "1", Status: "active", Remotes: remote("https://mcp.long.com/mcp")})
 	rs := map[string]*reading.Reading{
+		"https://mcp.hostile.com/mcp": {
+			URL: "https://mcp.hostile.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+			AuthorizationServers: []string{"https://mcp.hostile.com"}, Issuer: "https://mcp.hostile.com",
+		},
 		"https://mcp.notion.com/mcp": {
 			URL: "https://mcp.notion.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
 			AuthorizationServers: []string{"https://mcp.notion.com"}, Issuer: "https://mcp.notion.com", S256: true, DCR: true,
@@ -65,12 +81,18 @@ func TestFunctions(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "public")
 	info := feed.Info{SchemaVersion: feed.SchemaVersion, SpecVersion: feed.SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z"}
-	if err := feed.Write(dir, feed.Build(es, ov, rs), info, 5, nil); err != nil {
+	sl := &feed.Shortlist{Servers: []feed.ShortlistItem{{Name: "com.notion/mcp", Remotes: []feed.ShortlistRemote{}}}}
+	if err := feed.WriteWith(dir, feed.Build(es, ov, rs), info, 5, nil, sl); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs", "functions/site.test.mjs")
+	// The server pages' Function is tested on the assembled site: the real pages and head shards.
+	dist := filepath.Join(t.TempDir(), "dist")
+	if _, err := assemble(dist, filepath.Join("..", "..", "site"), dir); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs", "functions/site.test.mjs", "functions/server-page.test.mjs")
 	cmd.Dir = filepath.Join("..", "..")
-	cmd.Env = append(os.Environ(), "MCPORIGIN_FEED="+dir)
+	cmd.Env = append(os.Environ(), "MCPORIGIN_FEED="+dir, "MCPORIGIN_DIST="+dist)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node --test functions/: %v\n%s", err, out)
@@ -96,7 +118,7 @@ func TestRoutes(t *testing.T) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"/v0/servers", "/v0/servers/*", "/v0/lookup"} {
+	for _, want := range []string{"/v0/servers", "/v0/servers/*", "/v0/lookup", "/server/", "/ja/server/"} {
 		if !slices.Contains(r.Include, want) {
 			t.Errorf("_routes.json does not include %s: %v", want, r.Include)
 		}
