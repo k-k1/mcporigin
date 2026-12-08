@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
+	"slices"
 	"strings"
 )
 
@@ -21,12 +23,21 @@ type Evidence struct {
 }
 
 type Organisation struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
-	Domains  []string   `json:"domains"`
-	GitHub   []string   `json:"github,omitempty"`
-	Brands   []Brand    `json:"brands"`
-	Evidence []Evidence `json:"evidence"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Domains     []string      `json:"domains"`
+	GitHub      []string      `json:"github,omitempty"`
+	UserContent []UserContent `json:"userContent,omitempty"`
+	Brands      []Brand       `json:"brands"`
+	Evidence    []Evidence    `json:"evidence"`
+}
+
+// UserContent is a place on one of an organisation's hosts where other people have pages: what is
+// below Path (default "/") is theirs, unless its first segment is one of Own.
+type UserContent struct {
+	Host string   `json:"host"`
+	Path string   `json:"path,omitempty"`
+	Own  []string `json:"own,omitempty"`
 }
 
 type IdentityProvider struct {
@@ -171,6 +182,28 @@ func (o *Overlay) SharedPlatform(host string) (*SharedPlatform, string) {
 		d = rest
 	}
 	return nil, ""
+}
+
+// UserPage reports whether a URL on one of the organisation's domains is somebody else's page
+// (SPEC.md, C). host is expected in lower-case ASCII form, urlPath decoded. A leading "www." is the
+// same host; dot segments are resolved first, as a browser does.
+func (org *Organisation) UserPage(host, urlPath string) bool {
+	host = strings.TrimPrefix(host, "www.")
+	clean := path.Clean("/" + urlPath)
+	for _, u := range org.UserContent {
+		prefix := u.Path
+		if prefix == "" {
+			prefix = "/"
+		}
+		if u.Host != host || len(clean) <= len(prefix) || !strings.EqualFold(clean[:len(prefix)], prefix) {
+			continue
+		}
+		first, _, _ := strings.Cut(clean[len(prefix):], "/")
+		if !slices.ContainsFunc(u.Own, func(own string) bool { return strings.EqualFold(own, first) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Owns reports whether the organisation lists the registrable domain.

@@ -54,6 +54,32 @@ func TestDomainsAreRegistrable(t *testing.T) {
 	}
 }
 
+// A user-content entry applies only to a URL that C would otherwise count for the organisation, in
+// the form UserPage compares: a host on one of its domains without "www.", a path between slashes
+// and single segments.
+func TestUserContent(t *testing.T) {
+	ov, err := Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range ov.Organisations {
+		for _, u := range o.UserContent {
+			r, err := publicsuffix.EffectiveTLDPlusOne(u.Host)
+			if err != nil || !o.Owns(r) || u.Host != strings.ToLower(u.Host) || strings.HasPrefix(u.Host, "www.") {
+				t.Errorf("%s: user content host %q (eTLD+1 %q) is not a bare host of the organisation", o.ID, u.Host, r)
+			}
+			if u.Path != "" && (!strings.HasPrefix(u.Path, "/") || !strings.HasSuffix(u.Path, "/")) {
+				t.Errorf("%s: user content path %q is not between slashes", o.ID, u.Path)
+			}
+			for _, s := range u.Own {
+				if s == "" || strings.Contains(s, "/") {
+					t.Errorf("%s: own %q is not one path segment", o.ID, s)
+				}
+			}
+		}
+	}
+}
+
 func TestDomainsAreRegistrableCatchesSuffix(t *testing.T) {
 	if r, err := publicsuffix.EffectiveTLDPlusOne("googleapis.com"); err == nil && r == "googleapis.com" {
 		t.Fatal("the public suffix list no longer treats googleapis.com as a suffix; the check above lost its known positive")
