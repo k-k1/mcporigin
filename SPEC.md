@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.11-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.12-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -39,6 +39,24 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   being in the PSL) count as private-section suffixes too, so `app.alice.chatgpt.site` has the
   registrable domain `alice.chatgpt.site`, never `chatgpt.site`. A platform's own domain, like a
   public suffix, has none.
+- **A shared platform on an organisation's domain** hands out names under a domain the organisation
+  keeps using itself. Its listed domain is a zone below the organisation's registrable domain
+  (`search.ai.cloudflare.com`) or that domain itself (`typeform.com`). Two kinds of host are not
+  handed out and keep their registrable domain by the PSL, the organisation's: the listed domain's
+  own name, and each host the entry names in `own`. Every other name below is a customer's, with the
+  registrable domain a tenant has (`<id>.search.ai.cloudflare.com`, `acme.typeform.com`), which is
+  no organisation's. So:
+  - with a zone, the rest of the organisation's domain is untouched (`docs.mcp.cloudflare.com`);
+  - with the domain itself, only the apex and the `own` hosts are the organisation's, so `own` is
+    required. An `own` host is that host alone: `x.api.typeform.com` is not Typeform's, and has the
+    registrable domain `api.typeform.com`, as any name two labels down has its first label's. A zone
+    deeper than one label is listed as a domain of its own (`api-fast.cloudinary.com`), and the most
+    specific listed domain decides.
+
+  The overlay is refused when a listed domain is a public suffix, when a zone or `own` is not on an
+  organisation's domain, when an organisation's whole domain is listed without an `own` host below
+  it, when an `own` host is not below one of its entry's domains (or is a listed domain, or within a
+  more specific one), and when an `ipWildcard` platform is on an organisation's domain or has `own`.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
   an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
@@ -66,6 +84,34 @@ and `hstgr.cloud` that were `first-party` stay so (relative to their namespace d
 before); the 59 remotes on `sslip.io` and `nip.io` are `warning` like any IP literal, 13 of them
 previously `first-party`. No remote had an issuer on another tenant.
 
+**Platforms on an organisation's domain** (issue #63). An organisation that gives customers names
+under its own domain was neither of the two things the overlay could say: listed as an organisation,
+every customer's host was its own (a customer's server named for it passed C, a token from another
+customer passed R as `sameDomain`); listed as a platform, it lost its own servers. The facts need no
+rule of their own: they follow from the registrable domain, which the judge, the read schedule, the
+shortlist and `relativeTo.registrableDomain` compute the same way. A customer's host passes neither
+O nor R by the organisation's domains, a `websiteUrl` there is no claim to be the organisation, its
+brand term in the name fails C as it does anywhere else, and L compares the customer's label. A
+customer's server that takes its tokens from the organisation's own host fails R, as a tenant of
+`vercel.app` does with `vercel.com`. H is the one fact with a rule of its own: the organisation's
+namespace shows who published the entry, not that the customer serving the host is the organisation,
+so containment alone would show a customer's server as `first-party` relative to the organisation's
+domain; and a customer whose name has the organisation's own host below it (`eu.typeform.com` above
+`api.eu.typeform.com`) would show that server as its own. Either is `unconfirmed`
+(`host-not-in-namespace`). Platforms of no organisation are unchanged.
+`own` is the host-level form of `userContent`'s `own` (C): there a
+path segment, here a host, that stays the organisation's among what is other people's. `userContent`
+remains for pages on a host the organisation does run. A missing `own` host errs towards distrust:
+the organisation's server there is treated as a customer's (`unconfirmed`, `third-party` when its
+name has the brand, or `warning` if its issuer is on another of the organisation's hosts).
+
+Rejudged on the registry and readings of run 47964639854 (2026-12-08, 62,091 remotes), with
+`cloudflare.com` (three zones) and `cloudinary.com`, `jotform.com`, `typeform.com` and `typeform.eu`
+(their hosts) added: O passes on 64 active remotes, from 40; C fails on 570, from 554; L on 20, from
+17. The 24 new O passes are those organisations' own servers: all were `first-party` already except
+`api.typeform.eu` (`unconfirmed`, its host outside the namespace), which O now binds. The AI Search
+instances did not change tier.
+
 ## Facts
 
 Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed from.
@@ -73,10 +119,10 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | Fact | `pass` when |
 |---|---|
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
-| **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
+| **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. Containment does not cross the line between an organisation and its customers (Definitions): when the host or D is a customer's name on an organisation's domain and the two have different registrable domains, it `fail`s. So `com.typeform` does not bind `acme.typeform.com`, and `com.typeform.eu`, a customer's name there, does not bind Typeform's `api.eu.typeform.com`, while `com.typeform.acme` binds `acme.typeform.com` and the names below it. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not read or reached, or whose host is not known, leaves R `unknown`, and so does any reading from which no valid issuer could be selected and which does not meet the `n/a` condition (a 404 without a challenge, say), whatever the HTTP status. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means none of the three matched: the token comes from a domain that neither the registrable domain, the overlay's organisations nor its identity providers tie to the server. That is the shape of a server that collects tokens for a service it is not; it is also the shape of an operator that uses another domain for its login and is not in the overlay. R does not judge who operates either. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation; a remote with no issuer (R `n/a`) passes when its namespace and host belong to one. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not, or to different organisations (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and R is `unknown`, whatever the reason the issuer is not known. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
-| **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains that is not a user's page there. A *user's page* is a URL on a host the organisation lists under `userContent`, below that entry's `path` (`/` when absent), whose next segment is not one of its `own`: `github.com/<account>/...`, `gitlab.com/<namespace>/...`, `huggingface.co/spaces/<account>/...`. The host alone, the path alone (`huggingface.co/spaces`), the organisation's `own` pages (its accounts and the platform's routes: `github.com/features`, `github.com/orgs/...`, `gitlab.com/users/...`, `huggingface.co/spaces/huggingface/...`), other paths (`huggingface.co/docs`) and other hosts (`docs.github.com`) are the organisation's. A route in `own` stays the organisation's even where a publisher has a listing below it (`github.com/marketplace/...`, `/apps/...`, `/mcp/...`). Dot segments are resolved first, a leading `www.` is the same host, and paths and segments compare ignoring the case of ASCII letters only. A URL a browser would divide differently (a backslash or `%5C`, `%2F`, an empty segment, a space at the end of the path) is not a user's page. The overlay is refused when a rule's host is not the organisation's or two paths of a host contain one another. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
+| **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains that is not a user's page there. A *user's page* is a URL on a host the organisation lists under `userContent`, below that entry's `path` (`/` when absent), whose next segment is not one of its `own`: `github.com/<account>/...`, `gitlab.com/<namespace>/...`, `huggingface.co/spaces/<account>/...`. The host alone, the path alone (`huggingface.co/spaces`), the organisation's `own` pages (its accounts and the platform's routes: `github.com/features`, `github.com/orgs/...`, `gitlab.com/users/...`, `huggingface.co/spaces/huggingface/...`), other paths (`huggingface.co/docs`) and other hosts (`docs.github.com`) are the organisation's. A route in `own` stays the organisation's even where a publisher has a listing below it (`github.com/marketplace/...`, `/apps/...`, `/mcp/...`). Dot segments are resolved first, a leading `www.` is the same host, and paths and segments compare ignoring the case of ASCII letters only. A URL a browser would divide differently (a backslash or `%5C`, `%2F`, an empty segment, a space at the end of the path) is not a user's page. The overlay is refused when a rule's host is not the organisation's (a customer's name on a shared platform is not) or two paths of a host contain one another. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
 | **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. The label is split into parts at everything but letters, `0` and `1`, and a *candidate* is one part or up to three neighbouring parts joined (`git--hub` gives `github`); a candidate's skeleton is taken after joining (`figr-na` looks like `figma`). It fails on the first of, term by term: **brandTerm**, one part written exactly as the term (`notion-mcp`, `stripe-payments`, `github.locker`, `stripe.net`); **confusable**, a candidate whose skeleton is the term's but which is written otherwise (`g00gle`, `str1pe-pay`, `git--hub`, `githu-b-login`), or one that starts or ends with the term's skeleton without containing the term as written (`str1pepay`), for a term of five letters or more; **brandTerm**, a candidate that starts or ends with the term as written (`githubcard`, `mcpgoogle`), for a term of five letters or more; **editDistance**, an edit distance of 1 between the label's and the term's skeletons, for a term of six letters or more (`gogle`). A `commonWord` term takes part in the first two only: an ordinary word is one edit from other ordinary words and starts many names (`stride`, `stripecheckup`), but as a whole part or disguised it names the brand. For a `commonWord` term, a candidate that only starts or ends with the skeleton must also do so with `i` and `l` kept apart: `str1pepay` fails, `deepinquiry` does not for `DeepL`, because ordinary words differ by those two letters. Only a character that passes for both (`1`, the Cyrillic palochka `ӏ`) stands for either; Cyrillic `і`, Greek `ι` and dotless `ı` are an `i`, `ł` is an `l`. A whole candidate is still compared with the two folded (`deepi-login` fails). Terms shorter than four letters are not compared. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such (a `fail`): any other non-empty status is a `fail`. An entry with an empty status is `unknown`. |
 
@@ -123,7 +169,7 @@ more reads the facts, which are published. The first that holds, in this order:
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
 | `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable. `readAt` is present only in the first case. |
-| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
+| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or below it but across the line between an organisation and a customer (H), or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
 
 The order puts first what makes the remote bound but for its status, then the cause that a reading
 cannot lift: a `deprecated` remote that is bound is `status-not-active`, and so is one that is
@@ -212,8 +258,8 @@ and all of (3):
 
 1. it is `first-party` relative to an overlay organisation (O passes);
 2. it is `first-party` relative to a namespace domain whose registrable domain the prominence list
-   ranks within its top 10,000, and that registrable domain is not a shared platform of the
-   overlay (below);
+   ranks within its top 10,000, and that registrable domain is not a shared platform of no
+   organisation (below);
 3. its server is `active` (the Registry's latest version, as every entry of the feed), its host has
    no variable (H is not `unknown`), it was read within 30 days of the publication, the reading
    answered 2xx, or 401 with OAuth metadata from which an issuer was selected, and its
@@ -249,7 +295,9 @@ Public Suffix List (`chatgpt.site`). The overlay lists them under `sharedPlatfor
 evidence, and the registrable domain of a tenant is its own subdomain (Definitions), so the
 platform's rank is never lent to it. Tranco may still rank the platform; like a listed public
 suffix, it is then a rank no registrable domain can match. Tranco ranks pay-level domains by the
-PSL, so it never ranks a tenant on its own either.
+PSL, so it never ranks a tenant on its own either. A platform on an organisation's domain differs:
+the domain is the organisation's registrable domain and keeps its rank, for D on its apex or an own
+host, while a customer's name, as D, has the customer's domain and no rank.
 
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.
@@ -270,7 +318,8 @@ registrable domain (`relativeTo.registrableDomain`) that
 - is not declined (`overlay/declined.json`: a domain, the date and a one-line reason for domains
   reviewed as no organisation).
 
-A public suffix or a shared platform is never one, because it is no remote's registrable domain.
+A public suffix or a shared platform of no organisation is never one, because it is no remote's
+registrable domain.
 They are in rank order, each with the servers and remotes that made it one (name, URL as published,
 `relativeTo`, authentication kind and the selected issuer's host). The file names the list as the
 shortlist does (`source`, `list`, `listDate`, `url`, `top`; `top` is lower than 100,000 when a
@@ -314,8 +363,9 @@ distinct publishers have a remote, whether or not a prominence list is usable. I
 streamable-http remotes of `active` servers, of any tier, read or not. A publisher is a namespace:
 a namespace domain, or one GitHub account, however many servers it has. Each domain comes with the
 number of publishers, the number of distinct hosts and up to five of the hosts, the most
-publishers first. A listed shared platform is never among them, because it is no remote's
-registrable domain, and a host that is an IP literal or has a variable has none. The count only
+publishers first. A listed shared platform of no organisation is never among them, because it is no
+remote's registrable domain (one on an organisation's domain can be, by the hosts the organisation
+keeps), and a host that is an IP literal or has a variable has none. The count only
 proposes: it changes no tier or fact, and a person adds a platform to `sharedPlatforms` with
 evidence that it hands out subdomains to unrelated people. One publisher with a namespace per
 subdomain counts as many, and so do unrelated publishers who share one host (a gateway), so the
@@ -600,7 +650,8 @@ domain has it, whether or not any list ranks that domain, and no ranking is cons
 it: its presence says nothing about popularity. mcporigin publishes no rank or bucket, beyond the depth (`top`) the shortlist states
 (Shortlist).
 
-- It is absent when D has none: D is a public suffix, a shared platform's own domain, or an IP
+- It is absent when D has none: D is a public suffix, the own domain of a shared platform of no
+  organisation, or an IP
   address (the namespace `4.3.2.1` gives D `1.2.3.4`, which the host name `mcp.1.2.3.4` is within).
   A client does not then look `domain` up in its place: a rank of a suffix or platform would be its
   tenants', not this server's, and an address is not a domain.
@@ -701,6 +752,10 @@ values, not fields: such remotes no longer fail L. `schemaVersion` stays 3.
 Passing C for a `websiteUrl` on a user's page of an organisation's domain (spec `0.11-draft`)
 changed values, not fields: such remotes no longer fail C and take their tier from the other facts.
 `schemaVersion` stays 3.
+
+Shared platforms on an organisation's domain (spec `0.12-draft`) changed values, not fields:
+`hostDomain` and `issuerDomain` of a customer's host name the customer's domain, and the facts and
+tier follow. `schemaVersion` stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

@@ -51,14 +51,20 @@ type IdentityProvider struct {
 	Evidence []Evidence `json:"evidence"`
 }
 
-// SharedPlatform is a registrable domain that hands out subdomains to unrelated people without
-// being a public suffix. Registrable domains are computed as if it were one (SPEC.md,
-// Definitions), so each tenant is its own registrable domain, as on vercel.app; a host on an
-// IPWildcard platform names an IP address and is treated as an IP literal.
+// SharedPlatform is a domain that hands out subdomains to unrelated people without being a public
+// suffix. Registrable domains are computed as if it were one (SPEC.md, Definitions), so each tenant
+// is its own registrable domain, as on vercel.app; a host on an IPWildcard platform names an IP
+// address and is treated as an IP literal.
+//
+// A domain is either a registrable domain that is nobody's organisation, or one on an
+// organisation's domain: a zone below it (search.ai.cloudflare.com), or the domain itself. The
+// organisation keeps the listed domain's own name and the hosts in Own, as UserContent.Own keeps
+// pages among other people's.
 type SharedPlatform struct {
 	ID       string     `json:"id"`
 	Name     string     `json:"name"`
 	Domains  []string   `json:"domains"`
+	Own      []string   `json:"own,omitempty"`
 	Kind     string     `json:"kind,omitempty"`
 	Evidence []Evidence `json:"evidence"`
 }
@@ -84,8 +90,9 @@ type Overlay struct {
 }
 
 // Load reads and indexes an overlay file. A domain or account listed under two organisations is an
-// error: it would make O depend on the order of the file. So is a user-content rule that is not in
-// the form UserPage compares (checkUserContent).
+// error: it would make O depend on the order of the file. So is a shared platform that could give
+// an organisation a customer's host or never apply (indexPlatforms), and a user-content rule that
+// is not in the form UserPage compares (checkUserContent).
 func Load(path string) (*Overlay, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -104,13 +111,15 @@ func (o *Overlay) index() error {
 		org := &o.Organisations[i]
 		for _, d := range org.Domains {
 			d = strings.ToLower(d)
+			// A name below a registrable domain would never match, until a shared platform made it a
+			// customer's registrable domain and the customer passed as the organisation.
+			if r, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || r != d || !hostName.MatchString(d) {
+				return fmt.Errorf("organisation %s: domain %q is not a registrable domain", org.ID, d)
+			}
 			if prev, ok := o.byDomain[d]; ok {
 				return fmt.Errorf("domain %s is listed under %s and %s", d, prev.ID, org.ID)
 			}
 			o.byDomain[d] = org
-		}
-		if err := org.checkUserContent(); err != nil {
-			return fmt.Errorf("organisation %s: %w", org.ID, err)
 		}
 		for _, g := range org.GitHub {
 			g = strings.ToLower(g)
@@ -120,21 +129,14 @@ func (o *Overlay) index() error {
 			o.byGitHub[g] = org
 		}
 	}
-	o.platform = map[string]*SharedPlatform{}
-	for i := range o.SharedPlatforms {
-		p := &o.SharedPlatforms[i]
-		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
-			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
-		}
-		for _, d := range p.Domains {
-			d = strings.ToLower(d)
-			if org, ok := o.byDomain[d]; ok {
-				return fmt.Errorf("domain %s is listed under organisation %s and shared platform %s", d, org.ID, p.ID)
-			}
-			if prev, ok := o.platform[d]; ok {
-				return fmt.Errorf("domain %s is listed under shared platforms %s and %s", d, prev.ID, p.ID)
-			}
-			o.platform[d] = p
+	if err := o.indexPlatforms(); err != nil {
+		return err
+	}
+	// After the platforms: a customer's host is not the organisation's.
+	for i := range o.Organisations {
+		org := &o.Organisations[i]
+		if err := org.checkUserContent(o.Registrable); err != nil {
+			return fmt.Errorf("organisation %s: %w", org.ID, err)
 		}
 	}
 	for i := range o.DelegatedIdentityProviders {
@@ -170,15 +172,100 @@ func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
 	return nil
 }
 
+// indexPlatforms indexes and checks the shared platforms; the organisations are indexed already.
+// Domains and own hosts are lower-case host names that are not public suffixes. A zone below a
+// registrable domain, and Own, are for an organisation's domain only; the whole domain of an
+// organisation needs Own, or none of its hosts but the apex would be left to it. An own host is
+// below one of its entry's domains and not another listed domain or within a more specific one,
+// where it would never apply.
+func (o *Overlay) indexPlatforms() error {
+	o.platform = map[string]*SharedPlatform{}
+	for i := range o.SharedPlatforms {
+		p := &o.SharedPlatforms[i]
+		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
+			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
+		}
+		for _, d := range p.Domains {
+			d = strings.ToLower(d)
+			r, err := publicsuffix.EffectiveTLDPlusOne(d)
+			if err != nil || !hostName.MatchString(d) {
+				return fmt.Errorf("shared platform %s: domain %q is not a host name below a public suffix", p.ID, d)
+			}
+			org := o.byDomain[r]
+			switch {
+			case p.Kind == KindIPWildcard && (d != r || org != nil || len(p.Own) > 0):
+				return fmt.Errorf("shared platform %s: an IP wildcard platform is a registrable domain of no organisation, without own hosts", p.ID)
+			case d != r && org == nil:
+				return fmt.Errorf("shared platform %s: %s is below %s, which is no organisation's domain", p.ID, d, r)
+			case len(p.Own) > 0 && org == nil:
+				return fmt.Errorf("shared platform %s lists own hosts, but %s is no organisation's domain", p.ID, r)
+			case d == r && org != nil && !slices.ContainsFunc(p.Own, func(h string) bool { return strings.HasSuffix(h, "."+d) }):
+				return fmt.Errorf("domain %s is listed under organisation %s and shared platform %s, which lists no own host below it", d, org.ID, p.ID)
+			}
+			if prev, ok := o.platform[d]; ok {
+				return fmt.Errorf("domain %s is listed under shared platforms %s and %s", d, prev.ID, p.ID)
+			}
+			o.platform[d] = p
+		}
+	}
+	for i := range o.SharedPlatforms {
+		p := &o.SharedPlatforms[i]
+		for _, h := range p.Own {
+			q, d := o.SharedPlatform(h)
+			r, err := publicsuffix.EffectiveTLDPlusOne(h)
+			if err != nil || !hostName.MatchString(h) || q != p || h == d || !strings.HasSuffix(d, r) {
+				return fmt.Errorf("shared platform %s: own %q is not a lower-case host below one of its domains", p.ID, h)
+			}
+		}
+	}
+	return nil
+}
+
+// Registrable returns the registrable domain of a host in lower-case ASCII form without a root
+// dot or empty label (SPEC.md, Definitions), and "" when it has none. judge.Registrable takes a
+// host as written.
+func (o *Overlay) Registrable(host string) string {
+	if p, d := o.SharedPlatform(host); p != nil && !o.keeps(p, d, host) {
+		if p.Kind == KindIPWildcard || host == d {
+			return ""
+		}
+		rest := strings.TrimSuffix(host, "."+d)
+		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
+	}
+	r, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return ""
+	}
+	return r
+}
+
+// HandedOut reports whether host, in the same form, is a customer's name on an organisation's
+// domain: within a shared platform there, and neither its listed domain nor one of the own hosts.
+func (o *Overlay) HandedOut(host string) bool {
+	p, d := o.SharedPlatform(host)
+	if p == nil || o.keeps(p, d, host) {
+		return false
+	}
+	r, err := publicsuffix.EffectiveTLDPlusOne(d)
+	return err == nil && o.byDomain[r] != nil
+}
+
+// keeps reports whether host, on platform p under its domain d, was not handed out: p is on an
+// organisation's domain and host is d itself or one of the organisation's own hosts.
+func (o *Overlay) keeps(p *SharedPlatform, d, host string) bool {
+	r, err := publicsuffix.EffectiveTLDPlusOne(d)
+	return err == nil && o.byDomain[r] != nil && (host == d || slices.Contains(p.Own, host))
+}
+
 // SharedPlatform returns the shared platform whose domain host is or is within, and that
-// domain; nil and "" when there is none. host is expected in lower-case ASCII form.
+// domain, the most specific one; nil and "" when there is none. host is expected in lower-case
+// ASCII form.
 func (o *Overlay) SharedPlatform(host string) (*SharedPlatform, string) {
 	if o == nil {
 		return nil, ""
 	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	// A platform's domain is a registrable domain by the PSL (overlay_test.go), so no listed
-	// domain is within another and the first match is the only one.
+	// From the host upwards, so that a zone within another listed domain wins.
 	for d := host; d != ""; {
 		if p, ok := o.platform[d]; ok {
 			return p, d
@@ -195,13 +282,12 @@ func (o *Overlay) SharedPlatform(host string) (*SharedPlatform, string) {
 // checkUserContent refuses a rule that could not apply (a host that is not the organisation's, a
 // path or segment no URL gives UserPage) and two rules for one host with one path within the other:
 // the inner one would take back what the outer keeps as the organisation's own.
-func (org *Organisation) checkUserContent() error {
+func (org *Organisation) checkUserContent(registrable func(string) string) error {
 	segment := func(s string) bool {
 		return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\%`)
 	}
 	for i, u := range org.UserContent {
-		r, err := publicsuffix.EffectiveTLDPlusOne(u.Host)
-		if err != nil || !org.Owns(r) || !hostName.MatchString(u.Host) || strings.HasPrefix(u.Host, "www.") {
+		if !org.Owns(registrable(u.Host)) || !hostName.MatchString(u.Host) || strings.HasPrefix(u.Host, "www.") {
 			return fmt.Errorf("user content host %q is not a lower-case host of the organisation without www.", u.Host)
 		}
 		if p := u.prefix(); p != "/" {

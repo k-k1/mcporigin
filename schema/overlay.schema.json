@@ -12,7 +12,7 @@
       "items": { "$ref": "#/$defs/organisation" }
     },
     "sharedPlatforms": {
-      "description": "Registrable domains that hand out subdomains to unrelated people but are not public suffixes. Registrable domains are computed as if they were private-section suffixes (SPEC.md, Definitions), so each tenant is its own registrable domain; a name on an ipWildcard platform is an IP literal. An entry needs measured tenants.",
+      "description": "Domains that hand out subdomains to unrelated people but are not public suffixes. Registrable domains are computed as if they were private-section suffixes (SPEC.md, Definitions), so each tenant is its own registrable domain; a name on an ipWildcard platform is an IP literal. An entry needs evidence that others get names there. What the loader checks beyond this schema (public suffixes, organisations, own hosts) is in internal/overlay.",
       "type": "array",
       "items": {
         "type": "object",
@@ -21,13 +21,24 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "name": { "type": "string", "minLength": 1 },
-          "domains": { "$ref": "#/$defs/domains" },
+          "domains": {
+            "description": "Each is a registrable domain of no organisation, or on an organisation's domain: a zone below it (search.ai.cloudflare.com), or the domain itself when own lists the organisation's hosts. Lower case, ASCII or punycode, never a public suffix.",
+            "$ref": "#/$defs/domains"
+          },
+          "own": {
+            "description": "For a platform on an organisation's domain: the hosts below domains that the organisation runs itself. Each is that host alone; every other name below is a customer's. The listed domain's own name is the organisation's without being listed.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$" }
+          },
           "kind": {
             "description": "Absent: each tenant is the label below the platform's domain (<user>.chatgpt.site). ipWildcard: wildcard DNS that resolves any name spelling an IP address to that address, for anyone (sslip.io, nip.io).",
             "enum": ["ipWildcard"]
           },
           "evidence": { "$ref": "#/$defs/evidence" }
-        }
+        },
+        "not": { "required": ["own", "kind"] }
       }
     },
     "delegatedIdentityProviders": {
@@ -49,7 +60,7 @@
   "$defs": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
     "domains": {
-      "description": "Registrable domains (eTLD+1, Public Suffix List private section included), lower case, ASCII or punycode.",
+      "description": "Registrable domains (eTLD+1, Public Suffix List private section included), lower case, ASCII or punycode; a shared platform's may also be a zone below one.",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,

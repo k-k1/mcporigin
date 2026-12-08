@@ -148,8 +148,9 @@ type Result struct {
 // Registrable returns the registrable domain of host (SPEC.md, Definitions): its eTLD+1 by the
 // Public Suffix List, private section included, with the overlay's shared platforms counted as
 // further private-section suffixes, so that <app>.<user>.chatgpt.site gives <user>.chatgpt.site as
-// x.vercel.app gives itself. It is "" when host has none: an IP literal, a host on an IP wildcard
-// platform (an IP literal spelled as a name), a bare public suffix or shared platform.
+// x.vercel.app gives itself; a platform on an organisation's domain keeps the organisation's own
+// hosts out of that. It is "" when host has none: an IP literal, a host on an IP wildcard platform
+// (an IP literal spelled as a name), a bare public suffix or shared platform of no organisation.
 func Registrable(ov *overlay.Overlay, host string) string {
 	return registrable(ov, asciiHost(host))
 }
@@ -160,18 +161,7 @@ func registrable(ov *overlay.Overlay, host string) string {
 	if !validHost(host) {
 		return ""
 	}
-	if p, d := ov.SharedPlatform(host); p != nil {
-		if p.Kind == overlay.KindIPWildcard || host == d {
-			return ""
-		}
-		rest := strings.TrimSuffix(host, "."+d)
-		return rest[strings.LastIndex(rest, ".")+1:] + "." + d
-	}
-	r, err := publicsuffix.EffectiveTLDPlusOne(host)
-	if err != nil {
-		return ""
-	}
-	return r
+	return ov.Registrable(host)
 }
 
 // IPLiteral reports whether host is an IP literal (SPEC.md, Definitions): an IP address, or a
@@ -227,7 +217,13 @@ func validHost(host string) bool {
 // first-party candidates (SPEC.md, Readings), so it and H cannot disagree.
 func HostBinds(ov *overlay.Overlay, host, d string) bool {
 	host = asciiHost(host)
-	return d != "" && validHost(host) && !ipLiteral(ov, host) && within(host, d)
+	return d != "" && validHost(host) && !ipLiteral(ov, host) && within(host, d) && !handedAway(ov, host, d)
+}
+
+// handedAway reports whether a host within D is nevertheless another party's: the host or D is a
+// name an organisation hands out on its domain, and their registrable domains differ (SPEC.md, H).
+func handedAway(ov *overlay.Overlay, host, d string) bool {
+	return (ov.HandedOut(host) || ov.HandedOut(d)) && registrable(ov, host) != registrable(ov, d)
 }
 
 // IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
@@ -313,6 +309,8 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Fail, Detail: "not a host name: " + host + " has an empty label", Host: host, NamespaceDomain: d}
 	case d == "":
 		f.H = Fact{Result: NA, Detail: host, Host: host}
+	case within(host, d) && handedAway(ov, host, d):
+		f.H = Fact{Result: Fail, Detail: host + " is below " + d + " but not the same party's: a customer's name lies between", Host: host, NamespaceDomain: d}
 	case within(host, d):
 		f.H = Fact{Result: Pass, Detail: host + " is within " + d, Host: host, NamespaceDomain: d}
 	default:

@@ -37,11 +37,12 @@ domain belongs to the organisation.
 
 **Domains**: registrable domains (eTLD+1, Public Suffix List private section included), lower case.
 
-- Never a public suffix (`vercel.app`, `googleapis.com`) or a shared platform: its subdomains
-  belong to other people. Where a vendor's hosts are under a suffix, list them one by one, as the
-  `google` entry does.
+- Never a public suffix (`vercel.app`, `googleapis.com`) or a shared platform of no organisation:
+  its subdomains belong to other people. Where a vendor's hosts are under a suffix, list them one by
+  one, as the `google` entry does.
 - Only domains the organisation alone controls. A domain where others get hosts or issue tokens
-  would pass for the organisation.
+  would pass for the organisation, unless those names are also listed under `sharedPlatforms`
+  (below). Check for them before adding a domain.
 
 **`github`**: only accounts whose `io.github.<account>` namespace is the organisation's. Cite
 GitHub's verified-domain badge or a link from the official site. This asks more than the one
@@ -76,8 +77,37 @@ lowers a verdict, and it lowers other people's.
   If the new fails are mostly ordinary words, names or products of their own, set `commonWord` or
   leave the term out. State the counts in the pull request.
 
-`go test ./...` checks the file: registrable domains, evidence present, no domain or account in two
-entries.
+## Customers' names on an organisation's domain
+
+When an organisation gives customers names under its own domain, the same pull request adds a
+`sharedPlatforms` entry (`SPEC.md`, Definitions). A customer's host taken for the organisation's is
+the worst error the overlay can make, so when in doubt leave a host out, or the organisation.
+
+- **A zone**, when the customers' names are all below one name under the domain: list that name in
+  `domains` (`search.ai.cloudflare.com`). The rest of the domain stays the organisation's.
+- **The domain itself**, when customers get names directly below it: list the domain in `domains`
+  and under `own` every host below it that the organisation runs and a fact needs. Zones deeper
+  down go in `domains` too (`api-fast.cloudinary.com`).
+
+What it needs:
+
+- **Evidence** that others get names there (the organisation's documentation, or measured tenants),
+  dated, with a `url` when there is a page to cite.
+- **Evidence for each `own` host**: the documentation naming it, or a reading's PRM naming it as the
+  issuer of one of the organisation's servers. The domain's apex is not listed.
+- `own` has every host of the organisation's remotes in the Registry and of their issuers: a missing
+  one makes the organisation's server a customer's (`unconfirmed`, `third-party` or `warning`).
+  Check with the commands above. `www.` is a host like any other.
+- Never in `own`: a host whose pages are customers' (`form.typeform.com`, `res.cloudinary.com`).
+  Customers' pages on a host that is the organisation's (`www.jotform.com/form/...`) are
+  `userContent`.
+- Never a public suffix, in `domains` or `own`: it needs no entry.
+
+## What the tests check
+
+`go test ./...` checks the file: organisations' registrable domains (or a zone of an organisation's domain), no
+public suffix, evidence present, no domain or account in two entries, and the `own` and
+`userContent` rules.
 
 ## Declining a candidate
 

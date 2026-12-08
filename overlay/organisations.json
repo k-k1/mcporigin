@@ -92,6 +92,52 @@
       ]
     },
     {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "domains": [
+        "cloudflare.com"
+      ],
+      "brands": [
+        {
+          "term": "Cloudflare"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.cloudflare.mcp/mcp lists 15 remotes on <product>.mcp.cloudflare.com; the readings of run 47964639854 show the PRM of each OAuth one naming its own host."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Cloudflare's documentation lists its own MCP servers, https://docs.mcp.cloudflare.com/mcp among them. Names under search.ai.cloudflare.com and ingest.cloudflare.com are customers' (sharedPlatforms).",
+          "url": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/"
+        }
+      ]
+    },
+    {
+      "id": "cloudinary",
+      "name": "Cloudinary",
+      "domains": [
+        "cloudinary.com"
+      ],
+      "brands": [
+        {
+          "term": "Cloudinary"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.cloudinary/analysis-mcp at https://analysis.mcp.cloudinary.com/mcp and four more; the readings of run 47964639854 show each PRM naming its own host."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Cloudinary's documentation names the five remote MCP servers on *.mcp.cloudinary.com. Customers get names under cloudinary.com (sharedPlatforms).",
+          "url": "https://cloudinary.com/documentation/cloudinary_llm_mcp"
+        }
+      ]
+    },
+    {
       "id": "deepl",
       "name": "DeepL",
       "domains": [
@@ -421,6 +467,58 @@
       ]
     },
     {
+      "id": "jotform",
+      "name": "Jotform",
+      "domains": [
+        "jotform.com"
+      ],
+      "userContent": [
+        {
+          "host": "jotform.com",
+          "path": "/app/"
+        },
+        {
+          "host": "jotform.com",
+          "path": "/form/"
+        },
+        {
+          "host": "jotform.com",
+          "path": "/assign/"
+        }
+      ],
+      "brands": [
+        {
+          "term": "Jotform"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.jotform/mcp at https://mcp.jotform.com/; the readings of run 47964639854 show its PRM naming https://oauth2.jotform.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Jotform's developer documentation names https://mcp.jotform.com. Customers get names under jotform.com (sharedPlatforms).",
+          "url": "https://www.jotform.com/developers/mcp/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's published form is https://www.jotform.com/form/<form id> (Jotform Support gives one to its owner).",
+          "url": "https://www.jotform.com/answers/8223301-why-is-someone-asked-to-create-account-when-accessing-my-form-link"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's assigned form is shared as https://www.jotform.com/assign/<form id>/<assignment id>.",
+          "url": "https://www.jotform.com/answers/5420377-how-do-i-share-the-form-i-created-with-a-link"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's published app is https://www.jotform.com/app/<app id> (a support thread names its asker's).",
+          "url": "https://www.jotform.com/answers/14003471-linking-to-a-page-within-the-app"
+        }
+      ]
+    },
+    {
       "id": "linear",
       "name": "Linear",
       "domains": [
@@ -605,6 +703,35 @@
       ]
     },
     {
+      "id": "typeform",
+      "name": "Typeform",
+      "domains": [
+        "typeform.com",
+        "typeform.eu"
+      ],
+      "brands": [
+        {
+          "term": "Typeform"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Registry com.typeform/typeform at https://api.typeform.com/mcp and https://api.eu.typeform.com/mcp; the readings of run 47964639854 show both PRMs naming https://api.typeform.com."
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Typeform's developer documentation names https://api.typeform.com/mcp. Customers get names under typeform.com (sharedPlatforms).",
+          "url": "https://www.typeform.com/developers/mcp/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "typeform.eu: Typeform's developer documentation gives https://api.typeform.eu as an EU base URL, com.typeform/typeform lists https://api.typeform.eu/mcp, and the readings of run 47964639854 show its PRM naming https://api.typeform.eu.",
+          "url": "https://www.typeform.com/developers/get-started/"
+        }
+      ]
+    },
+    {
       "id": "vercel",
       "name": "Vercel",
       "domains": [
@@ -667,6 +794,76 @@
       ]
     },
     {
+      "id": "cloudflare-ai-search",
+      "name": "Cloudflare AI Search public endpoints",
+      "domains": [
+        "search.ai.cloudflare.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "Each AI Search instance with a public endpoint is served at <PUBLIC_ENDPOINT_ID>.search.ai.cloudflare.com, a namespace at ns-<NAMESPACE_ENDPOINT_ID>.search.ai.cloudflare.com. The Registry sync of 2026-12-08 has three such remotes under unrelated namespaces (com.mightytravels, com.rezacat, dev.teamstation).",
+          "url": "https://developers.cloudflare.com/ai-search/api/search/mcp/"
+        }
+      ]
+    },
+    {
+      "id": "cloudflare-pipelines",
+      "name": "Cloudflare Pipelines stream endpoints",
+      "domains": [
+        "ingest.cloudflare.com",
+        "pipelines.cloudflare.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "A customer's stream gets the HTTP endpoint https://{stream-id}.ingest.cloudflare.com.",
+          "url": "https://developers.cloudflare.com/pipelines/streams/writing-to-streams/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "The older Pipelines API, deprecated but documented, gives each customer's pipeline an endpoint to send traffic to such as https://123f8a8258064ed892a347f173372359.pipelines.cloudflare.com.",
+          "url": "https://developers.cloudflare.com/api/resources/pipelines/methods/get/"
+        }
+      ]
+    },
+    {
+      "id": "cloudinary-accounts",
+      "name": "Cloudinary accounts",
+      "domains": [
+        "cloudinary.com",
+        "api-fast.cloudinary.com",
+        "api-fast-ap.cloudinary.com",
+        "api-fast-eu.cloudinary.com"
+      ],
+      "own": [
+        "analysis.mcp.cloudinary.com",
+        "asset-management.mcp.cloudinary.com",
+        "console.cloudinary.com",
+        "environment-config.mcp.cloudinary.com",
+        "structured-metadata.mcp.cloudinary.com",
+        "video.mcp.cloudinary.com",
+        "www.cloudinary.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "A private CDN is served at <cloud_name>-res.cloudinary.com and the Fast API at <cloud-name>.api-fast.cloudinary.com, api-fast-eu and api-fast-ap: the cloud name is the customer's (the three Fast API patterns are in the page's code blocks). The shared res.cloudinary.com serves every customer's assets by path, so it is not listed as own.",
+          "url": "https://cloudinary.com/documentation/advanced_url_delivery_options.md"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own hosts: the five MCP servers on *.mcp.cloudinary.com.",
+          "url": "https://cloudinary.com/documentation/cloudinary_llm_mcp"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own hosts: console.cloudinary.com, the product console the documentation links for account settings, and www.cloudinary.com, which answered 301 to https://cloudinary.com/ on 2026-12-08.",
+          "url": "https://cloudinary.com/documentation/advanced_url_delivery_options"
+        }
+      ]
+    },
+    {
       "id": "hostinger-vps",
       "name": "Hostinger VPS host names",
       "domains": [
@@ -677,6 +874,35 @@
           "date": "2026-12-07",
           "note": "Measured for #30 on readings run 47729903590 (2026-12-07): cloud.hstgr.srv1024618.aval/trust on aval.srv1024618.hstgr.cloud: srv<number>.hstgr.cloud is the host name Hostinger gives each customer's VPS. Not in the Public Suffix List.",
           "url": "https://github.com/k-k1/mcporigin/issues/31"
+        }
+      ]
+    },
+    {
+      "id": "jotform-accounts",
+      "name": "Jotform Enterprise accounts",
+      "domains": [
+        "jotform.com"
+      ],
+      "own": [
+        "api.jotform.com",
+        "mcp.jotform.com",
+        "oauth2.jotform.com",
+        "www.jotform.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "An Enterprise customer's environment is at <company>.jotform.com (the article's example is yourcompany.jotform.com, the CNAME target of the customer's own domain).",
+          "url": "https://www.jotform.com/help/144-how-to-use-custom-domains-with-jotform-enterprise/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own hosts: mcp.jotform.com, api.jotform.com and www.jotform.com, which the developer documentation names or links. form.jotform.com serves customers' forms, so it is not listed.",
+          "url": "https://www.jotform.com/developers/mcp/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own host oauth2.jotform.com: the authorization server the PRM of https://mcp.jotform.com/ names (readings of run 47964639854)."
         }
       ]
     },
@@ -707,6 +933,43 @@
           "date": "2026-12-07",
           "note": "Measured for #30 on readings run 47729903590 (2026-12-07): 11 servers under io.sslip.13-62-217-51 and io.sslip.149-56-208-69: sslip.io resolves any name containing an IP address to that address, for anyone. Not in the Public Suffix List.",
           "url": "https://sslip.io"
+        }
+      ]
+    },
+    {
+      "id": "typeform-accounts",
+      "name": "Typeform accounts",
+      "domains": [
+        "typeform.com",
+        "typeform.eu"
+      ],
+      "own": [
+        "admin.typeform.com",
+        "api.eu.typeform.com",
+        "api.typeform.com",
+        "api.typeform.eu",
+        "www.typeform.com"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-08",
+          "note": "A form is served on its account's subdomain: the webhook documentation's example is https://mysite.typeform.com/to/<form_id>. form.typeform.com serves customers' forms too, so it is not listed as own.",
+          "url": "https://www.typeform.com/developers/webhooks/example-payload/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own hosts: api.typeform.com and, for the EU data centre, api.eu.typeform.com.",
+          "url": "https://www.typeform.com/developers/get-started/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "Own hosts: admin.typeform.com, where the webhook documentation's response links point, and www.typeform.com, the official site.",
+          "url": "https://www.typeform.com/developers/webhooks/example-payload/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "typeform.eu: forms are served on names under it as on typeform.com (the documentation links one at https://form.typeform.eu/to/<form id>). No page read says which other names accounts get, so only the apex and the documented api.typeform.eu are Typeform's.",
+          "url": "https://www.typeform.com/developers/mcp/core-concepts/"
         }
       ]
     }
