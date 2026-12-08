@@ -1,5 +1,5 @@
 // Builders for the client configuration snippets on a server page. Pure functions: no DOM, no
-// network, so they run under `node --test` (tests/js/). The page that shows them is snippet-panel.js.
+// network, so they run under `node --test` (tests/js/). The page displays them in snippet-panel.js.
 //
 // Every snippet carries the remote URL as published (redacted, SPEC.md "Redaction"), nothing else:
 // no header, no token, no environment variable. Each client's format was checked against its
@@ -12,6 +12,9 @@
 //   / claude.ai     No configuration file: Customize > Connectors > "+ Add" > "Add custom connector",
 //                   then the remote MCP server URL. (A remote server is brokered by Anthropic's
 //                   servers, so it must be public and on port 443; the snippet says so.)
+//                   https://claude.com/docs/connectors/building/directory-vs-custom#share-an-install-link
+//   ChatGPT        https://developers.openai.com/api/docs/guides/custom-mcp-server
+//                   Plugins > + > Add custom MCP server, then paste the public HTTPS endpoint.
 //   VS Code         https://code.visualstudio.com/docs/copilot/reference/mcp-configuration
 //                   `.vscode/mcp.json`: {"servers": {"<name>": {"type": "http", "url": "…"}}}
 //                   (`http` is Streamable HTTP, with a fallback to SSE.)
@@ -33,6 +36,7 @@
 // take a remote URL, so none is left out.
 
 import { strings } from "./i18n/index.js";
+import { endpointAddress, endpointMetadata } from "./remote-display.js";
 
 // The text the snippet UI shows (headings, notes, where a snippet goes, why a client is refused) is
 // in i18n/en.js and ja.js, under `snippets`. What a snippet copies is built below and is the same
@@ -61,6 +65,45 @@ export function clientName(serverName) {
   let name = clean(full.slice(full.lastIndexOf("/") + 1)) || clean(full);
   name = name.slice(0, NAME_MAX).replace(/-+$/g, "");
   return name || NAME_FALLBACK;
+}
+
+// A URL-derived FNV-1a identifier keeps generated names stable when remotes are reordered.
+const utf8 = new TextEncoder();
+function addressId(url) {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of utf8.encode(url)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  return hash.toString(36);
+}
+
+// Preserve existing single-remote keys. For multi-remote records, use a friendly provider key or
+// a readable prefix with an address-specific identifier. Use the registry index only as a last
+// resort when indistinguishable published URLs still need different keys.
+export function clientNames(serverName, remotes) {
+  const base = clientName(serverName);
+  if (remotes.length === 1) return new Map([[remotes[0].index, base]]);
+
+  const names = new Map();
+  const entries = remotes.map((r) => {
+    const id = addressId(r.url);
+    const prefix = clientName(`${base.slice(0, 16)}-${endpointAddress(r.url)}`).slice(0, NAME_MAX - id.length - 1).replace(/-+$/, "");
+    return { remote: r, key: endpointMetadata(serverName, r.url)?.key || `${prefix}-${id}` };
+  }).sort((a, b) => a.remote.url < b.remote.url ? -1 : a.remote.url > b.remote.url ? 1 : a.remote.index - b.remote.index);
+  const reserved = new Set(entries.map(({ key }) => key));
+  const used = new Set();
+  for (const { remote: r, key: candidate } of entries) {
+    let key = candidate;
+    if (used.has(key)) {
+      const prefix = key;
+      let n = r.index + 1;
+      do {
+        const suffix = `-${n++}`;
+        key = prefix.slice(0, NAME_MAX - suffix.length).replace(/-+$/, "") + suffix;
+      } while (reserved.has(key) || used.has(key));
+    }
+    used.add(key);
+    names.set(r.index, key);
+  }
+  return names;
 }
 
 /** shellQuote quotes one word for a POSIX shell. Only characters that are safe bare are left as
@@ -185,24 +228,40 @@ export function urlState(published) {
   return { usable: true, redacted, url: out, https: scheme === "https", port: a[2] === undefined ? "" : String(Number(a[2])) };
 }
 
-/** CLIENTS lists the clients in the order the tabs show. `build(name, url)` returns the text to
+function claudeLink(name, endpoint) {
+  const url = new URL("https://claude.ai/customize/connectors");
+  url.search = new URLSearchParams({ modal: "add-custom-connector", connectorName: name, connectorUrl: endpoint });
+  return url.href;
+}
+
+/** CLIENTS defines the order in the picker. `build(name, url)` returns the text to
  * copy, in every language alike. `refuse(url)` returns why the client cannot take the URL as a
  * message key of strings().snippets.refuse (with its argument), or null; where the snippet goes is
- * strings().snippets.where[id]. */
+ * strings().snippets.where[id]. `link` optionally opens the client's setup. */
 export const CLIENTS = [
+  {
+    id: "claude-desktop",
+    label: "Claude.ai / Claude Desktop",
+    lang: "text",
+    // The connection is made from Anthropic's servers to https on the standard port.
+    refuse: (u) => (!u.https ? ["needsHttps"] : u.port && u.port !== "443" ? ["port", u.port] : null),
+    build: (_name, url) => url,
+    prefilled: true,
+    link: claudeLink,
+  },
+  {
+    id: "chatgpt",
+    label: "ChatGPT",
+    lang: "text",
+    refuse: (u) => u.https ? null : ["chatgptHttps"],
+    build: (_name, url) => url,
+    link: () => "https://chatgpt.com/plugins",
+  },
   {
     id: "claude-code",
     label: "Claude Code",
     lang: "sh",
     build: (name, url) => `claude mcp add --transport http ${shellQuote(name)} ${shellQuote(url)}`,
-  },
-  {
-    id: "claude-desktop",
-    label: "Claude Desktop / claude.ai",
-    lang: "text",
-    // The connection is made from Anthropic's servers to https on the standard port.
-    refuse: (u) => (!u.https ? ["needsHttps"] : u.port && u.port !== "443" ? ["port", u.port] : null),
-    build: (_name, url) => url,
   },
   {
     id: "vscode",
@@ -234,6 +293,7 @@ export const CLIENTS = [
     refuse: (u) => (/\$\w/.test(u.url) ? ["envVar"] : null),
     build: (name, url) => `agy mcp add ${shellQuote(name)} ${shellQuote(url)}`,
   },
+  { id: "other", lang: "text", build: (_name, url) => url },
 ];
 
 /** KNOWN_TIERS are the tiers a snippet is offered for at once. Any other value (a warning, a
@@ -256,24 +316,41 @@ export function needsConfirmation(remote) {
  * entry per client, explained in `lang` (the page's by default). A client that cannot take this URL
  * has `blocked` (the reason) and no text. It
  * never throws on hostile input; an unusable URL yields no snippets. */
-export function buildSnippets(serverName, remote, lang) {
+export function buildSnippets(serverName, remote, lang, { configName, displayName } = {}) {
   const t = strings(lang).snippets;
   const state = urlState(remote?.url);
-  const name = clientName(serverName);
+  const name = clientName(configName ?? serverName);
   const gate = gateOf(remote);
   const confirm = gate !== null;
-  if (!state.usable) return { name, usable: false, redacted: false, confirm, gate, snippets: [] };
+  if (!state.usable) return { name, usable: false, redacted: false, variables: new Map(), confirm, gate, snippets: [] };
+  const variables = new Map();
+  // The Registry uses {variable} for URL substitution. Replace those slots with plain
+  // placeholders, leaving shell-style ${...} and literal escaped braces to urlState.
+  const placeholders = remote.url.replace(/\{([\w.-]+)\}/g, (token, variable, offset) => {
+    if (remote.url[offset - 1] === "$") return token;
+    if (!variables.has(variable)) variables.set(variable, `${PLACEHOLDER}_${variables.size + 1}`);
+    return variables.get(variable);
+  });
+  const url = variables.size ? urlState(placeholders).url : state.url;
+  const template = state.redacted || /[{}]/.test(remote.url);
+  const title = displayName || serverName || name;
+  const publisher = endpointMetadata(serverName, remote.url)?.publisher;
+  const connectorName = publisher && !title.startsWith(publisher + " ") ? `${publisher} ${title}` : title;
   return {
     name,
     usable: true,
     redacted: state.redacted,
+    variables,
     confirm,
     gate,
     snippets: CLIENTS.map((c) => {
       const why = c.refuse ? c.refuse(state) : null;
       const message = why ? (typeof t.refuse[why[0]] === "function" ? t.refuse[why[0]](...why.slice(1)) : t.refuse[why[0]]) : null;
-      const where = typeof t.where[c.id] === "function" ? t.where[c.id](t.posixShell) : t.where[c.id];
-      return { id: c.id, label: c.label, where, lang: c.lang, blocked: message, text: why ? null : c.build(name, state.url) };
+      const href = why || (c.prefilled && template) ? null : c.link?.(connectorName, state.url) ?? null;
+      const help = href && c.prefilled ? t.prefilled : t.where[c.id];
+      const where = typeof help === "function" ? help(t.posixShell) : help;
+      return { id: c.id, label: c.label || t.other, where, lang: c.lang, blocked: message, text: why ? null : c.build(name, url),
+        href, linkLabel: href ? t.links[c.id] : null };
     }),
   };
 }

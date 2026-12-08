@@ -4,6 +4,7 @@
 
 import { strings, pageLang, pathFor } from "./i18n/index.js";
 import { appliesTo } from "./shortlist.js";
+import { endpointFragment } from "./remote-display.js";
 
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
@@ -59,8 +60,8 @@ export function pagePath(path) {
   return pathFor(path, pageLang());
 }
 
-export function serverHref(name) {
-  return pagePath("/server/") + "?name=" + encodeURIComponent(name);
+export function serverHref(name, remote, publishedAt) {
+  return pagePath("/server/") + "?name=" + encodeURIComponent(name) + (remote ? endpointFragment(remote, publishedAt) : "");
 }
 
 /** hostOf returns the host of a published URL, or "" for "…" and anything unparsable. */
@@ -253,7 +254,7 @@ export function whyBlock(remote, { open = false, note = null, context = null } =
 /** remoteBlock renders one remote with its badges and its why disclosure. */
 export function remoteBlock(remote, opts = {}) {
   const auth = remote.auth || { kind: "unknown" };
-  return h("li", { class: "remote" },
+  return h(opts.tag || "li", { class: "remote" },
     h("div", { class: "badges" }, tierBadge(remote, opts.listedBy), authBadge(auth)),
     h("code", { class: "url", text: remote.url }),
     h("div", { class: "meta" }, readingLine(remote)),
