@@ -68,3 +68,20 @@ test("a stale redacted address cannot select the sole surviving sibling", () => 
     assert.deepEqual(endpointFromFragment([current], endpointFragment(current, AT), AT), { remote: current, problem: null });
   }
 });
+
+test("only whole published URL parts count as redaction markers", () => {
+  const oldAt = "2026-12-07T00:00:00Z";
+  for (const url of ["…", "https://example.com/…/mcp", "https://example.com/mcp?…",
+    "https://example.com/mcp?…=1", "https://example.com/mcp?token=…"]) {
+    const remote = { index: 0, url };
+    const link = endpointFragment(remote, oldAt);
+    assert.deepEqual(endpointFromFragment([remote], link, AT), { remote: null, problem: "publication" }, url);
+  }
+  for (const url of ["https://example.com/mcp…beta", "https://example.com/mcp/%E2%80%A6",
+    "https://example.com/mcp?some…key", "https://example.com/mcp?token=like…",
+    "https://example.com/mcp?token=val=…"]) {
+    const remote = { index: 0, url };
+    const link = endpointFragment(remote, oldAt);
+    assert.deepEqual(endpointFromFragment([remote], link, AT), { remote, problem: null }, url);
+  }
+});

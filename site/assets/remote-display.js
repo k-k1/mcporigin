@@ -1,6 +1,6 @@
 // Provider descriptions are presentation metadata keyed by Registry name and exact published URL.
 // They never change a remote's Registry status, origin judgment or authentication details.
-import { ELLIPSIS } from "./urlkey.js";
+import { hasRedactedURLParts } from "./urlkey.js";
 
 const cloudflareSource = "https://github.com/cloudflare/mcp-server-cloudflare#cloudflare-mcp-server";
 const cloudflare = new Map([
@@ -70,7 +70,7 @@ export function endpointFromFragment(remotes, hash, publishedAt) {
   const samePublication = Boolean(publishedAt) && params.get("at") === publishedAt;
   if (matches.length === 1) {
     // A sole match today may be the surviving sibling of yesterday's redacted address.
-    if (url.includes(ELLIPSIS) && !samePublication) return { remote: null, problem: "publication" };
+    if (hasRedactedURLParts(url) && !samePublication) return { remote: null, problem: "publication" };
     return { remote: matches[0], problem: null };
   }
   const exact = samePublication && matches.find((r) => String(r.index) === index);

@@ -151,7 +151,7 @@ export async function shardOf(text) {
   return new Uint8Array(digest)[0].toString(16).padStart(2, "0");
 }
 
-// "scheme://authority", the path's segments and the query's items of a normalised URL. The
+// "scheme://authority", the path's segments and the query's items of a published or normalised URL. The
 // separators inside a segment are escaped, so splitting on them is exact.
 function parts(key) {
   const q = key.indexOf("?");
@@ -159,6 +159,18 @@ function parts(key) {
   const items = q < 0 ? [] : key.slice(q + 1).split("&");
   const at = base.indexOf("/", base.indexOf("://") + 3);
   return at < 0 ? { origin: base, segs: [], items } : { origin: base.slice(0, at), segs: base.slice(at + 1).split("/"), items };
+}
+
+/** hasRedactedURLParts detects the feed's literal redaction markers without decoding escapes
+ * or treating an ellipsis inside an otherwise intact segment, key or value as a marker. */
+export function hasRedactedURLParts(url) {
+  if (url === ELLIPSIS) return true;
+  const { segs, items } = parts(url);
+  return segs.includes(ELLIPSIS) || items.some((item) => {
+    if (item === ELLIPSIS) return true;
+    const at = item.indexOf("=");
+    return at >= 0 && (item.slice(0, at) === ELLIPSIS || item.slice(at + 1) === ELLIPSIS);
+  });
 }
 
 // What the index may hold in place of a real URL's segment: "…" (the feed replaced a segment that
