@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { orgIcon, tierBadge } from "../../site/assets/common.js";
+import { orgIcon, remoteBlock, tierBadge } from "../../site/assets/common.js";
+import { createSnippetDialog } from "../../site/assets/snippet-panel.js";
 import { ORG_ICONS } from "../../site/assets/org-icons.js";
 import { entryFor, indexShortlist } from "../../site/assets/shortlist.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
@@ -27,6 +28,16 @@ class FakeNode {
   set textContent(v) {
     this.children = [v];
   }
+  replaceChildren(...n) {
+    this.children = n;
+  }
+  get value() {
+    return this.selected || this.children[0]?.attrs.value;
+  }
+  set value(v) {
+    this.selected = v;
+  }
+  showModal() {}
 }
 
 function render(lang, build) {
@@ -67,6 +78,23 @@ test("a Well-known remote that is first-party relative to an organisation has it
       }
     });
   }
+});
+
+test("the server page's endpoint and its client setup dialog follow the same rule", () => {
+  render("en", () => {
+    const dialog = (remote, listedBy) => {
+      const d = createSnippetDialog();
+      d.open(null, "com.stripe/mcp", remote, "Stripe", "stripe", listedBy);
+      return d.element;
+    };
+    assert.equal(images(remoteBlock(byOrg(), { listedBy: listedByOrg })).length, 1);
+    assert.equal(images(dialog(byOrg(), listedByOrg)).length, 1);
+    assert.ok(!textOf(dialog(byOrg(), listedByOrg)).includes("Well-known"), "the dialog adds no badge");
+    for (const [remote, listedBy] of [[byOrg(), undefined], [byDomain(), prominent], [byOrg({ tier: "warning" }), listedByOrg], [byOrg({ facts: { O: "n/a" } }), listedByOrg]]) {
+      assert.deepEqual(images(remoteBlock(remote, { listedBy })), []);
+      assert.deepEqual(images(dialog(remote, listedBy)), []);
+    }
+  });
 });
 
 test("no icon for a Well-known remote listed for its domain's prominence", () => {

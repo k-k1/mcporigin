@@ -116,6 +116,86 @@ test("a listed remote shows the Well-known badge outside the Why disclosure", as
   assert.equal(find(find(el("results"), "why"), "listed-reason").textContent, "Listed because: Notion");
 });
 
+test("the Cloudflare card previews three endpoints and a child search links to that child", async () => {
+  const el = page();
+  const hostState = host();
+  const name = "com.cloudflare.mcp/mcp";
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 4 };
+  const remotes = ["docs", "containers", "browser", "casb"].map((id, index) => ({
+    index, url: `https://${id}.mcp.cloudflare.com/mcp`, tier: "first-party",
+  }));
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name, status: "active", remotes }] },
+  };
+  await import("../../site/assets/catalog.js?multi");
+  await settle();
+  const results = el("results");
+  assert.match(results.textContent, /Documentation.*Container.*Browser Run/);
+  assert.doesNotMatch(results.textContent, /Cloudflare One CASB/);
+  assert.match(results.textContent, /View all 4 endpoints/);
+
+  el("q").value = "cloudflare one casb";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /Cloudflare One CASB/);
+  assert.doesNotMatch(results.textContent, /Documentation|Browser Run/);
+  const links = (n) => typeof n === "string" ? [] : [n, ...n.children.flatMap(links)].filter((it) => it.tag === "a");
+  const target = links(results).find((a) => a.textContent === "Cloudflare One CASB").attrs.href;
+  const url = new URL(target, "https://example.com");
+  assert.equal(url.searchParams.get("name"), name);
+  assert.equal(new URLSearchParams(url.hash.slice(1)).get("url"), remotes[3].url);
+});
+
+test("a catalog card with one published match links to its actual endpoint index", async () => {
+  const el = page();
+  const hostState = host();
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const remote = { index: 2, tier: "warning", url: "https://example.com/third/mcp" };
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes: [remote] }] },
+  };
+  await import("../../site/assets/catalog.js?single-listed-remote");
+  await settle();
+  const walk = (n) => typeof n === "string" ? [] : [n, ...n.children.flatMap(walk)];
+  const links = walk(el("results")).filter((n) => n.tag === "a" && n.attrs.href.startsWith("/server/"));
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    const hash = new URL(link.attrs.href, "https://example.com").hash;
+    const target = new URLSearchParams(hash.slice(1));
+    assert.equal(target.get("remote"), "2");
+    assert.equal(target.get("url"), remote.url);
+    assert.equal(target.get("at"), info.generatedAt);
+  }
+});
+
+test("the rendered labels for duplicate and unavailable endpoints are searchable", async () => {
+  const el = page();
+  const hostState = host();
+  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const remotes = [
+    { index: 1, url: "https://example.com/same?token=…", tier: "warning" },
+    { index: 2, url: "…", tier: "warning" },
+    { index: 3, url: "https://example.com/same?token=…", tier: "warning" },
+  ];
+  hostState.files = {
+    "/v0/origin.json": info,
+    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes }] },
+  };
+  await import("../../site/assets/catalog.js?find-labels");
+  await settle();
+  const results = el("results");
+  assert.match(results.textContent, /example\.com\/same · #2.*Endpoint 3.*example\.com\/same · #4/);
+  el("q").value = "example.com/same · #4";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /example\.com\/same · #4/);
+  assert.doesNotMatch(results.textContent, /· #2|Endpoint 3/);
+  el("q").value = "Endpoint 3";
+  el("auth").listeners.change();
+  assert.match(results.textContent, /Endpoint 3/);
+  assert.doesNotMatch(results.textContent, /example\.com\/same/);
+});
+
 test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {
   const { el, server, results } = await open("delayed");
   server.held.set("/v0/shortlist.json", null);

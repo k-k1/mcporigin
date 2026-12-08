@@ -1,135 +1,135 @@
-// The "add to your client" panel of one remote on a server page. The text of every snippet comes
-// from snippets.js; this file only builds elements (never innerHTML) and handles the tabs, the copy
-// button and the warning gate.
+// One client setup dialog per server page. Its body is rebuilt for the selected endpoint on open.
 import { h, tierBadge, feedText } from "./common.js";
 import { buildSnippets, PLACEHOLDER } from "./snippets.js";
 import { strings } from "./i18n/index.js";
 
-// Read on each use, so that the language is the page's at the time (and a test can switch it).
+// Read on each use so the UI follows the page language.
 const S = () => strings().snippets;
+const CLIENT_KEY = "mcporigin.setup-client";
 
-/** announce puts a message in a polite live region. The region is emptied first so that copying
- * twice still announces twice. */
-function announce(region, message) {
-  region.textContent = "";
-  setTimeout(() => {
-    region.textContent = message;
-  }, 50);
-}
-
-async function copyText(text, codeEl) {
+function preferredClient() {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    return localStorage.getItem(CLIENT_KEY);
   } catch {
-    // No clipboard permission or an insecure context: select the text so Ctrl+C does it.
-    const sel = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(codeEl);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    return false;
+    return null;
   }
 }
 
-function copyButton(snippet, redacted, codeEl, region) {
-  const idle = redacted ? S().copyTemplate : S().copy;
-  const btn = h("button", { type: "button", class: "copy", "aria-label": `${idle}: ${snippet.label}`, text: idle });
+function saveClient(id) {
+  try {
+    localStorage.setItem(CLIENT_KEY, id);
+  } catch {}
+}
+
+function copyButton(snippet, template, code, region) {
+  const idle = template ? S().copyTemplate : snippet.lang === "text" ? S().copyURL : S().copy;
+  const btn = h("button", { type: "button", class: "copy", text: idle });
   btn.addEventListener("click", async () => {
-    const ok = await copyText(snippet.text, codeEl);
-    announce(region, ok ? S().copiedAnnounce(snippet.label) : S().copyFailedAnnounce);
-    if (ok) {
+    region.textContent = "";
+    try {
+      await navigator.clipboard.writeText(snippet.text);
+      region.textContent = S().copiedAnnounce(snippet.label);
       btn.textContent = S().copied;
-      setTimeout(() => {
-        btn.textContent = idle;
-      }, 2000);
+      setTimeout(() => { btn.textContent = idle; }, 2000);
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      region.textContent = S().copyFailedAnnounce;
     }
   });
   return btn;
 }
 
-/** tabs builds a tablist with roving focus: Left/Right move and activate, Home/End jump. */
-function tabs(idBase, snippets, redacted, region) {
-  const list = h("div", { role: "tablist", class: "tabs", "aria-label": S().clientsLabel });
-  const tabEls = [];
-  const panels = [];
-  snippets.forEach((sn, i) => {
-    const tabId = `${idBase}-tab-${sn.id}`;
-    const panelId = `${idBase}-panel-${sn.id}`;
-    const tab = h("button", { type: "button", role: "tab", id: tabId, "aria-controls": panelId, text: sn.label });
-    const code = sn.blocked ? null : h("code", { class: `lang-${sn.lang}`, text: sn.text });
-    const panel = h("div", { role: "tabpanel", id: panelId, "aria-labelledby": tabId, class: "tabpanel", tabindex: "0" },
-      sn.blocked ? h("p", { class: "note", text: `${S().blockedPrefix} ${sn.blocked}` }) : h("p", { class: "where", text: sn.where }),
-      code ? h("pre", {}, code) : null,
-      code ? copyButton(sn, redacted, code, region) : null);
-    tabEls.push(tab);
-    panels.push(panel);
-    tab.addEventListener("click", () => select(i, false));
-    tab.addEventListener("keydown", (e) => {
-      const last = tabEls.length - 1;
-      const to = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
-      if (to === undefined) return;
-      e.preventDefault();
-      select(to, true);
-    });
-    list.append(tab);
-  });
-  function select(i, focus) {
-    tabEls.forEach((t, j) => {
-      t.setAttribute("aria-selected", String(j === i));
-      t.tabIndex = j === i ? 0 : -1;
-      panels[j].hidden = j !== i;
-    });
-    if (focus) tabEls[i].focus();
-  }
-  select(0, false);
-  return [list, ...panels];
+function clientView(snippet, template, address) {
+  if (snippet.blocked) return h("p", { class: "note", text: `${S().blockedPrefix} ${snippet.blocked}` });
+
+  const region = h("p", { class: "sr-only", role: "status" });
+  // The endpoint is already visible above the picker. Show a separate copyable block only
+  // when the client needs a different value (a config snippet, escaped URL or template).
+  const separate = snippet.lang !== "text" || snippet.text !== address.textContent;
+  const code = separate ? h("code", { text: snippet.text }) : address;
+  const link = snippet.href ? h("a", {
+    class: "setup-link", href: snippet.href, target: "_blank", rel: "noopener noreferrer", text: snippet.linkLabel,
+  }) : null;
+  return h("div", { class: "setup-client" },
+    h("p", { class: "where", text: snippet.where }),
+    separate ? h("pre", {}, code) : null,
+    h("div", { class: "setup-actions" }, link, copyButton(snippet, template, code, region)),
+    snippet.lang !== "text" ? h("p", { class: "muted small", text: S().noCredentials }) : null,
+    region);
 }
 
-/** snippetPanel returns the panel for one remote of the named server. A warning remote shows its
- * reasons and a "show anyway" button first: its snippets are not in the page until it is pressed. */
-export function snippetPanel(serverName, remote) {
-  const built = buildSnippets(serverName, remote);
-  const idBase = `snip-${remote.index}`;
-  const region = h("p", { class: "sr-only", role: "status", "aria-live": "polite" });
-  const body = h("div", { class: "snippet-body" });
-  const root = h("section", { class: "snippets", "aria-label": `${S().heading}: ${remote.url}` },
-    h("h3", { text: S().heading }),
-    h("p", { class: "snippet-tier" }, tierBadge(remote), " ", h("span", { class: "muted", text: Object.hasOwn(S().tierLine, remote.tier) ? S().tierLine[remote.tier] : "" })),
-    body, region);
-
-  if (!built.usable) {
-    body.append(h("p", { class: "note", text: S().unusableNote }));
-    return root;
-  }
-
+function setupPicker(built, address, preferred, picked) {
+  const select = h("select", {}, built.snippets.map((s) => h("option", { value: s.id, text: s.label })));
+  const panel = h("div");
+  const variables = [...built.variables].map(([name, placeholder]) => `${placeholder} ({${name}})`).join(", ");
   const show = () => {
-    // replaceChildren would print a null part as "null": pass only real nodes.
-    body.replaceChildren(...[
-      built.redacted ? h("p", { class: "note redacted-note", text: S().redactedNote(PLACEHOLDER) }) : null,
-      ...tabs(idBase, built.snippets, built.redacted, region),
-      h("p", { class: "muted small", text: S().noCredentials }),
-    ].filter(Boolean));
+    const client = built.snippets.find((s) => s.id === select.value);
+    panel.replaceChildren(clientView(client, built.redacted || Boolean(variables), address));
   };
-
-  if (!built.confirm) {
+  if (built.snippets.some((s) => s.id === preferred)) select.value = preferred;
+  show();
+  select.addEventListener("change", () => {
+    picked(select.value);
     show();
-    return root;
+  });
+  return h("div", {},
+    built.redacted ? h("p", { class: "note", text: S().redactedNote(PLACEHOLDER) }) : null,
+    variables ? h("p", { class: "note", text: S().variableNote(variables) }) : null,
+    h("label", { class: "field setup-field" }, S().clientsLabel, select), panel);
+}
+
+function warningGate(remote, gate, show) {
+  const unknown = gate === "unknown";
+  const title = unknown ? S().unknownTitle : S().warningTitle;
+  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))) : null;
+  return h("div", { class: "warning-box", role: "group", "aria-label": title },
+    h("p", {}, h("strong", { text: title }), " ", unknown ? S().unknownBody : S().warningBody),
+    reasons ? h("p", { class: "small", text: S().warningReasons }) : null,
+    reasons, h("button", { type: "button", text: S().showAnyway, onclick: show }));
+}
+
+export function createSnippetDialog() {
+  let opener;
+  let preferred = preferredClient();
+  const title = h("h2", { id: "client-setup-title" });
+  const address = h("code", { class: "url setup-url" });
+  const tier = h("p", { class: "snippet-tier" });
+  const body = h("div");
+  const close = h("button", { type: "button", autofocus: true, text: S().close, onclick: () => element.close() });
+  const element = h("dialog", { class: "snippets", "aria-labelledby": "client-setup-title",
+    onclose: () => { if (opener?.isConnected) opener.focus(); } },
+    h("div", { class: "setup-heading" }, title, close), address, tier, body);
+
+  // listedBy is the remote's shortlist entry's reason, if any: it gives the organisation's name its
+  // icon under the same condition as on the page (orgIcon), without the badge.
+  function open(button, serverName, remote, endpointTitle, configName, listedBy = null) {
+    opener = button;
+    title.textContent = S().dialogHeading(endpointTitle);
+    address.textContent = remote.url;
+    const lines = S().tierLine;
+    tier.replaceChildren(tierBadge(remote, listedBy, { listed: false }));
+    if (Object.hasOwn(lines, remote.tier)) tier.append(" ", h("span", { class: "muted", text: lines[remote.tier] }));
+
+    const built = buildSnippets(serverName, remote, undefined, { displayName: endpointTitle, configName });
+    const show = () => {
+      body.replaceChildren(setupPicker(built, address, preferred, (id) => {
+        preferred = id;
+        saveClient(id);
+      }));
+    };
+    if (!built.usable) body.replaceChildren(h("p", { class: "note", text: S().unusableNote }));
+    else if (built.confirm) body.replaceChildren(warningGate(remote, built.gate, () => {
+      show();
+      body.querySelector("select").focus();
+    }));
+    else show();
+
+    element.showModal();
   }
 
-  const unknown = built.gate === "unknown";
-  root.classList.add("gated");
-  const reasons = remote.reasons?.length ? h("ul", { class: "reasons" }, remote.reasons.map((r) => feedText("li", {}, r))) : null;
-  const btn = h("button", { type: "button", class: "show-anyway", text: S().showAnyway });
-  body.append(
-    h("div", { class: "warning-box", role: "group", "aria-label": unknown ? S().unknownTitle : S().warningTitle },
-      h("p", {}, h("strong", { text: unknown ? S().unknownTitle : S().warningTitle }), " ", unknown ? S().unknownBody : S().warningBody),
-      reasons ? h("p", { class: "small", text: S().warningReasons }) : null,
-      reasons,
-      btn));
-  btn.addEventListener("click", () => {
-    show();
-    body.querySelector('[role="tab"]')?.focus();
-  });
-  return root;
+  return { element, open };
 }

@@ -6,7 +6,7 @@ import { CATALOGUES, langOf, langOfPath, pathFor, strings } from "../../site/ass
 import { PLACEHOLDER, buildSnippets } from "../../site/assets/snippets.js";
 import { readFileSync } from "node:fs";
 import { authLabel, factsTable, formatBytes, remoteBlock, serverHref, tierBadge, tierLabel, unconfirmedLabel, UNCONFIRMED_BY } from "../../site/assets/common.js";
-import { snippetPanel } from "../../site/assets/snippet-panel.js";
+import { createSnippetDialog } from "../../site/assets/snippet-panel.js";
 import { liveText } from "../../site/assets/live.js";
 import { preferredLang } from "../../site/assets/lang.js";
 
@@ -31,6 +31,16 @@ class FakeElement extends FakeNode {
   set textContent(v) {
     this.children = [new FakeText(v)];
   }
+  get textContent() {
+    return this.children.map((c) => c instanceof FakeText ? c.text : c.textContent).join("");
+  }
+  get value() {
+    return this.selectedValue || this.children[0]?.attrs.value;
+  }
+  set value(v) {
+    this.selectedValue = v;
+  }
+  showModal() {}
   setAttribute(k, v) {
     this.attrs[k] = v;
   }
@@ -84,7 +94,7 @@ function shown(node, out = { text: [], attrs: [], hrefs: [], code: [], langs: []
       if (k === "href") out.hrefs.push(v);
     }
     if (node.attrs.lang) out.langs.push(`${node.tag}:${node.attrs.lang}`);
-    if (node.tag === "code" && node.attrs.class?.startsWith("lang-")) out.code.push(node.children.map((c) => c.text).join(""));
+    if (node.tag === "code") out.code.push(node.textContent);
     for (const c of node.children) shown(c, out);
   }
   return out;
@@ -145,7 +155,7 @@ test("the catalogue knows every tier, fact and auth kind the site uses", () => {
     assert.deepEqual(Object.keys(c.facts), ["N", "H", "R", "O", "C", "L", "S"], lang);
     assert.deepEqual(Object.keys(c.authOptions), ["", "oauth", "none", "other", "unknown"], lang);
     assert.deepEqual(Object.keys(c.tierOptions), ["", ...Object.keys(c.tiers)], lang);
-    assert.deepEqual(Object.keys(c.snippets.where), ["claude-code", "claude-desktop", "vscode", "cursor", "codex", "antigravity"], lang);
+    assert.deepEqual(Object.keys(c.snippets.where), ["claude-desktop", "chatgpt", "claude-code", "vscode", "cursor", "codex", "antigravity", "other"], lang);
     // A tier's label is the same wherever it is shown.
     for (const t of Object.keys(c.tiers)) assert.equal(c.tierOptions[t].startsWith(c.tiers[t]), true, `${lang} ${t}`);
   }
@@ -229,29 +239,31 @@ test("links of a page stay in its language", () => {
 });
 
 test("the snippet panel is translated, and what it copies is byte-identical", () => {
+  const panel = (lang, r) => render(lang, () => {
+    const dialog = createSnippetDialog();
+    dialog.open(null, "com.example/my-mcp", r, "My MCP");
+    return shown(dialog.element);
+  });
   const cases = [remote(), remote({ tier: "warning", reasons: ["a"] }), remote({ url: "https://h.example/s/…/mcp?k=…" }), remote({ url: "https://h.example:8443/mcp" }), remote({ url: "https://h.example/$HOME/mcp" })];
   for (const r of cases) {
     const en = render("en", () => buildSnippets("com.example/my-mcp", r));
     const ja = render("ja", () => buildSnippets("com.example/my-mcp", r));
-    assert.deepEqual(ja.snippets.map((s) => [s.id, s.label, s.lang, s.text]), en.snippets.map((s) => [s.id, s.label, s.lang, s.text]), r.url);
+    assert.deepEqual(ja.snippets.map((s) => [s.id, s.lang, s.text, s.href]), en.snippets.map((s) => [s.id, s.lang, s.text, s.href]), r.url);
     assert.deepEqual(ja.snippets.map((s) => s.blocked === null), en.snippets.map((s) => s.blocked === null), "the same clients are blocked");
     for (const [i, s] of ja.snippets.entries()) {
       assert.notEqual(s.where, en.snippets[i].where, `${s.id} where`);
       if (s.blocked) assert.notEqual(s.blocked, en.snippets[i].blocked, `${s.id} blocked`);
     }
-    // The panel's copied text (<code>) is the same too, after the gate is passed.
-    const panel = (lang) => render(lang, () => {
-      const p = snippetPanel("com.example/my-mcp", r);
-      return shown(p);
-    });
-    if (r.tier !== "warning") assert.deepEqual(panel("ja").code, panel("en").code, r.url);
+    if (r.tier !== "warning") assert.deepEqual(panel("ja", r).code, panel("en", r).code, r.url);
   }
-  const ja = render("ja", () => shown(snippetPanel("com.example/my-mcp", remote({ url: "https://h.example/s/…/mcp" }))));
+  const ja = panel("ja", remote({ url: "https://h.example/s/…/mcp" }));
   const text = [...ja.text, ...ja.attrs].join("|");
   for (const w of ["Add this server", "Copy", "Client", "Snippets hold only", "placeholder"]) assert.ok(!text.includes(w), `ja leaks "${w}"`);
   assert.ok(text.includes(PLACEHOLDER), "the placeholder the snippet holds is named in the note");
-  const warn = render("ja", () => shown(snippetPanel("com.example/my-mcp", remote({ tier: "warning", reasons: ["a"] }))));
+  const warn = panel("ja", remote({ tier: "warning", reasons: ["a"] }));
   assert.ok(warn.text.includes(CATALOGUES.ja.snippets.showAnyway));
+  assert.deepEqual(warn.hrefs, []);
+  assert.ok(!warn.text.includes("ChatGPT"), "the warning precedes all client options");
 });
 
 test("the sizes and counts on the docs page follow the language, with the same numbers", () => {
@@ -284,7 +296,11 @@ test("a fact's value labels are translated, and the feed's own prose is marked a
   // The reasons of a remote, in the why block and in the snippet panel's warning box.
   const r = remote({ tier: "warning", reasons: ["a reason"] });
   assert.ok(render("ja", () => shown(remoteBlock(r, { open: true }))).langs.includes("li:en"));
-  assert.ok(render("ja", () => shown(snippetPanel("a/b", r))).langs.includes("li:en"));
+  assert.ok(render("ja", () => {
+    const dialog = createSnippetDialog();
+    dialog.open(null, "a/b", r, "Example");
+    return shown(dialog.element);
+  }).langs.includes("li:en"));
 });
 
 // ---- why a remote is unconfirmed (SPEC.md, Tiers) ---------------------------------------------

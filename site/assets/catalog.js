@@ -2,16 +2,18 @@
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them. v0/shortlist.json, when published, orders the list and
 // is the view it opens on (shortlist.js, filters.js).
-import { h, fetchJSON, hostOf, serverHref, tierBadge, authBadge, authLabel, listedBadge, listedReason, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
+import { h, fetchJSON, serverHref, tierBadge, authBadge, authLabel, listedBadge, listedReason, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
 import { loadShortlist, entryFor, orderMatches, sameRemote, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage, refreshSwitch } from "./lang.js";
+import { endpointAddress, endpointLabels, endpointMetadata } from "./remote-display.js";
 
 const T = strings();
 
 const PAGE = 50; // servers rendered per "Show more"; the full list is too long for a phone at once
+const ENDPOINT_PREVIEW = 3;
 const SHORTLIST_WAIT = 3000; // ms a list waits for the optional shortlist once its own data is there
 
 const form = document.getElementById("filters");
@@ -36,7 +38,8 @@ const viewButtons = [...views.querySelectorAll("button[data-view]")];
 const notableNote = document.getElementById("notable-note");
 
 const state = {
-  servers: [], // {name, title, status, remotes, haystack}
+  servers: [], // {name, title, status, remotes, search, endpointSearch}
+  at: "", // publication of the servers currently displayed
   notable: new Map(), // "name#index" -> notable remote, to show its reasons and reading once the catalog replaces the list
   notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
@@ -61,8 +64,10 @@ const byRank = (a, b) => a.rank - b.rank || (a.name < b.name ? -1 : a.name > b.n
 const count = (n, [one, many]) => T.catalog.count(n, one, many);
 
 function indexServer(s) {
-  const hosts = s.remotes.map((r) => hostOf(r.url)).join(" ");
-  return { ...s, rank: rank(s), haystack: `${s.name} ${s.title || ""} ${hosts}`.toLowerCase() };
+  const search = `${s.name} ${s.title || ""}`.toLowerCase();
+  const labels = endpointLabels(s.name, s.remotes, T.endpoints.unnamed);
+  const endpointSearch = s.remotes.map((r) => `${search} ${endpointAddress(r.url)} ${labels.get(r.index)}`.toLowerCase());
+  return { ...s, rank: rank(s), search, endpointSearch };
 }
 
 // The URL carries the search and filters so that a result can be linked to.
@@ -106,8 +111,8 @@ function apply() {
   const only = showsShortlist();
   const matches = [];
   for (const s of state.servers) {
-    if (!terms.every((t) => s.haystack.includes(t))) continue;
-    let remotes = s.remotes.filter((r) => remoteMatches(r, tier, auth, why));
+    const parentMatches = terms.every((t) => s.search.includes(t));
+    let remotes = s.remotes.filter((r, i) => (parentMatches || terms.every((t) => s.endpointSearch[i].includes(t))) && remoteMatches(r, tier, auth, why));
     const entries = remotes.map((r) => entryFor(state.shortlist, s.name, r));
     const position = entries.find(Boolean)?.position ?? Infinity;
     if (only) remotes = remotes.filter((_, i) => entries[i]);
@@ -170,28 +175,37 @@ function serverCard({ s, remotes }) {
   const title = s.title && s.title !== s.name ? s.title : null;
   const description = typeof s.descriptionExcerpt === "string" ? s.descriptionExcerpt.trim() : "";
   const href = serverHref(s.name);
+  const labels = endpointLabels(s.name, s.remotes, T.endpoints.unnamed);
+  const many = s.remotes.length > 1;
+  const preview = remotes.slice().sort((a, b) => Number(Boolean(endpointMetadata(s.name, a.url)?.deprecated)) -
+    Number(Boolean(endpointMetadata(s.name, b.url)?.deprecated))).slice(0, ENDPOINT_PREVIEW);
   return h("li", { class: "server" },
     h("div", { class: "server-card-head" },
       h("div", { class: "server-head" },
-        h("h3", {}, h("a", { href, text: title || s.name })),
+        h("h3", {}, h("a", { href: remotes.length === 1 ? serverHref(s.name, remotes[0], state.at) : href, text: title || s.name })),
         s.status && s.status !== "active" ? h("span", { class: `badge status-${s.status}`, text: s.status }) : null),
       title ? h("div", { class: "name" }, h("code", { text: s.name })) : null,
       description ? h("p", { class: "publisher-description" },
         h("span", { class: "source", text: T.catalog.publisherDescription }),
         h("span", { class: "excerpt", text: description })) : null),
-    h("ul", { class: "remotes" }, remotes.map((r) => {
+    h("ul", { class: "remotes" }, preview.map((r) => {
       // The catalog's remote and notable.json's have the same facts (their results); a notable
       // remote adds why its tier is what it is and what its reading got. Values and details are
       // on the server's page for both.
       const notable = state.notable.get(`${s.name}#${r.index}`);
       // Only for the remote the list matched on: otherwise what is shown is that one itself.
       const full = notable && sameRemote(notable, r) ? notable : null;
-      const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href, text: T.catalog.serverPage })));
-      return catalogRemote(full || r, note, entryFor(state.shortlist, s.name, r)?.listedBy);
-    })));
+      const target = serverHref(s.name, r, state.at);
+      const note = h("p", { class: "muted" }, T.catalog.detailsOn(h("a", { href: target, text: T.catalog.serverPage })));
+      const info = endpointMetadata(s.name, r.url);
+      const heading = many || info ? h("h4", { class: "endpoint-card-title" }, h("a", { href: target, text: labels.get(r.index) })) : null;
+      return catalogRemote(full || r, note, entryFor(state.shortlist, s.name, r)?.listedBy, heading, info?.deprecated);
+    })),
+    preview.length < s.remotes.length ? h("p", { class: "endpoint-card-more" },
+      h("a", { href, text: T.catalog.allEndpoints(s.remotes.length) })) : null);
 }
 
-function catalogRemote(remote, note, listedBy) {
+function catalogRemote(remote, note, listedBy, heading, deprecated) {
   const auth = remote.auth;
   const context = h("div", { class: "meta" },
     h("div", {}, readingLine(remote)),
@@ -199,8 +213,10 @@ function catalogRemote(remote, note, listedBy) {
       listedReason(remote, listedBy),
       auth?.metadataValid && authLabel(auth) !== T.auth.oauth ? authBadge(auth) : null));
   return h("li", { class: "remote" },
-    h("div", { class: "remote-header" }, h("code", { class: "url", text: remote.url }),
-      h("div", { class: "badges" }, tierBadge(remote, listedBy, { listed: false }), listedBadge(remote, listedBy), authBadge(auth, { compact: true }))),
+    h("div", { class: "remote-header" },
+      heading ? h("div", { class: "endpoint-card-address" }, heading, h("code", { class: "url", text: remote.url })) : h("code", { class: "url", text: remote.url }),
+      h("div", { class: "badges" }, tierBadge(remote, listedBy, { listed: false }), listedBadge(remote, listedBy), authBadge(auth, { compact: true }),
+        deprecated ? h("span", { class: "badge provider-deprecated", text: T.endpoints.deprecated }) : null)),
     whyBlock(remote, { context, note }));
 }
 
@@ -279,6 +295,7 @@ async function loadAll() {
     // Everything of the page changes here at once: until now a redraw showed the old publication.
     if (!sameNotable) useNotable(notable);
     state.servers = dump.servers.map(indexServer).sort(byRank);
+    state.at = at;
     state.all = true;
     useShortlist(shortlist);
     if (state.view === "shortlist") state.view = ""; // "search all" means every server
@@ -387,6 +404,7 @@ async function main() {
     const nd = await notable;
     useNotable(indexNotable(nd));
     state.servers = nd.servers.map(indexServer).sort(byRank);
+    state.at = nd.info.generatedAt;
     useShortlist(await within(shortlist, SHORTLIST_WAIT));
     state.notableReady = true;
     const i = nd.info;
