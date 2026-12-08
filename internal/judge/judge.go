@@ -220,10 +220,10 @@ func HostBinds(ov *overlay.Overlay, host, d string) bool {
 	return d != "" && validHost(host) && !ipLiteral(ov, host) && within(host, d) && !handedAway(ov, host, d)
 }
 
-// handedAway reports whether a host within D is nevertheless a customer's: a name an
-// organisation hands out on its domain, and not the customer's that D is (SPEC.md, H).
+// handedAway reports whether a host within D is nevertheless another party's: the host or D is a
+// name an organisation hands out on its domain, and their registrable domains differ (SPEC.md, H).
 func handedAway(ov *overlay.Overlay, host, d string) bool {
-	return ov.HandedOut(host) && registrable(ov, host) != registrable(ov, d)
+	return (ov.HandedOut(host) || ov.HandedOut(d)) && registrable(ov, host) != registrable(ov, d)
 }
 
 // IsGitHubNamespace reports whether a name's namespace is an io.github.* one.
@@ -310,7 +310,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	case d == "":
 		f.H = Fact{Result: NA, Detail: host, Host: host}
 	case within(host, d) && handedAway(ov, host, d):
-		f.H = Fact{Result: Fail, Detail: host + " is a customer's name below " + d, Host: host, NamespaceDomain: d}
+		f.H = Fact{Result: Fail, Detail: host + " is below " + d + " but not the same party's: a customer's name lies between", Host: host, NamespaceDomain: d}
 	case within(host, d):
 		f.H = Fact{Result: Pass, Detail: host + " is within " + d, Host: host, NamespaceDomain: d}
 	default:

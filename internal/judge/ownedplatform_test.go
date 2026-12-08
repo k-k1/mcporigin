@@ -156,6 +156,10 @@ func TestOwnedPlatformHost(t *testing.T) {
 		{"com.formco.api/x", "api.formco.com", "api.formco.com", true},
 		{"com.formco.fast/x", "fast.formco.com", "acme.fast.formco.com", false},
 		{"com.formco.acme/x", "acme.formco.com", "acme.formco.com", true},
+		// The other way round: D is a customer's and a host below it is not.
+		{"com.formco.eu/x", "eu.formco.com", "api.eu.formco.com", false},
+		{"com.formco.eu/x", "eu.formco.com", "eu.formco.com", true},
+		{"com.formco.eu/x", "eu.formco.com", "mcp.eu.formco.com", true},
 	} {
 		got := Judge(registry.Entry{Name: c.name, Status: "active"},
 			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, &reading.Reading{Status: 200}, nil)
@@ -180,6 +184,7 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://www.jotform.com/form/230483917738163":                false,
 		"https://jotform.com/form/230483917738163":                    false,
 		"https://www.jotform.com/assign/230483917738163/231156540972": false,
+		"https://www.jotform.com/app/222077319356155":                 false,
 		"https://www.jotform.com/":                                    true,
 		"https://www.jotform.com/form-templates/":                     true,
 		"https://www.jotform.com/developers/mcp/":                     true,

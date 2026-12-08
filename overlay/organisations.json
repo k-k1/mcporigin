@@ -475,6 +475,10 @@
       "userContent": [
         {
           "host": "jotform.com",
+          "path": "/app/"
+        },
+        {
+          "host": "jotform.com",
           "path": "/form/"
         },
         {
@@ -506,6 +510,11 @@
           "date": "2026-12-08",
           "note": "userContent: a user's assigned form is shared as https://www.jotform.com/assign/<form id>/<assignment id>.",
           "url": "https://www.jotform.com/answers/5420377-how-do-i-share-the-form-i-created-with-a-link"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's published app is https://www.jotform.com/app/<app id> (a support thread names its asker's).",
+          "url": "https://www.jotform.com/answers/14003471-linking-to-a-page-within-the-app"
         }
       ]
     },
