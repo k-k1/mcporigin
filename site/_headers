@@ -20,6 +20,8 @@
   Cache-Control: public, max-age=0, must-revalidate
 /facts/*
   Cache-Control: public, max-age=0, must-revalidate
+/stats/*
+  Cache-Control: public, max-age=0, must-revalidate
 /ja/*
   Cache-Control: public, max-age=0, must-revalidate
 

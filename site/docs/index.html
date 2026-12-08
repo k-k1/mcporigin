@@ -19,7 +19,7 @@
 <a class="skip" href="#main">Skip to the documentation</a>
 <header class="site">
   <a class="brand" href="/">mcporigin</a>
-  <nav aria-label="Site"><a href="/">Catalog</a> <a href="/facts/">What the facts mean</a> <a href="/docs/" aria-current="page">Using the JSON</a> <a class="lang-switch" href="/ja/docs/" hreflang="ja" lang="ja">日本語</a></nav>
+  <nav aria-label="Site"><a href="/">Catalog</a> <a href="/facts/">What the facts mean</a> <a href="/docs/" aria-current="page">Using the JSON</a> <a href="/stats/">Statistics</a> <a class="lang-switch" href="/ja/docs/" hreflang="ja" lang="ja">日本語</a></nav>
   <label class="theme-control" hidden>
     Theme
     <select id="theme">
@@ -42,6 +42,7 @@
       <li><a href="#search">Search</a></li>
       <li><a href="#answers">What an answer looks like</a></li>
       <li><a href="#static">Without the lookup: the shards</a></li>
+      <li><a href="#history">Changes over time</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
       <li><a href="#shortlist">The Well-known list and its badge</a></li>
@@ -190,6 +191,17 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>The matching rules that go past equality (a <code>…</code> segment standing for any segment) are in <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>, which the website and the lookup run, and in <code>SPEC.md</code>.</p>
 
+  <h2 id="history">Changes over time</h2>
+  <p><strong>Call</strong> <code>GET /v0/history.json</code>. It holds one row of counts for each publication, oldest first, under CC0-1.0. <a href="/stats/">The statistics page</a> charts it.</p>
+<pre><code>curl -s https://mcporigin.dev/v0/history.json \
+  | jq -r '.rows[] | [.generatedAt, .specVersion, .active.tiers["first-party"], .active.auth.oauth] | @tsv'</code></pre>
+  <p><strong>Read</strong> <code>rows[]</code>: <code>source</code> (<code>run</code>: counted by the run that published the feed), <code>generatedAt</code>, <code>specVersion</code>, <code>overlayCommit</code>, <code>servers</code> and <code>remotes</code> by Registry status, <code>shortlist</code> (absent when none was published), and under <code>active</code>, for the remotes of active servers: <code>tiers</code>, <code>unconfirmedBy</code>, <code>auth</code>, <code>oauth</code> (<code>metadataValid</code>, <code>s256</code>, <code>registration</code>), <code>facts</code> (results by letter), <code>read</code> and <code>notRead</code>.</p>
+  <ul>
+    <li>Rows are only appended: an earlier one is never recomputed. When <code>specVersion</code> changes between rows, a step can come from the rules rather than the Registry.</li>
+    <li>A row is a run, not a day: a run by hand adds one, and a failed run leaves a gap. The series starts with the first run that wrote it.</li>
+    <li>It holds counts only, with no server, domain or rank. The per-server data of today is in the files below.</li>
+  </ul>
+
   <h2 id="files">Every file</h2>
   <div class="table-wrap">
   <table>
@@ -204,6 +216,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/shortlist.json</code></td><td>Show first (the site&#39;s <em>Well-known</em> list): about a hundred first-party remotes, of an overlay organisation or of a domain in Tranco's top 10,000, each with why it is listed (<code>listedBy</code>). Popularity selects them; it does not make a server more trustworthy, and it never changes a tier.</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>Search every server: <span data-live="catalog-total">…</span>.</td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the sizes of <code>notable.json</code> and <code>shortlist.json</code> and the catalog's parts.</td></tr>
+      <tr><td><code>/v0/history.json</code></td><td>Follow the counts over time: one row per publication.</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the above.</td></tr>
     </tbody>
   </table>

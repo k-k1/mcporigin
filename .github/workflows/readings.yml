@@ -71,6 +71,15 @@ jobs:
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
+      # The series of aggregates (SPEC.md, History): the live one plus this run's row. It is not
+      # kept in the repository, so the deployed file is the only copy that lasts: a failure here
+      # stops the run before the deploy, and only a 404 starts a new series.
+      - run: ./mcporigin history
+      - uses: actions/upload-artifact@v4
+        with:
+          name: history
+          path: public/v0/history.json
+          retention-days: 90
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
@@ -177,4 +186,6 @@ jobs:
             echo "Cloudflare secrets not set; not deploying."
             exit 0
           fi
+          # Once more against what is live now: never replace the series with a shorter one.
+          ./mcporigin history --verify dist/v0/history.json
           npx --yes wrangler@4 pages deploy dist --project-name mcporigin --branch main --commit-hash "$GITHUB_SHA"

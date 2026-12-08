@@ -23,7 +23,7 @@ import (
 const siteURL = "https://mcporigin.dev"
 
 // pageNames are the pages of the site that exist in both languages, by path.
-var languagePages = map[string]string{"home": "/", "server": "/server/", "facts": "/facts/", "docs": "/docs/"}
+var languagePages = map[string]string{"home": "/", "server": "/server/", "facts": "/facts/", "docs": "/docs/", "stats": "/stats/"}
 
 func pagePathOf(lang, name string) string {
 	p := languagePages[name]

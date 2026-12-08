@@ -1,0 +1,127 @@
+// The stats page: reads the series and fills each section with its panels and its data table.
+// Every value goes through textContent or a text node, as everywhere on the site.
+import { h, formatTime, tierLabel } from "./common.js";
+import { strings } from "./i18n/index.js";
+import { initLanguage } from "./lang.js";
+import { GROUPS, drawPanel, nearest, parseHistory, specChanges, valuesOf } from "./stats-chart.js";
+
+const T = strings();
+const S = T.stats;
+
+function seriesLabel(group, key) {
+  if (group === "tiers") return tierLabel(key);
+  return group === "auth" ? T.authOptions[key] : S.registration[key];
+}
+
+const count = (v) => (v === null ? S.noValue : v.toLocaleString("en"));
+
+function panel(group, key, rows) {
+  const values = valuesOf(rows, group, key);
+  const name = seriesLabel(group, key);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("tabindex", "0");
+  const value = h("strong", {});
+  const when = h("span", { class: "muted" });
+  const box = h("figure", { class: "chart-panel" }, h("figcaption", {}, h("h3", { text: name }), h("p", { class: "readout", "aria-live": "polite" }, value, " ", when)));
+  box.append(svg);
+
+  let drawn = null;
+  let at = -1;
+  const show = (i) => {
+    at = i;
+    const j = i < 0 ? rows.length - 1 : i;
+    value.textContent = count(values[j]);
+    when.textContent = S.at(formatTime(rows[j].at), rows[j].spec);
+    if (!drawn) return;
+    drawn.cross.setAttribute("visibility", i < 0 ? "hidden" : "visible");
+    if (i >= 0) {
+      drawn.cross.setAttribute("x1", String(drawn.points[i].x));
+      drawn.cross.setAttribute("x2", String(drawn.points[i].x));
+    }
+  };
+  svg.setAttribute("aria-label", S.chartLabel(name, count(values[0]), formatTime(rows[0].at), count(values.at(-1)), formatTime(rows.at(-1).at), rows.length));
+  svg.addEventListener("pointermove", (e) => {
+    if (!drawn) return;
+    const r = svg.getBoundingClientRect();
+    show(nearest(drawn.points, e.clientX - r.left));
+  });
+  svg.addEventListener("pointerleave", () => show(-1));
+  svg.addEventListener("blur", () => show(-1));
+  svg.addEventListener("keydown", (e) => {
+    const from = at < 0 ? rows.length - 1 : at;
+    const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    show(Math.min(rows.length - 1, Math.max(0, to)));
+  });
+
+  // Drawn at its real width, so the text keeps its size on a narrow screen.
+  let width = 0;
+  const draw = (w) => {
+    w = Math.floor(w);
+    if (!w || w === width) return;
+    width = w;
+    drawn = drawPanel(document, svg, rows, values, w);
+    show(at);
+  };
+  return {
+    box,
+    draw: () => {
+      const style = getComputedStyle(box);
+      draw(box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    },
+  };
+}
+
+function table(group, rows, caption) {
+  const keys = GROUPS[group].keys;
+  const columns = keys.map((k) => valuesOf(rows, group, k));
+  const head = h("tr", {}, h("th", { scope: "col", text: S.published }), h("th", { scope: "col", text: S.spec }), keys.map((k) => h("th", { scope: "col", class: "num", text: seriesLabel(group, k) })));
+  const body = rows.map((r, i) => h("tr", {}, h("th", { scope: "row", text: formatTime(r.at) }), h("td", { text: r.spec }), columns.map((c) => h("td", { class: "num", text: count(c[i]) })))).reverse();
+  return h("details", { class: "chart-data" }, h("summary", { text: S.table }),
+    h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": caption },
+      h("table", {}, h("caption", { class: "visually-hidden", text: caption }), h("thead", {}, head), h("tbody", {}, body))));
+}
+
+function render(rows) {
+  const panels = [];
+  for (const target of document.querySelectorAll("[data-chart]")) {
+    const group = target.getAttribute("data-chart");
+    const made = GROUPS[group].keys.map((key) => panel(group, key, rows));
+    panels.push(...made);
+    const caption = target.closest("section").querySelector("h2").textContent;
+    target.replaceChildren(h("div", { class: "chart-grid" }, made.map((p) => p.box)), table(group, rows, caption));
+  }
+  const resize = () => panels.forEach((p) => p.draw());
+  resize();
+  if (globalThis.ResizeObserver) new ResizeObserver(resize).observe(document.getElementById("main"));
+  else addEventListener("resize", resize);
+
+  const changes = specChanges(rows);
+  document.getElementById("spec-changes").replaceChildren(...changes.map((c) => h("li", { text: S.specChange(formatTime(c.at), c.from, c.to) })));
+}
+
+async function main() {
+  initLanguage();
+  const status = document.getElementById("stats-status");
+  try {
+    const res = await fetch("/v0/history.json", { cache: "no-cache", headers: { Accept: "application/json" } });
+    if (res.status === 404) {
+      status.textContent = S.none;
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = parseHistory(await res.json());
+    if (!rows.length) {
+      status.textContent = S.none;
+      return;
+    }
+    status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
+    render(rows);
+  } catch (e) {
+    status.textContent = S.couldNotLoad(e.message);
+  }
+}
+
+if (globalThis.document?.getElementById("stats-status")) main();

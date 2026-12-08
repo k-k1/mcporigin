@@ -240,6 +240,22 @@ export default {
     onlyStreamable: "mcporigin が判定するのは streamable-http のリモートだけです。",
   },
 
+  stats: {
+    registration: { cimd: "CIMD のみ", dcr: "DCR のみ", both: "CIMD と DCR", none: "どちらもなし" },
+    summary: (n, first, last) =>
+      n === 1 ? `公開データはまだ 1 回分です（${first}）。2 回目から線で結びます。` : `公開データ ${n.toLocaleString("en")} 回分（${first} から ${last} まで）。`,
+    none: "推移のデータはまだ公開されていません。",
+    couldNotLoad: (message) => `推移のデータを読み込めませんでした: ${message}`,
+    at: (time, spec) => `${time} · 仕様 ${spec}`,
+    chartLabel: (name, first, firstTime, last, lastTime, n) =>
+      n === 1 ? `${name}: ${lastTime} は ${last}。公開データ 1 回分。` : `${name}: ${firstTime} は ${first}、${lastTime} は ${last}。公開データ ${n} 回分。`,
+    table: "データの表",
+    published: "公開日時",
+    spec: "仕様",
+    noValue: "データなし",
+    specChange: (time, from, to) => `${time}: 仕様 ${from} → ${to}`,
+  },
+
   docs: {
     parts: ["ファイル", "ファイル"],
     catalogTotal: (parts, partWord, servers, size) => `サーバー ${servers.toLocaleString("ja")} 件、${parts.toLocaleString("ja")} ${partWord}、${size}`,

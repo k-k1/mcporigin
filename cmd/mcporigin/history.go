@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/k-k1/mcporigin/internal/feed"
+)
+
+const liveHistoryURL = siteOrigin + "/" + feed.HistoryFile
+
+// historyRetryWait is the pause before the next attempt; tests shorten it.
+var historyRetryWait = 5 * time.Second
+
+const historyAttempts = 3
+
+// runHistory carries the published series on (SPEC.md, History): the live series plus the row
+// publish wrote. With --verify it only checks, before a deploy, that a series extends the live one.
+func runHistory(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("history", flag.ExitOnError)
+	live := fs.String("live", liveHistoryURL, "the published series")
+	rowPath := fs.String("row", "data/history-row.json", "this run's row, from publish")
+	out := fs.String("out", "public/"+feed.HistoryFile, "where to write the series")
+	verify := fs.String("verify", "", "write nothing; fail unless this file extends the published series")
+	_ = fs.Parse(args)
+
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+		// A redirect is not the series: it fails like any other unexpected status.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	prev, err := fetchHistory(ctx, client, *live)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+
+	if *verify != "" {
+		b, err := os.ReadFile(*verify)
+		if err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+		next, err := feed.ParseHistory(b)
+		if err != nil {
+			return fmt.Errorf("history: %s: %w", *verify, err)
+		}
+		if err := feed.CheckExtends(prev, next); err != nil {
+			return fmt.Errorf("history: refusing to publish %s: %w", *verify, err)
+		}
+		fmt.Fprintf(os.Stderr, "history: %s extends the published series (%d rows, %d published)\n", *verify, len(next.Rows), len(prev.Rows))
+		return nil
+	}
+
+	var row feed.HistoryRow
+	if err := readJSON(*rowPath, &row); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	next, appended, err := prev.Append(row)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	if err := feed.CheckExtends(prev, next); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	b, err := next.Encode()
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	if err := writeFile(*out, b); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	switch {
+	case !appended:
+		fmt.Fprintf(os.Stderr, "history: row of %s not appended (not later than the last row); %d rows in %s\n", row.GeneratedAt, len(next.Rows), *out)
+	case len(prev.Rows) == 0:
+		fmt.Fprintf(os.Stderr, "history: no published series (404); started one in %s\n", *out)
+	default:
+		fmt.Fprintf(os.Stderr, "history: %d rows in %s (%d bytes)\n", len(next.Rows), *out, len(b))
+	}
+	return nil
+}
+
+// fetchHistory reads the published series. Only a 404 means there is none yet: any other failure,
+// and a series that does not validate, is an error, never an empty series.
+func fetchHistory(ctx context.Context, client *http.Client, url string) (*feed.History, error) {
+	var last error
+	for attempt := range historyAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(historyRetryWait):
+			}
+		}
+		h, retry, err := fetchHistoryOnce(ctx, client, url)
+		if err == nil {
+			return h, nil
+		}
+		last = err
+		if !retry {
+			break
+		}
+	}
+	return nil, last
+}
+
+func fetchHistoryOnce(ctx context.Context, client *http.Client, url string) (h *feed.History, retry bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	// Past any cache: a series one deploy old would drop that deploy's row.
+	q := req.URL.Query()
+	q.Set("t", strconv.FormatInt(time.Now().UnixNano(), 10))
+	req.URL.RawQuery = q.Encode()
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Cache-Control", "no-cache")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, true, err
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return feed.NewHistory(), false, nil
+	case res.StatusCode != http.StatusOK:
+		retry = res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests
+		return nil, retry, fmt.Errorf("GET %s: HTTP %d", url, res.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, int64(feed.MaxFileBytes)+1))
+	if err != nil {
+		return nil, true, fmt.Errorf("GET %s: %w", url, err)
+	}
+	if len(b) > feed.MaxFileBytes {
+		return nil, false, errors.New("the published series is larger than the host serves")
+	}
+	h, err = feed.ParseHistory(b)
+	if err != nil {
+		return nil, false, fmt.Errorf("GET %s: %w", url, err)
+	}
+	return h, false, nil
+}
+
+// writeFile writes through a temporary file, as writeJSON does.
+func writeFile(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(b)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	// CreateTemp makes it private; a published file is not.
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
+}

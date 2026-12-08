@@ -1,0 +1,129 @@
+// The charts of the stats page (site/assets/stats-chart.js). Run with
+// `node --test tests/js/*.test.mjs`; no DOM is needed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { GROUPS, HEIGHT, drawPanel, layout, nearest, parseHistory, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
+import { CATALOGUES } from "../../site/assets/i18n/index.js";
+
+const DAY = 86400000;
+const START = Date.parse("2026-12-10T03:17:00Z");
+
+function series(n, spec = () => "0.14-draft") {
+  return {
+    historyVersion: 1,
+    rows: Array.from({ length: n }, (_, i) => ({
+      source: "run",
+      generatedAt: new Date(START + i * DAY).toISOString(),
+      specVersion: spec(i),
+      active: {
+        tiers: { "first-party": 28000 + i, "third-party": 900, warning: 0, unconfirmed: 30000 },
+        auth: { oauth: 10, none: 20, other: 3, unknown: 4 },
+        oauth: { registration: { cimd: 1, dcr: 2, both: 3, none: 4 } },
+      },
+    })),
+  };
+}
+
+test("parseHistory reads the rows and refuses what is not a series", () => {
+  assert.equal(parseHistory(series(3)).length, 3);
+  for (const bad of [null, {}, { historyVersion: 2, rows: [] }, { historyVersion: 1 }]) assert.throws(() => parseHistory(bad));
+});
+
+test("a missing value is a gap, not a zero", () => {
+  const data = series(3);
+  data.rows[1].active.auth = null;
+  const rows = parseHistory(data);
+  assert.deepEqual(valuesOf(rows, "auth", "oauth"), [10, null, 10]);
+  const g = layout(rows, valuesOf(rows, "auth", "oauth"), 400);
+  assert.equal(g.path.match(/M/g).length, 2);
+  assert.doesNotMatch(g.path, /L|NaN/);
+  assert.equal(nearest(g.points, g.points[1].x + 1), 2);
+});
+
+test("every group has a label for every key in both languages", () => {
+  for (const lang of ["en", "ja"]) {
+    assert.deepEqual(Object.keys(CATALOGUES[lang].stats.registration), GROUPS.registration.keys, lang);
+    assert.deepEqual(Object.keys(CATALOGUES[lang].authOptions), ["", ...GROUPS.auth.keys], lang);
+    assert.deepEqual(Object.keys(CATALOGUES[lang].tiers), GROUPS.tiers.keys);
+  }
+});
+
+test("yScale starts at zero with round, whole steps that reach the maximum", () => {
+  for (const max of [0, 1, 2, 3, 7, 99, 101, 9999, 28723, 61000]) {
+    const { top, ticks } = yScale(max);
+    assert.ok(top >= max && top > 0, `${max}: top ${top}`);
+    assert.equal(ticks[0], 0);
+    assert.equal(ticks.at(-1), top);
+    assert.ok(ticks.length >= 2 && ticks.length <= 6, `${max}: ${ticks}`);
+    assert.ok(ticks.every(Number.isInteger), `${max}: ${ticks}`);
+  }
+  assert.equal(tickLabel(30000), "30K");
+  assert.equal(tickLabel(1500), "1,500");
+});
+
+test("one point sits in the middle and two span the panel", () => {
+  let rows = parseHistory(series(1));
+  let g = layout(rows, valuesOf(rows, "tiers", "first-party"), 400);
+  assert.equal(g.points[0].x, (g.x0 + g.x1) / 2);
+  assert.ok(g.points[0].y >= g.top && g.points[0].y <= g.base);
+  assert.deepEqual(xLabels(rows), ["2026-12-10"]);
+  rows = parseHistory(series(2));
+  g = layout(rows, valuesOf(rows, "tiers", "first-party"), 400);
+  assert.deepEqual(g.points.map((p) => p.x), [g.x0, g.x1]);
+  assert.deepEqual(xLabels(rows), ["2026-12-10", "2026-12-11"]);
+  // Two runs of one day are told apart by the time.
+  const sameDay = series(2);
+  sameDay.rows[1].generatedAt = "2026-12-10T09:00:00Z";
+  assert.deepEqual(xLabels(parseHistory(sameDay)), ["12-10 03:17", "12-10 09:00"]);
+  // All zeroes lie on the baseline.
+  assert.equal(layout(rows, [0, 0], 400).points[0].y, g.base);
+});
+
+test("spec version changes are marked, and labels that would collide are left out", () => {
+  const rows = parseHistory(series(30, (i) => (i < 10 ? "0.14-draft" : i < 11 ? "0.15-draft" : "0.16-draft")));
+  assert.deepEqual(specChanges(rows).map((c) => [c.index, c.from, c.to]), [[10, "0.14-draft", "0.15-draft"], [11, "0.15-draft", "0.16-draft"]]);
+  const g = layout(rows, valuesOf(rows, "tiers", "warning"), 400);
+  assert.deepEqual(g.marks.map((m) => m.label), ["0.15-draft", ""]);
+  assert.equal(g.marks[0].x, g.points[10].x);
+  // Room for both when they are far enough apart; not when the second turns left onto the first.
+  const apart = parseHistory(series(30, (i) => (i < 12 ? "0.14-draft" : i < 22 ? "0.15-draft" : "0.16-draft")));
+  const labels = (width) => layout(apart, valuesOf(apart, "tiers", "warning"), width).marks.map((m) => m.label);
+  assert.deepEqual(labels(500), ["0.15-draft", "0.16-draft"]);
+  assert.deepEqual(labels(302), ["0.15-draft", "0.16-draft"]);
+  assert.deepEqual(labels(200), ["0.15-draft", ""]);
+  const late = parseHistory(series(30, (i) => (i < 29 ? "0.14-draft" : "0.15-draft")));
+  assert.equal(layout(late, valuesOf(late, "tiers", "warning"), 400).marks[0].anchor, "end");
+});
+
+// A stand-in for the SVG DOM.
+const doc = {
+  createElementNS: (ns, tag) => ({
+    ns, tag, attrs: {}, children: [], textContent: "",
+    setAttribute(k, v) { this.attrs[k] = v; },
+    replaceChildren(...nodes) { this.children = nodes; },
+  }),
+};
+
+function draw(n, width = 400, spec) {
+  const rows = parseHistory(series(n, spec));
+  const svg = doc.createElementNS("", "svg");
+  drawPanel(doc, svg, rows, valuesOf(rows, "tiers", "first-party"), width);
+  const of = (tag) => svg.children.filter((c) => c.tag === tag);
+  return { svg, of };
+}
+
+test("drawPanel draws a short and a long series without a style attribute or a broken number", () => {
+  for (const [n, dots] of [[1, 1], [2, 2], [30, 1], [400, 1]]) {
+    for (const width of [260, 900]) {
+      const { svg, of } = draw(n, width, (i) => (i < 1 ? "a" : "b"));
+      assert.equal(svg.attrs.viewBox, `0 0 ${width} ${HEIGHT}`);
+      assert.equal(of("circle").length, dots, `${n} points`);
+      assert.equal(of("path").length, 1);
+      for (const node of svg.children) {
+        assert.equal(node.attrs.style, undefined); // the CSP has no room for inline styles
+        for (const v of Object.values(node.attrs)) assert.doesNotMatch(String(v), /NaN|Infinity|undefined/);
+        for (const k of ["cx", "x", "x1", "x2"]) if (k in node.attrs && !node.attrs.visibility) assert.ok(node.attrs[k] >= 0 && node.attrs[k] <= width, `${node.tag} ${k}=${node.attrs[k]}`);
+      }
+    }
+  }
+});
