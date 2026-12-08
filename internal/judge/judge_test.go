@@ -352,6 +352,28 @@ func TestLookalike(t *testing.T) {
 		// ...but an ordinary word attached to another stays ordinary.
 		{"app.vercel.stripedwall/x", "https://stripedwall.vercel.app/mcp", "", ""},
 		{"io.linearb/x", "https://mcp.linearb.io/mcp", "", ""}, // LinearB, an engineering-metrics company
+		// ...and so do an i and an l where the brand has the other: the skeleton folds them, but
+		// ordinary words differ by them (#62). The first two failed L when DeepL was added.
+		{"ai.deepinquiry/verified-facts", "https://www.deepinquiry.ai/mcp", "", ""},
+		{"io.github.Deep-Identity-Inc/agent-skill", "https://mcp.deepidv.com/v1/mcp", "", ""},
+		{"com.example/x", "https://deepinfra.example/mcp", "", ""},
+		{"com.example/x", "https://deep-intent.example/mcp", "", ""},
+		{"com.example/x", "https://strlpepay.example/mcp", "", ""}, // the price: plain letters only
+		{"io.deeplead/deeplead", "https://www.deeplead.io/api/mcp", "", ""},
+		// One edit from a brand whose term is commonWord for that reason (#60).
+		{"io.github.srpp011/dailymeteo-mcp", "https://mcp.gilab.rs/mcp", "", ""},
+		{"kr.vidia/vidia", "https://vidia.kr/mcp", "", ""},
+		{"network.payai/facilitator", "https://facilitator.payai.network/mcp", "", ""},
+		// A disguise with something attached stays one: a digit, accent or letter pair, and an i
+		// for an l as a whole part.
+		{"com.example/x", "https://l1nearapp.example/mcp", "confusable", "Linear"},
+		{"com.example/x", "https://mystr1pe.example/mcp", "confusable", "Stripe"},
+		{"com.example/x", "https://deep1pro.example/mcp", "confusable", "DeepL"},
+		{"com.example/x", "https://strípepay.example/mcp", "idn", "Stripe"},
+		{"com.example/x", "https://arnplitudehq.example/mcp", "confusable", "Amplitude"},
+		{"com.example/x", "https://deepi-login.example/mcp", "confusable", "DeepL"},
+		// A term that is no ordinary word keeps the full fold.
+		{"com.example/x", "https://glthubcard.example/mcp", "confusable", "GitHub"},
 		// Separators inserted into a brand.
 		{"com.example/x", "https://git-hub.example/mcp", "confusable", "GitHub"},
 		{"com.example/x", "https://git--hub.example/mcp", "confusable", "GitHub"},
