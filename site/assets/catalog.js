@@ -200,7 +200,7 @@ function catalogRemote(remote, note, listedBy) {
       auth?.metadataValid && authLabel(auth) !== T.auth.oauth ? authBadge(auth) : null));
   return h("li", { class: "remote" },
     h("div", { class: "remote-header" }, h("code", { class: "url", text: remote.url }),
-      h("div", { class: "badges" }, tierBadge(remote), listedBadge(remote, listedBy), authBadge(auth, { compact: true }))),
+      h("div", { class: "badges" }, tierBadge(remote, listedBy, { listed: false }), listedBadge(remote, listedBy), authBadge(auth, { compact: true }))),
     whyBlock(remote, { context, note }));
 }
 

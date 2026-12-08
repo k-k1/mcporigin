@@ -1,6 +1,6 @@
 // One server's page: its entry comes from the by-name shard SPEC.md defines, so a lookup is one
 // small file rather than the whole catalog.
-import { h, fetchJSON, shardOf, remoteBlock, listedBadge, listedReason, formatTime, pagePath } from "./common.js";
+import { h, fetchJSON, shardOf, remoteBlock, tierBadge, formatTime, pagePath } from "./common.js";
 import { loadShortlist, entryFor } from "./shortlist.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
@@ -86,14 +86,14 @@ async function main() {
       : null,
   ).childNodes);
 
-  // The page does not wait for the shortlist: the badge and its reason are added beside the tier
-  // when it is of this publication. Only a first-party remote can be listed, so other pages do not
+  // The page does not wait for the shortlist: the organisation's icon, the badge and its reason are
+  // added to the tier when it is of this publication. Only a first-party remote can be listed, so other pages do not
   // fetch it.
   if (!origin.remotes.some((r) => r.tier === "first-party")) return;
   const shortlist = await loadShortlist(shard.info.generatedAt, fetchJSON);
   for (const r of origin.remotes) {
     const entry = entryFor(shortlist, name, r);
-    if (entry) blocks.get(r.index).querySelector(".badges .tier").append(listedBadge(r, entry.listedBy), listedReason(r, entry.listedBy));
+    if (entry) blocks.get(r.index).querySelector(".badges .tier").replaceWith(tierBadge(r, entry.listedBy));
   }
 }
 

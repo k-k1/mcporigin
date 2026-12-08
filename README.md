@@ -142,6 +142,8 @@ daily run lists candidates and how to decline one.
 - **Data**: [CC0-1.0](LICENSE-DATA): `overlay/` and the published feed (everything `publish`
   writes, served under `/v0/` and `/schema/`). The feed states it in its publication
   info (`license`, with `source`).
+- **Organisation icons** (`site/assets/org/*.png`) are covered by neither: each is a mark that
+  belongs to its owner, taken from the URL in `site/assets/org/sources.json`.
 - The Registry Data the feed enriches is itself dedicated to the public domain under CC0 1.0 by the
   Official MCP Registry's terms.
 

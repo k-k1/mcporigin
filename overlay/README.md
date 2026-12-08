@@ -84,6 +84,20 @@ lowers a verdict, and it lowers other people's.
   If the new fails are mostly ordinary words, names or products of their own, set `commonWord` or
   leave the term out. State the counts in the pull request.
 
+## The organisation's icon
+
+The site shows an organisation's icon on its well-known first-party remotes, so a wrong entry would
+put a real mark on someone else's server. Review the icon with the entry:
+
+- Take it from a URL on one of the entry's own `domains`, never from a third party's host, a
+  Registry entry's `icons` or a remote's host chosen for convenience. State the URL in the pull
+  request.
+- Commit it as `site/assets/org/<id>.png` (32x32, resized and otherwise unaltered), add the source
+  URL and the retrieval date to `site/assets/org/sources.json`, and the id to
+  `site/assets/org-icons.js`. `node --test tests/js/*.test.mjs` checks that the three agree.
+- An organisation with no usable icon on its own domains has none.
+- Icons stay out of `overlay/` and the feed: both are CC0, and the marks belong to their owners.
+
 ## Customers' names on an organisation's domain
 
 When an organisation gives customers names under its own domain, the same pull request adds a

@@ -4,6 +4,7 @@
 
 import { strings, pageLang, pathFor } from "./i18n/index.js";
 import { appliesTo } from "./shortlist.js";
+import { ORG_ICONS } from "./org-icons.js";
 
 export const TIERS = ["first-party", "third-party", "warning", "unconfirmed"];
 export const AUTH_KINDS = ["oauth", "none", "other", "unknown"];
@@ -137,9 +138,25 @@ export function listedReason(remote, listedBy) {
   return l && h("span", { class: "listed-reason", title: l.tip }, l.because);
 }
 
+/** orgIcon is the mark of the organisation that runs a listed remote, or null. Only a remote the
+ * shortlist lists whose first-party tier is relative to that organisation has one: never one listed
+ * for its domain's prominence, never another tier, whatever organisation the server names. It says
+ * who runs the server and vouches for nothing. The file is the site's own, beside this module. */
+export function orgIcon(remote, listedBy) {
+  const org = listedBy?.organisation;
+  if (!org || !appliesTo(remote, listedBy) || !ORG_ICONS.has(org)) return null;
+  // loading comes before src, so that an image outside the viewport is not fetched.
+  return h("img", {
+    class: "org-icon", loading: "lazy", decoding: "async", width: 16, height: 16,
+    alt: strings().orgIconAlt(remote.relativeTo.name || org),
+    src: new URL(`./org/${org}.png`, import.meta.url).pathname,
+  });
+}
+
 /** tierBadge is the tier with what it is relative to (or why it is unconfirmed) and, for a listed
- * remote, its badge and why it is listed, which are never shown beside any other tier. */
-export function tierBadge(remote, listedBy = null) {
+ * remote, its organisation's icon, its badge and why it is listed, which are never shown beside any
+ * other tier. With listed: false only the icon is added, for a caller that places the rest. */
+export function tierBadge(remote, listedBy = null, { listed = true } = {}) {
   const badge = h("span", { class: `badge tier-${remote.tier}`, text: tierLabel(remote.tier) });
   // An unconfirmed remote says why, beside its tier (SPEC.md, Tiers).
   if (remote.tier === "unconfirmed" && remote.unconfirmedBy) {
@@ -150,8 +167,9 @@ export function tierBadge(remote, listedBy = null) {
   if (!rel) return badge;
   // SPEC.md: a client must show what a first-party tier is relative to.
   const what = rel.organisation ? rel.name || rel.organisation : rel.domain;
-  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { text: what })),
-    listedBadge(remote, listedBy), listedReason(remote, listedBy));
+  const icon = orgIcon(remote, listedBy);
+  return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { class: icon ? "with-icon" : null }, icon, what)),
+    listed ? listedBadge(remote, listedBy) : null, listed ? listedReason(remote, listedBy) : null);
 }
 
 /** authLabel describes auth as far as the reading showed it. A catalog remote (a catalog part) leaves

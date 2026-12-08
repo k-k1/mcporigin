@@ -127,6 +127,8 @@ export default {
   },
 
   relativeTo: "relative to",
+  // The alt text of an organisation's icon, beside its name. It must not vouch for a server.
+  orgIconAlt: (name) => `${name} icon`,
   // The badge of a remote in the shortlist (v0/shortlist.json), which the site calls "Well-known",
   // and why it is there. It selects what to show first; no word here may vouch for a server.
   shortlist: {

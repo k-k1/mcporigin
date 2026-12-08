@@ -166,6 +166,10 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
 .tier { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
 .relative { font-size: 0.88rem; color: var(--muted); }
 .relative strong { color: var(--fg); font-weight: 600; }
+.relative strong.with-icon { white-space: nowrap; }
+/* An organisation's mark, never larger than the text beside it. The light plate keeps a dark mark
+ * visible in the dark theme without altering the mark. */
+.org-icon { width: 1em; height: 1em; margin-inline-end: 0.3em; vertical-align: -0.125em; padding: 1px; background: #fff; border-radius: 3px; }
 /* A listed remote's badge, and the line that says why: never a tier's colour. The line wraps. */
 .listed { color: var(--selected-fg); background: var(--selected-bg); }
 .listed-reason { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }

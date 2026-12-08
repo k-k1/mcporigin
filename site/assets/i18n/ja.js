@@ -127,6 +127,7 @@ export default {
   },
 
   relativeTo: "基準:",
+  orgIconAlt: (name) => `${name}のアイコン`,
   shortlist: {
     badge: "主要サービス",
     because: (reason) => `掲載理由: ${reason}`,
