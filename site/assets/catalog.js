@@ -2,7 +2,7 @@
 // in v0/origin.json) only when the reader asks for every server, because they are several times
 // the size and most visits never need them. v0/shortlist.json, when published, orders the list and
 // is the view it opens on (shortlist.js, filters.js).
-import { h, fetchJSON, hostOf, serverHref, tierBadge, authBadge, authLabel, listedBadge, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
+import { h, fetchJSON, hostOf, serverHref, tierBadge, authBadge, authLabel, listedBadge, listedReason, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
 import { loadShortlist, entryFor, orderMatches, sameRemote, within } from "./shortlist.js";
 import { initCheck } from "./check.js";
@@ -196,11 +196,11 @@ function catalogRemote(remote, note, listedBy) {
   const context = h("div", { class: "meta" },
     h("div", {}, readingLine(remote)),
     h("div", { class: "badges" },
-      listedBadge(remote, listedBy),
+      listedReason(remote, listedBy),
       auth?.metadataValid && authLabel(auth) !== T.auth.oauth ? authBadge(auth) : null));
   return h("li", { class: "remote" },
     h("div", { class: "remote-header" }, h("code", { class: "url", text: remote.url }),
-      h("div", { class: "badges" }, tierBadge(remote), authBadge(auth, { compact: true }))),
+      h("div", { class: "badges" }, tierBadge(remote), listedBadge(remote, listedBy), authBadge(auth, { compact: true }))),
     whyBlock(remote, { context, note }));
 }
 

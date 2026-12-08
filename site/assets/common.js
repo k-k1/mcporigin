@@ -109,20 +109,36 @@ export function unconfirmedMeaning(why) {
   return Object.hasOwn(known, why) ? known[why].meaning : "";
 }
 
-/** listedBadge says why a remote is in the shortlist, or is null where no reason may be shown
- * (appliesTo). It says what selected the remote and vouches for nothing. */
-export function listedBadge(remote, listedBy) {
+// listing is why a remote is in the shortlist (the site's "Well-known" list) and the sentence about
+// what that means, or null where no reason may be shown (appliesTo).
+function listing(remote, listedBy) {
   if (!appliesTo(remote, listedBy)) return null;
   const t = strings().shortlist;
   const p = listedBy.prominence;
   const org = listedBy.organisation;
   const source = p && (Object.hasOwn(t.sources, p.source) ? t.sources[p.source] : p.source);
   const reason = org ? remote.relativeTo.name || org : t.prominence(p.domain, source, p.top);
-  return h("span", { class: "listed", title: org ? t.organisationTip : t.prominenceTip }, t.because(reason));
+  return { because: t.because(reason), tip: org ? t.organisationTip : t.prominenceTip };
 }
 
-/** tierBadge is the tier with what it is relative to (or why it is unconfirmed) and, for a
- * shortlisted remote, why it is listed, which is never shown anywhere else. */
+/** listedBadge marks a listed remote, with why it is listed in its title, or is null. It says what
+ * selected the remote and vouches for nothing. */
+export function listedBadge(remote, listedBy) {
+  const l = listing(remote, listedBy);
+  if (!l) return null;
+  return h("span", { class: "badge listed", title: `${l.because}\n${l.tip}` },
+    h("span", { "aria-hidden": "true", text: "★ " }), strings().shortlist.badge);
+}
+
+/** listedReason is why a remote is listed as a line of text, for readers who get no title (touch,
+ * keyboard), or null. */
+export function listedReason(remote, listedBy) {
+  const l = listing(remote, listedBy);
+  return l && h("span", { class: "listed-reason", title: l.tip }, l.because);
+}
+
+/** tierBadge is the tier with what it is relative to (or why it is unconfirmed) and, for a listed
+ * remote, its badge and why it is listed, which are never shown beside any other tier. */
 export function tierBadge(remote, listedBy = null) {
   const badge = h("span", { class: `badge tier-${remote.tier}`, text: tierLabel(remote.tier) });
   // An unconfirmed remote says why, beside its tier (SPEC.md, Tiers).
@@ -135,7 +151,7 @@ export function tierBadge(remote, listedBy = null) {
   // SPEC.md: a client must show what a first-party tier is relative to.
   const what = rel.organisation ? rel.name || rel.organisation : rel.domain;
   return h("span", { class: "tier" }, badge, h("span", { class: "relative" }, strings().relativeTo + " ", h("strong", { text: what })),
-    listedBadge(remote, listedBy));
+    listedBadge(remote, listedBy), listedReason(remote, listedBy));
 }
 
 /** authLabel describes auth as far as the reading showed it. A catalog remote (a catalog part) leaves

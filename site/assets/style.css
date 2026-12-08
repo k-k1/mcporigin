@@ -166,8 +166,9 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
 .tier { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
 .relative { font-size: 0.88rem; color: var(--muted); }
 .relative strong { color: var(--fg); font-weight: 600; }
-/* Why a remote is shortlisted: plain and outlined, never a tier's colour. It wraps. */
-.listed { font-size: 0.82rem; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; padding: 0 0.45em; overflow-wrap: anywhere; }
+/* A listed remote's badge, and the line that says why: never a tier's colour. The line wraps. */
+.listed { color: var(--selected-fg); background: var(--selected-bg); }
+.listed-reason { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
 
 .field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
 label { font-size: 0.88rem; font-weight: 600; }

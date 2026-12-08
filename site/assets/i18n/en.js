@@ -127,19 +127,20 @@ export default {
   },
 
   relativeTo: "relative to",
-  // Why a remote is in the shortlist (v0/shortlist.json). It selects what to show first; no word
-  // here may vouch for a server.
+  // The badge of a remote in the shortlist (v0/shortlist.json), which the site calls "Well-known",
+  // and why it is there. It selects what to show first; no word here may vouch for a server.
   shortlist: {
+    badge: "Well-known",
     because: (reason) => `Listed because: ${reason}`,
     sources: { tranco: "Tranco" },
     prominence: (domain, source, top) => `${domain} · ${source} top ${top.toLocaleString("en")}`,
     organisationTip:
-      "In the shortlist because its first-party tier is relative to an organisation mcporigin keeps by hand. The shortlist only selects what to show first: it never changes a tier, and does not say the server is safe.",
+      "In the Well-known list because its first-party tier is relative to an organisation mcporigin keeps by hand. The list only selects what to show first: it never changes a tier, and does not say the server is safe.",
     prominenceTip:
-      "In the shortlist because the registrable domain of what its first-party tier is relative to is popular. Popular does not mean safe: popularity only orders and selects, and never changes a tier.",
+      "In the Well-known list because the registrable domain of what its first-party tier is relative to is popular. Popular does not mean safe: being listed only selects what is shown first, and never changes a tier.",
   },
   views: {
-    shortlist: "Shortlist",
+    shortlist: "Well-known",
     "first-party": "All first-party",
     all: "All tiers",
   },
@@ -171,7 +172,7 @@ export default {
     remote: ["remote", "remotes"],
     scopeAll: "all servers",
     scopeNotable: "notable servers",
-    scopeShortlist: "shortlisted servers",
+    scopeShortlist: "well-known servers",
     status: (servers, remotes, scope, among, shown) =>
       `${servers} (${remotes}) match, among ${among.toLocaleString("en")} ${scope}. Showing ${shown.toLocaleString("en")}.`,
     detailsOn: (link) => ["Values and details are on the ", link, "."],
