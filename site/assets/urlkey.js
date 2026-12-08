@@ -151,13 +151,15 @@ export async function shardOf(text) {
   return new Uint8Array(digest)[0].toString(16).padStart(2, "0");
 }
 
-// "scheme://authority", the path's segments and the query's items of a published or normalised URL. The
-// separators inside a segment are escaped, so splitting on them is exact.
+// Authority, path segments and query items of a published or normalised URL. An address without
+// scheme:// or // starts with the path. Separators inside a segment are escaped.
 function parts(key) {
   const q = key.indexOf("?");
   const base = q < 0 ? key : key.slice(0, q);
   const items = q < 0 ? [] : key.slice(q + 1).split("&");
-  const at = base.indexOf("/", base.indexOf("://") + 3);
+  const authority = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.exec(base);
+  if (!authority) return { origin: "", segs: base.split("/"), items };
+  const at = base.indexOf("/", authority[0].length);
   return at < 0 ? { origin: base, segs: [], items } : { origin: base.slice(0, at), segs: base.slice(at + 1).split("/"), items };
 }
 

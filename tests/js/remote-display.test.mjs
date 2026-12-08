@@ -72,14 +72,16 @@ test("a stale redacted address cannot select the sole surviving sibling", () => 
 test("only whole published URL parts count as redaction markers", () => {
   const oldAt = "2026-12-07T00:00:00Z";
   for (const url of ["…", "https://example.com/…/mcp", "https://example.com/mcp?…",
-    "https://example.com/mcp?…=1", "https://example.com/mcp?token=…"]) {
+    "https://example.com/mcp?…=1", "https://example.com/mcp?token=…", "MCP+HTTP://example.com/…",
+    "//example.com/…/mcp", "/…", "/…/mcp", "…/mcp", "a/…/mcp", "a/mcp?…"]) {
     const remote = { index: 0, url };
     const link = endpointFragment(remote, oldAt);
     assert.deepEqual(endpointFromFragment([remote], link, AT), { remote: null, problem: "publication" }, url);
   }
   for (const url of ["https://example.com/mcp…beta", "https://example.com/mcp/%E2%80%A6",
     "https://example.com/mcp?some…key", "https://example.com/mcp?token=like…",
-    "https://example.com/mcp?token=val=…"]) {
+    "https://example.com/mcp?token=val=…", "//example.com/mcp…beta", "/…beta/mcp",
+    "…beta/mcp", "a/mcp…beta", "a/%E2%80%A6/mcp"]) {
     const remote = { index: 0, url };
     const link = endpointFragment(remote, oldAt);
     assert.deepEqual(endpointFromFragment([remote], link, AT), { remote, problem: null }, url);
