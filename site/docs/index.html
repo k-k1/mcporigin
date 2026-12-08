@@ -44,7 +44,7 @@
       <li><a href="#static">Without the lookup: the shards</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
-      <li><a href="#shortlist">The shortlist and its badge</a></li>
+      <li><a href="#shortlist">The Well-known list and its badge</a></li>
       <li><a href="#redaction">Redaction</a></li>
       <li><a href="#schema">Schema and versions</a></li>
       <li><a href="#licence">Licence</a></li>
@@ -169,7 +169,7 @@
   <ul>
     <li>Every remote that is first-party relative to a <code>domain</code> that has a registrable domain has it, ranked anywhere or not: that it is there says nothing about popularity.</li>
     <li>It is absent when <code>domain</code> has none: a public suffix, a shared platform's own domain, or an IP address. Do not look <code>domain</code> up in its place: a suffix's or platform's rank would be its tenants', and an address is not a domain.</li>
-    <li>A remote that is first-party relative to an organisation has <code>organisation</code> instead: select it by that, as the shortlist does without a rank.</li>
+    <li>A remote that is first-party relative to an organisation has <code>organisation</code> instead: select it by that, as the Well-known list does without a rank.</li>
     <li>Other tiers have no <code>relativeTo</code>. Do not rank them by their host: a third-party server on a popular host is not the popular service.</li>
   </ul>
   <p><strong>Popular is not trustworthy.</strong> Prominence orders and selects; it never changes a tier or a fact.</p>
@@ -200,7 +200,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>256 small files mapping each remote URL to the servers that publish it.</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>Page through every server in the Registry's API shape (function over <code>/v0/servers/pages/&lt;n&gt;.json</code>).</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>Show what matters: <span data-live="notable-total">…</span>.</td></tr>
-      <tr><td><code>/v0/shortlist.json</code></td><td>Show first: about a hundred first-party remotes, of an overlay organisation or of a domain in Tranco's top 10,000, each with why it is listed (<code>listedBy</code>). Popularity selects them; it does not make a server more trustworthy, and it never changes a tier.</td></tr>
+      <tr><td><code>/v0/shortlist.json</code></td><td>Show first (the site&#39;s <em>Well-known</em> list): about a hundred first-party remotes, of an overlay organisation or of a domain in Tranco's top 10,000, each with why it is listed (<code>listedBy</code>). Popularity selects them; it does not make a server more trustworthy, and it never changes a tier.</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>Search every server: <span data-live="catalog-total">…</span>.</td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the sizes of <code>notable.json</code> and <code>shortlist.json</code> and the catalog's parts.</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the above.</td></tr>
@@ -214,14 +214,14 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p><code>auth.kind</code> (<code>oauth</code>, <code>none</code>, <code>other</code>, <code>unknown</code>) describes how a client authenticates, not who runs the server: an OAuth server can be in any tier.</p>
   <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken earlier: <code>readAt</code> says when, and a remote is re-read daily, weekly or monthly depending on its class. Before sending a token, fetch the remote's protected-resource metadata and the issuer's metadata yourself and confirm they still match what the feed says.</p>
 
-  <h2 id="shortlist">The shortlist and its badge</h2>
-  <p><a href="/">The catalog</a> and a server's page show why a remote is in <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a>, beside what its first-party tier is relative to. The words come from <code>listedBy</code>:</p>
+  <h2 id="shortlist">The Well-known list and its badge</h2>
+  <p>The site calls <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> the <em>Well-known</em> list. <a href="/">The catalog</a> and a server's page mark a remote on it with a <strong>★ Well-known</strong> badge. The reason is in the badge's title and in a line of text: beside the badge on a server's page, under <em>Why</em> in the catalog. The words come from <code>listedBy</code>:</p>
   <ul>
     <li><strong>Listed because: <em>an organisation's name</em></strong>: the remote is first-party relative to an organisation in the overlay, which mcporigin keeps by hand with evidence for each domain.</li>
     <li><strong>Listed because: <em>domain</em> · Tranco top 10,000</strong>: the registrable domain of the domain its first-party tier is relative to (for <code>sub.example.com</code>, <code>example.com</code>, which the badge names) is within the top 10,000 of <a href="https://tranco-list.eu">Tranco</a>'s list of popular domains. No rank is shown, because ranks are not published.</li>
   </ul>
   <p><strong>The badge says why a remote was selected, and vouches for nothing.</strong> Prominence orders and selects; it never changes a tier or a fact. Popular is not trustworthy: a domain broker ranks in the top 1,000, and a ranking can be bought or gamed. A remote without the badge is not worse for it. Only <code>first-party</code> remotes can be listed (and only those that are active and were read recently, with the other conditions of <code>SPEC.md</code>, Shortlist), so a <code>warning</code>, <code>third-party</code> or <code>unconfirmed</code> remote never carries it, however popular its host.</p>
-  <p>The catalog opens on the shortlist and lists it in its own order (organisations first, then by rank). A search or a filter covers the whole list, with shortlisted servers first, unless you choose the shortlist view; <em>All first-party</em> and <em>All tiers</em> are one click away. The badge and the view are shown only when the shortlist is from the same publication as the data on the page, and not at all when a publication has no shortlist (there is none without a recent Tranco list).</p>
+  <p>The catalog opens on the Well-known list and lists it in its own order (organisations first, then by rank). A search or a filter covers the loaded servers (the notable ones, or every server once you choose <em>Load all servers</em>), with well-known servers first, unless you choose the <em>Well-known</em> view; <em>All first-party</em> and <em>All tiers</em> are one click away. The badge and the view are shown only when the list is from the same publication as the data on the page, and not at all when a publication has no such list (there is none without a recent Tranco list).</p>
 
   <h2 id="redaction">Redaction</h2>
   <p>The feed never republishes a query string's values. Every URL (remote, <code>websiteUrl</code>, issuer) is published without user info or fragment, with each query value replaced by <code>…</code> and the keys kept (<code>?token=…&amp;x=…</code>). A path segment or query key that may be a credential (a known key prefix such as <code>ghp_</code>, a JSON Web Token, or a long run that mixes letters and digits like a random key, escaped or not) is replaced by <code>…</code>. The rule is broad on purpose: ids that look like keys, such as UUIDs and hexadecimal object ids, are replaced too, and so is such a segment of an issuer. A client that needs a URL or an issuer verbatim reads it from the Registry or from the authorization server's metadata. A URL that still does not have a safe shape is published as <code>…</code>. In titles and descriptions, a word that holds a URL scheme, user info, a query value, a fragment of a URL or anything that may be a credential by the same rule is replaced whole by <code>…</code>. Reading errors are published only as their kind.</p>

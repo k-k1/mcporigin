@@ -298,7 +298,8 @@ and look-alikes measured against them, are what pick out the services people mea
 ## Shortlist
 
 `/v0/shortlist.json` lists the remotes worth showing first, so that a client can offer about a
-hundred useful entries instead of every first-party one. A remote is listed when (1) or (2) holds,
+hundred useful entries instead of every first-party one. The site calls this list "Well-known"
+(ja: 主要サービス); the feed's names stay `shortlist`. A remote is listed when (1) or (2) holds,
 and all of (3):
 
 1. it is `first-party` relative to an overlay organisation (O passes);

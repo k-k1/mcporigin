@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appliesTo, entryFor, indexShortlist, loadShortlist, orderMatches } from "../../site/assets/shortlist.js";
 import { shortlistView } from "../../site/assets/filters.js";
-import { listedBadge, tierBadge } from "../../site/assets/common.js";
+import { listedBadge, listedReason, tierBadge } from "../../site/assets/common.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
 
 const AT = "2026-12-07T00:00:00Z";
@@ -161,27 +161,48 @@ function render(lang, build) {
 }
 const textOf = (n) => (typeof n === "string" ? n : n.children.map(textOf).join(""));
 
-test("the badge says why it is listed, beside what the tier is relative to, in both languages", () => {
+test("a listed remote has the Well-known badge and its reason, in both languages", () => {
   const cases = {
-    en: { org: "Listed because: Notion", domain: "Listed because: example.com · Tranco top 10,000" },
-    ja: { org: "掲載理由: Notion", domain: "掲載理由: example.com · Tranco 上位 1 万位" },
+    en: { badge: "★ Well-known", org: "Listed because: Notion", domain: "Listed because: example.com · Tranco top 10,000" },
+    ja: { badge: "★ 主要サービス", org: "掲載理由: Notion", domain: "掲載理由: example.com · Tranco 上位 1 万位" },
   };
   for (const [lang, want] of Object.entries(cases)) {
     render(lang, () => {
-      assert.equal(textOf(listedBadge(byOrg(), { organisation: "notion" })), want.org);
+      const t = CATALOGUES[lang].shortlist;
+      const org = listedBadge(byOrg(), { organisation: "notion" });
+      assert.equal(textOf(org), want.badge);
+      assert.equal(org.className, "badge listed");
+      assert.equal(org.attrs.title, `${want.org}\n${t.organisationTip}`);
+      assert.equal(org.children[0].attrs["aria-hidden"], "true", "the star is not read out");
+      assert.equal(textOf(listedReason(byOrg(), { organisation: "notion" })), want.org);
       const tier = tierBadge(byDomain(), prominent);
-      const [, relative, listed] = tier.children;
+      const [, relative, badge, reason] = tier.children;
       assert.ok(textOf(relative).endsWith("example.com"));
-      assert.equal(textOf(listed), want.domain);
-      assert.equal(listed.attrs.title, CATALOGUES[lang].shortlist.prominenceTip);
-      for (const t of ["warning", "third-party", "unconfirmed"]) assert.equal(listedBadge(byDomain({ tier: t }), prominent), null, t);
+      assert.equal(textOf(badge), want.badge);
+      assert.equal(badge.attrs.title, `${want.domain}\n${t.prominenceTip}`);
+      assert.equal(textOf(reason), want.domain);
+      for (const tier of ["warning", "third-party", "unconfirmed"]) {
+        assert.equal(listedBadge(byDomain({ tier }), prominent), null, tier);
+        assert.equal(listedReason(byDomain({ tier }), prominent), null, tier);
+      }
       assert.equal(tierBadge(byDomain()).children.length, 2, "no entry, no badge");
     });
   }
 });
 
+test("the view and the scope are called Well-known, not shortlist", () => {
+  const cases = { en: ["Well-known", "well-known servers", /short ?list/i], ja: ["主要サービス", "主要サービスのサーバー", /ショートリスト/] };
+  for (const [lang, [view, scope, old]] of Object.entries(cases)) {
+    const c = CATALOGUES[lang];
+    assert.equal(c.views.shortlist, view);
+    assert.equal(c.shortlist.badge, view);
+    assert.equal(c.catalog.scopeShortlist, scope);
+    for (const text of [c.shortlist.organisationTip, c.shortlist.prominenceTip, scope, view]) assert.doesNotMatch(text, old);
+  }
+});
+
 test("no word of the shortlist vouches for a server", () => {
-  const text = (c) => [c.shortlist.because("x"), c.shortlist.prominence("d", "s", 10000), c.shortlist.organisationTip, c.shortlist.prominenceTip, ...Object.values(c.views)].join(" ");
+  const text = (c) => [c.shortlist.badge, c.catalog.scopeShortlist, c.shortlist.because("x"), c.shortlist.prominence("d", "s", 10000), c.shortlist.organisationTip, c.shortlist.prominenceTip, ...Object.values(c.views)].join(" ");
   assert.doesNotMatch(text(CATALOGUES.en), /verified|official|trust/i);
   assert.doesNotMatch(text(CATALOGUES.ja), /認証済|公式|信頼|検証済/);
 });

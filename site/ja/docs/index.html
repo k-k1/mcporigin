@@ -44,7 +44,7 @@
       <li><a href="#static">lookup を使わずに取得する（シャード）</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
-      <li><a href="#shortlist">ショートリストとバッジ</a></li>
+      <li><a href="#shortlist">主要サービスの一覧とバッジ</a></li>
       <li><a href="#redaction">マスク処理</a></li>
       <li><a href="#schema">スキーマとバージョン</a></li>
       <li><a href="#licence">ライセンス</a></li>
@@ -169,7 +169,7 @@
   <ul>
     <li>基準の <code>domain</code> にベースドメインがあるファーストパーティのリモートには、順位があるかどうかに関係なくすべて入っています。入っていることは人気を意味しません。</li>
     <li><code>domain</code> にベースドメインがないとき（公開サフィックス、共有プラットフォーム自体のドメイン、IP アドレス）は入っていません。代わりに <code>domain</code> を調べないでください。サフィックスやプラットフォームの順位は利用者たちのものですし、IP アドレスはドメインではありません。</li>
-    <li>組織を基準にファーストパーティのリモートには、代わりに <code>organisation</code> が入っています。ショートリストが順位を使わないのと同じように、これで選んでください。</li>
+    <li>組織を基準にファーストパーティのリモートには、代わりに <code>organisation</code> が入っています。主要サービスの一覧が順位を使わないのと同じように、これで選んでください。</li>
     <li>ほかの分類には <code>relativeTo</code> がありません。ホストで順位を付けないでください。有名なホストにあるサードパーティのサーバーは、その有名なサービスではありません。</li>
   </ul>
   <p><strong>人気があることは信頼できるという意味ではありません。</strong>人気は並び順と掲載の選定に使うだけで、分類や判定項目は変わりません。</p>
@@ -200,7 +200,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>リモートの URL から公開しているサーバーを引くための、256 個の小さなファイル。</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>全サーバーを Registry の API と同じ形でページングする（<code>/v0/servers/pages/&lt;n&gt;.json</code> を読む関数）。</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
-      <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
+      <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補（サイトでの名前は<em>主要サービス</em>）。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
@@ -214,14 +214,14 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p><code>auth.kind</code>（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）はクライアントの認証方式を表すもので、サーバーの運営元とは関係ありません。OAuth のサーバーはどの分類にもなりえます。</p>
   <p><strong>トークンの送り先を決めるクライアントは、サインインの時点で必ずもう一度確認してください。</strong>フィードは過去のチェック結果です。日時は <code>readAt</code> で分かり、リモートは種類に応じて毎日・毎週・毎月チェックし直しています。トークンを送る前に、リモートの Protected Resource Metadata と認可サーバーのメタデータを自分で取得し、フィードの内容と今も一致しているか確認してください。</p>
 
-  <h2 id="shortlist">ショートリストとバッジ</h2>
-  <p><a href="/ja/">カタログ</a>とサーバーのページでは、<a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> に載っているリモートについて、載った理由をファーストパーティの基準の横に表示します。文言は <code>listedBy</code> から作っています。</p>
+  <h2 id="shortlist">主要サービスの一覧とバッジ</h2>
+  <p>サイトでは <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> を<em>主要サービス</em>の一覧と呼びます。<a href="/ja/">カタログ</a>とサーバーのページでは、一覧に載っているリモートに <strong>★ 主要サービス</strong> のバッジを付けます。載った理由は、バッジのツールチップと本文の 1 行で確認できます（サーバーのページではバッジの横、カタログでは<em>判定の根拠</em>の中）。文言は <code>listedBy</code> から作っています。</p>
   <ul>
     <li><strong>掲載理由: <em>組織名</em></strong>：ファーストパーティの基準がオーバーレイの組織です。オーバーレイは mcporigin が手作業で管理していて、ドメインごとに根拠を付けています。</li>
     <li><strong>掲載理由: <em>ドメイン</em> · Tranco 上位 1 万位</strong>：ファーストパーティの基準のドメインのベースドメイン（eTLD+1。<code>sub.example.com</code> なら <code>example.com</code> で、バッジに出るのはこちら）が、よく使われているドメインの一覧 <a href="https://tranco-list.eu">Tranco</a> の上位 1 万位に入っています。順位は公開していないので表示しません。</li>
   </ul>
   <p><strong>バッジが示すのは選ばれた理由だけで、何も保証しません。</strong>人気は並び順と掲載の選定に使うだけで、分類や判定項目は変わりません。人気があることは信頼できるという意味ではありません。ドメイン販売業者が上位 1,000 位に入っていることもあり、順位は買ったり操作したりできます。バッジがないリモートが劣っているわけでもありません。載るのは <code>first-party</code> のリモートだけです（さらに active で最近チェックしたものに限るなど、条件は <code>SPEC.md</code> の Shortlist にあります）。そのため、ホストがどれだけ有名でも、<code>warning</code>、<code>third-party</code>、<code>unconfirmed</code> のリモートにバッジは付きません。</p>
-  <p>カタログは最初にショートリストを表示し、ショートリスト自体の順（組織が先、その後は順位順）で並べます。検索や絞り込みをすると、ショートリストの表示を選んでいない限り一覧全体が対象になり、ショートリストのサーバーが先に並びます。<em>ファーストパーティすべて</em>と<em>すべての分類</em>には 1 クリックで切り替えられます。バッジと表示の切り替えは、ショートリストがページのデータと同じ回の公開データのときだけ表示します。ショートリストがない回（最近の Tranco の一覧がないとき）には何も表示しません。</p>
+  <p>カタログは最初に主要サービスを表示し、一覧自体の順（組織が先、その後は順位順）で並べます。検索や絞り込みをすると、<em>主要サービス</em>の表示を選んでいない限り、読み込み済みのサーバー（注目のサーバー。<em>全サーバーを読み込む</em>を押した後は全サーバー）が対象になり、主要サービスのサーバーが先に並びます。<em>ファーストパーティすべて</em>と<em>すべての分類</em>には 1 クリックで切り替えられます。バッジと表示の切り替えは、主要サービスの一覧がページのデータと同じ回の公開データのときだけ表示します。この一覧がない回（最近の Tranco の一覧がないとき）には何も表示しません。</p>
 
   <h2 id="redaction">マスク処理</h2>
   <p>フィードはクエリ文字列の値を再公開しません。URL（リモート、<code>websiteUrl</code>、認可サーバー）はすべて、ユーザー情報とフラグメントを除き、クエリの値を <code>…</code> に置き換えてキーだけ残した形で公開します（<code>?token=…&amp;x=…</code>）。認証情報の可能性があるパスの一部やクエリのキー（<code>ghp_</code> のような既知のキーの接頭辞、JSON Web Token、ランダムなキーのような英数字の長い並び。エスケープの有無は問いません）も <code>…</code> に置き換えます。このルールはあえて広めにしていて、UUID や 16 進のオブジェクト ID のようなキーに見える ID も置き換えます。認可サーバーの URL の同様の部分も同じです。URL や認可サーバーをそのままの形で使いたいクライアントは、Registry か認可サーバーのメタデータから取得してください。それでも安全な形にならない URL は <code>…</code> として公開します。タイトルと説明文では、URL のスキーム、ユーザー情報、クエリの値、URL の一部、または同じルールで認証情報の可能性があるものを含む語を、語ごと <code>…</code> に置き換えます。チェック時のエラーは種類だけを公開します。</p>

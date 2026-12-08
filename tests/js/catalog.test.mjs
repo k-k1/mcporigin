@@ -108,6 +108,14 @@ async function open(instance) {
   return { el, server, results };
 }
 
+test("a listed remote shows the Well-known badge outside the Why disclosure", async () => {
+  const { el } = await open("badge");
+  const find = (n, cls) => (typeof n === "string" ? null : n.className === cls ? n : n.children.map((c) => find(c, cls)).find(Boolean));
+  const header = find(el("results"), "remote-header");
+  assert.equal(find(header, "badge listed").textContent, "★ Well-known");
+  assert.equal(find(find(el("results"), "why"), "listed-reason").textContent, "Listed because: Notion");
+});
+
 test("while the new shortlist is awaited, a redraw shows the old publication alone", async () => {
   const { el, server, results } = await open("delayed");
   server.held.set("/v0/shortlist.json", null);
