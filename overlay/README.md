@@ -58,7 +58,9 @@ lowers a verdict, and it lowers other people's.
 
 - Set `commonWord` when ordinary use of the word would be taken for a claim (`Linear`, `Stripe`):
   C then matches it in the server part of the name only, and L takes it only as a whole part or
-  disguised. Not every dictionary word needs it (`Notion` and `Confluence` do not have it): measure.
+  disguised (with something attached, an `i` for an `l` is not a disguise). It also fits a term
+  that many names start with or are one edit from (`DeepL`: "deeplead"; `PayPal`: "payai"). Not
+  every dictionary word needs it (`Notion` and `Confluence` do not have it): measure.
 - L does not compare terms shorter than four letters, but C still matches them.
 - Measure before merging, as in `SPEC.md`, Calibration (`sync` asks the Registry only; no remote is
   contacted). Run this on `main` and with the entry, and read every remote that newly fails L or C:

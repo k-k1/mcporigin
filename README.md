@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.10-draft`. The feed and the website are live at
+> Status: **early**, specification `0.11-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`
 > and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 

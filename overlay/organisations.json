@@ -97,7 +97,12 @@
       "domains": [
         "deepl.com"
       ],
-      "brands": [],
+      "brands": [
+        {
+          "term": "DeepL",
+          "commonWord": true
+        }
+      ],
       "evidence": [
         {
           "date": "2026-12-08",
