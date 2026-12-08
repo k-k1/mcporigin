@@ -216,6 +216,7 @@ export default {
     selectionProblem: {
       missing: "リンク先の接続先は現在のデータにありません。詳細を確認する接続先を選んでください。",
       ambiguous: "リンク先と同じアドレスの接続先が複数あります。開きたい接続先を選んでください。",
+      publication: "伏字のあるアドレスは、リンク元と同じ公開版で照合できます。現在の一覧から接続先を選んでください。",
     },
     otherRemotes: (n) => `別の接続方式（${n} 件）`,
     onlyStreamable: "mcporigin が判定するのは streamable-http のリモートだけです。",

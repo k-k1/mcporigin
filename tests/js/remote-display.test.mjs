@@ -31,7 +31,7 @@ test("fallback headings distinguish paths, ports and endpoints sharing a heading
 });
 
 test("catalog links select the matching address and never reuse a stale index by itself", () => {
-  const r = { index: 0, url: "https://example.com/one?a=…&b=%2F" };
+  const r = { index: 0, url: "https://example.com/one?a=1&b=%2F" };
   const later = { ...r, index: 8 };
   const sibling = { index: 0, url: "https://example.com/two" };
   const link = endpointFragment(r, AT);
@@ -52,4 +52,19 @@ test("only the same publication can resolve an index for a duplicate published U
   assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1]), AT), expected);
   assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1], AT)), expected);
   assert.deepEqual(endpointFromFragment(moved, endpointFragment(moved[1], AT), AT), { remote: moved[1], problem: null });
+});
+
+test("a stale redacted address cannot select the sole surviving sibling", () => {
+  const old = { index: 1, url: "https://example.com/mcp?token=…", tier: "unconfirmed" };
+  const survivor = { ...old, index: 3, tier: "warning" };
+  const oldAt = "2026-12-07T00:00:00Z";
+  const link = endpointFragment(old, oldAt);
+  assert.deepEqual(endpointFromFragment([old, survivor], link, oldAt), { remote: old, problem: null });
+  for (const index of [old.index, survivor.index]) {
+    const current = { ...survivor, index };
+    const expected = { remote: null, problem: "publication" };
+    assert.deepEqual(endpointFromFragment([current], link, AT), expected);
+    assert.deepEqual(endpointFromFragment([current], endpointFragment(old), AT), expected);
+    assert.deepEqual(endpointFromFragment([current], endpointFragment(current, AT), AT), { remote: current, problem: null });
+  }
 });

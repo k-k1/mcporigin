@@ -1,5 +1,7 @@
 // Provider descriptions are presentation metadata keyed by Registry name and exact published URL.
 // They never change a remote's Registry status, origin judgment or authentication details.
+import { ELLIPSIS } from "./urlkey.js";
+
 const cloudflareSource = "https://github.com/cloudflare/mcp-server-cloudflare#cloudflare-mcp-server";
 const cloudflare = new Map([
   ["docs", "Documentation", "Look up Cloudflare developer documentation.", "Cloudflare の開発ドキュメントを調べる。"],
@@ -64,8 +66,14 @@ export function endpointFromFragment(remotes, hash, publishedAt) {
   if (index === null) return null;
   if (!url) return { remote: null, problem: "missing" };
   const matches = remotes.filter((r) => r.url === url);
-  if (matches.length === 1) return { remote: matches[0], problem: null };
-  const exact = publishedAt && params.get("at") === publishedAt && matches.find((r) => String(r.index) === index);
+  if (matches.length === 0) return { remote: null, problem: "missing" };
+  const samePublication = Boolean(publishedAt) && params.get("at") === publishedAt;
+  if (matches.length === 1) {
+    // A sole match today may be the surviving sibling of yesterday's redacted address.
+    if (url.includes(ELLIPSIS) && !samePublication) return { remote: null, problem: "publication" };
+    return { remote: matches[0], problem: null };
+  }
+  const exact = samePublication && matches.find((r) => String(r.index) === index);
   if (exact) return { remote: exact, problem: null };
-  return { remote: null, problem: matches.length ? "ambiguous" : "missing" };
+  return { remote: null, problem: "ambiguous" };
 }
