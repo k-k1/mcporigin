@@ -41,7 +41,7 @@ const (
 const (
 	// UnconfirmedStatus: the Registry status is not active, and everything else would make the
 	// remote first-party, or only an issuer is missing and the remote is never read (an unread
-	// io.github.* one stays UnconfirmedGitHub, and one on a platform account UnconfirmedPlatform).
+	// io.github.* one stays UnconfirmedGitHub, and one on a platform account whose O is not unknown UnconfirmedPlatform).
 	UnconfirmedStatus = "status-not-active"
 	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
 	UnconfirmedGitHub = "github-namespace"
@@ -738,8 +738,9 @@ func namespaceBinds(f *Facts, account bool) bool {
 	return !account && f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)
 }
 
-// onlyAccount reports whether the platform account is what keeps the namespace from binding the
-// remote, whatever a reading would show: H passes, and no organisation binds it or could.
+// onlyAccount reports whether the platform account is what keeps the remote from being bound: H
+// passes, and O, as it is now, neither passes nor waits for an issuer. No reading makes the
+// namespace bind it; one with an organisation's issuer could still make O pass.
 func onlyAccount(f *Facts, account bool) bool {
 	return account && f.H.Result == Pass && f.O.Result != Pass && f.O.Result != Unknown
 }

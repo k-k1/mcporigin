@@ -152,19 +152,20 @@ func (o *Overlay) index() error {
 }
 
 // listable reports whether an organisation may list d: a registrable domain by the PSL, or an
-// account directly under a shared platform of no organisation, which counts as one. Any other name
+// account directly under a shared platform of no organisation, which counts as one. Never a public
+// suffix, which a shared platform's domain can have below it (a.run.app under run.app). Any other name
 // below a registrable domain is refused: it would never match, or, on an organisation's domain, make
 // a customer's name pass as an organisation.
 func (o *Overlay) listable(d string) bool {
-	if !hostName.MatchString(d) {
+	r, err := publicsuffix.EffectiveTLDPlusOne(d)
+	if err != nil || !hostName.MatchString(d) {
 		return false
 	}
 	if p, pd := o.SharedPlatform(d); p != nil && d != pd {
-		r, err := publicsuffix.EffectiveTLDPlusOne(pd)
-		return err == nil && r == pd && o.byDomain[r] == nil && o.Registrable(d) == d
+		pr, err := publicsuffix.EffectiveTLDPlusOne(pd)
+		return err == nil && pr == pd && o.byDomain[pr] == nil && o.Registrable(d) == d
 	}
-	r, err := publicsuffix.EffectiveTLDPlusOne(d)
-	return err == nil && r == d
+	return r == d
 }
 
 // ByDomain returns the organisation that owns a registrable domain, or nil.

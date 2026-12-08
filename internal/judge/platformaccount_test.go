@@ -73,6 +73,7 @@ func TestPlatformAccount(t *testing.T) {
 		{"organisation's account on a shared platform", "site.chatgpt.acme/x", "active", "https://acme.chatgpt.site/mcp", open, TierFirstParty, "", "Acme"},
 		{"organisation's account, unread", "dev.workers.acme/x", "active", "https://mcp.acme.workers.dev/mcp", nil, TierUnconfirmed, UnconfirmedNotRead, ""},
 		{"organisation's account, no issuer", "dev.workers.acme/x", "active", "https://mcp.acme.workers.dev/mcp", bad, TierUnconfirmed, UnconfirmedIssuerUnknown, ""},
+		{"organisation's account, deprecated and never read", "dev.workers.acme/x", "deprecated", "https://mcp.acme.workers.dev/mcp", nil, TierUnconfirmed, UnconfirmedStatus, ""},
 		{"organisation's account, deprecated", "dev.workers.acme/x", "deprecated", "https://mcp.acme.workers.dev/mcp", open, TierUnconfirmed, UnconfirmedStatus, ""},
 		{"organisation's account, issuer outside it", "dev.workers.acme/x", "active", "https://mcp.acme.workers.dev/mcp", oauth("https://login.idp.example"), TierUnconfirmed, UnconfirmedPlatform, ""},
 
@@ -99,6 +100,33 @@ func TestOnPlatformAccount(t *testing.T) {
 	} {
 		if got := OnPlatformAccount(ov, host); got != want {
 			t.Errorf("OnPlatformAccount(%q) = %v", host, got)
+		}
+	}
+}
+
+// An organisation's own host on its own shared platform is not an account by the platform, but still
+// is one by the PSL when its domain is under a private suffix: only O binds it there.
+func TestPlatformAccountOwnHost(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "overlay.json")
+	if err := os.WriteFile(p, []byte(`{
+ "organisations": [{"id":"acme","name":"Acme","domains":["acme.vercel.app"],"brands":[{"term":"Acme"}],"evidence":[{"date":"2026-12-08","note":"x"}]}],
+ "delegatedIdentityProviders": [{"id":"idp","name":"IdP","domains":["idp.example"],"evidence":[{"date":"2026-12-08","note":"x"}]}],
+ "sharedPlatforms": [{"id":"acme-accounts","name":"Acme accounts","domains":["acme.vercel.app"],"own":["mcp.acme.vercel.app"],"evidence":[{"date":"2026-12-08","note":"x"}]}]
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ov, err := overlay.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ issuer, tier, why string }{
+		{"https://login.idp.example", TierUnconfirmed, UnconfirmedPlatform},
+		{"https://mcp.acme.vercel.app", TierFirstParty, ""},
+	} {
+		got := Judge(registry.Entry{Name: "app.vercel.acme/x", Status: "active"},
+			registry.Remote{Type: "streamable-http", URL: "https://mcp.acme.vercel.app/mcp"}, ov, oauth(c.issuer), nil)
+		if got.Tier != c.tier || got.UnconfirmedBy != c.why {
+			t.Errorf("issuer %s: %s by %q, want %s %q; facts %+v", c.issuer, got.Tier, got.UnconfirmedBy, c.tier, c.why, got.Facts)
 		}
 	}
 }
