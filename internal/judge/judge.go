@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -596,6 +597,10 @@ func imitation(ov *overlay.Overlay, l string) (*overlay.Organisation, overlay.Br
 						// Written to look like the brand: "g00gle", "str1pe", "git--hub".
 						return org, b, "confusable"
 					case len(t) < minAffixLen || skel == ts || !(strings.HasPrefix(skel, ts) || strings.HasSuffix(skel, ts)):
+					case b.CommonWord && !attachedAsDrawn(raw, t):
+						// For an ordinary word, an i where the brand has an l (or the other way
+						// round) is another word, not a disguise: "deepinquiry" is not "deepl"
+						// with something attached.
 					case !strings.Contains(raw, t):
 						// A disguised brand with something attached: "str1pe-payments" is caught
 						// above, "str1pepay" here.
@@ -628,24 +633,39 @@ func brandLabel(term string) string {
 	}, term)
 }
 
-// confusables folds characters that render like a Latin letter. Digits are folded only to the
-// letters they imitate; other digits stay and split tokens ("github-453").
+// eitherIL stands, in drawn's result, for a glyph that passes for an i and for an l: "1" and the
+// palochka. It is only a marker: a "|" written in a label splits it in parts and never gets here.
+const eitherIL = '|'
+
+// The replacers are shared: skeleton runs for every brand term and candidate of every remote.
+var (
+	letterPairs = strings.NewReplacer("rn", "m", "vv", "w")
+	foldIL      = strings.NewReplacer("i", "l", string(eitherIL), "l")
+)
+
+// confusables maps characters that render like a Latin letter to that letter. Digits are mapped
+// only to the letters they imitate; other digits stay and split tokens ("github-453").
 var confusables = map[rune]rune{
-	'0': 'o', '1': 'l', 'i': 'l', '|': 'l',
+	'0': 'o', '1': eitherIL,
 	// Cyrillic.
-	'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'l', 'ј': 'j',
-	'ѕ': 's', 'ԁ': 'd', 'һ': 'h', 'ӏ': 'l', 'ԛ': 'q', 'ԝ': 'w', 'к': 'k',
+	'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j',
+	'ѕ': 's', 'ԁ': 'd', 'һ': 'h', 'ӏ': eitherIL, 'ԛ': 'q', 'ԝ': 'w', 'к': 'k',
 	// Greek.
-	'α': 'a', 'ε': 'e', 'ι': 'l', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u',
+	'α': 'a', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u',
 	'χ': 'x',
 	// Latin.
-	'ı': 'l', 'ł': 'l', 'ø': 'o', 'ɡ': 'g',
+	'ı': 'i', 'ł': 'l', 'ø': 'o', 'ɡ': 'g',
 }
 
-// skeleton is how a label looks rather than how it is spelled: accents dropped, confusable
-// characters folded, and the letter pairs that render as one letter ("rn" as "m", "vv" as "w")
-// joined. Two labels with one skeleton are hard to tell apart on screen.
+// skeleton is how a label looks rather than how it is spelled: drawn, with i and l folded into
+// one letter. Two labels with one skeleton are hard to tell apart on screen.
 func skeleton(s string) string {
+	return foldIL.Replace(drawn(s))
+}
+
+// drawn is a skeleton that keeps i and l apart: accents dropped, confusable characters mapped,
+// and the letter pairs that render as one letter ("rn" as "m", "vv" as "w") joined.
+func drawn(s string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.ToLower(s)) {
 		if unicode.Is(unicode.Mn, r) {
@@ -656,7 +676,21 @@ func skeleton(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.NewReplacer("rn", "m", "vv", "w").Replace(b.String())
+	return letterPairs.Replace(b.String())
+}
+
+// attachedAsDrawn reports whether s starts or ends with term when i and l are kept apart: only
+// a glyph that passes for both ("1") stands for either.
+func attachedAsDrawn(s, term string) bool {
+	r, t := []rune(drawn(s)), []rune(drawn(term))
+	n := len(r) - len(t)
+	if n < 0 {
+		return false
+	}
+	same := func(a, b rune) bool {
+		return a == b || a == eitherIL && (b == 'i' || b == 'l') || b == eitherIL && (a == 'i' || a == 'l')
+	}
+	return slices.EqualFunc(r[:len(t)], t, same) || slices.EqualFunc(r[n:], t, same)
 }
 
 func editDistance(a, b string) int {
