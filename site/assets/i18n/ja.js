@@ -194,6 +194,17 @@ export default {
     size: (size) => `（圧縮前 ${size}）`,
   },
 
+  head: {
+    tier: (label, what) => (what ? `${label}（基準: ${what}）` : label),
+    namesSep: "・",
+    tiersSep: "、",
+    description: (name, tiers) => `MCP サーバー ${name}: ${tiers}。mcporigin による分類で、おすすめという意味ではありません。`,
+    status: (status) => `Registry のステータス: ${status}。`,
+    publisher: (text) => `公開者による説明: ${text}`,
+    summary: "mcporigin の分類",
+    endpoints: (n) => `接続先 ${n} 件`,
+  },
+
   server: {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "見つかりません · mcporigin",

@@ -522,10 +522,15 @@ func TestJapanesePagesAreStaticAndCachedLikeTheEnglishOnes(t *testing.T) {
 		}
 	}
 	for _, page := range sitePages(t) {
+		// The server pages alone go through a Function, which writes each server's tags.
+		server := strings.HasSuffix(page, "/server/")
 		for _, inc := range routes.Include {
-			if matches(inc, page) {
+			if matches(inc, page) && !(server && inc == page) {
 				t.Errorf("_routes.json includes %q: %s would reach a Function", inc, page)
 			}
+		}
+		if server && !slices.Contains(routes.Include, page) {
+			t.Errorf("_routes.json does not send %s to its Function", page)
 		}
 		// Exactly one rule sets Cache-Control (two would be joined with a comma), and it is a
 		// revalidating one, like the English pages'.
@@ -636,18 +641,18 @@ func proseText(n *html.Node) string {
 func TestServerPagesHaveNoCanonical(t *testing.T) {
 	for _, rel := range []string{"site/server/index.html", "site/ja/server/index.html"} {
 		if got := readFacts(t, rel).canonical; len(got) != 0 {
-			t.Errorf("%s has canonical %v", rel, got)
+			t.Errorf("%s has canonical %v: the Function writes each server's own", rel, got)
 		}
 	}
 	scripts, _ := filepath.Glob(filepath.Join("..", "..", "site", "assets", "*.js"))
 	for _, f := range scripts {
 		if raw, err := os.ReadFile(f); err == nil && strings.Contains(string(raw), `"canonical"`) {
-			t.Errorf("%s sets a canonical; the choice is to have none", f)
+			t.Errorf("%s sets a canonical; only the host does", f)
 		}
 	}
 }
 
-// Every page is in the sitemap (but the server pages) and the sitemap lists no other page; the
+// Every static page is in the sitemap (the servers' own pages are added per publication); the
 // 404 page is in neither and says noindex.
 func TestSitemapListsTheStaticPages(t *testing.T) {
 	var want []string
@@ -726,7 +731,7 @@ func TestCrawlerFilesAndRobotsHeaders(t *testing.T) {
 	if !slices.Contains(rules["/robots.txt"], "Content-Type: text/plain; charset=utf-8") {
 		t.Errorf("robots.txt rules %v", rules["/robots.txt"])
 	}
-	for _, p := range []string{"/v0/*", "/schema/*"} {
+	for _, p := range []string{"/v0/*", "/schema/*", "/server-head/*"} {
 		if !slices.Contains(rules[p], "X-Robots-Tag: noindex") {
 			t.Errorf("%s rules %v lack X-Robots-Tag: noindex", p, rules[p])
 		}
@@ -742,7 +747,7 @@ func TestCrawlerFilesAndRobotsHeaders(t *testing.T) {
 			if strings.HasPrefix(h, "Strict-Transport-Security:") && pattern != "/*" {
 				t.Errorf("%s sets %s: only /* does", pattern, h)
 			}
-			if strings.HasPrefix(h, "X-Robots-Tag:") && pattern != "/v0/*" && pattern != "/schema/*" {
+			if strings.HasPrefix(h, "X-Robots-Tag:") && pattern != "/v0/*" && pattern != "/schema/*" && pattern != "/server-head/*" {
 				t.Errorf("%s sets %s: only the data is noindex", pattern, h)
 			}
 		}
