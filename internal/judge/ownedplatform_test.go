@@ -91,7 +91,7 @@ func TestOwnedPlatformFacts(t *testing.T) {
 		{"zone, a customer's own namespace", "com.cloudco.ai.search.abc/x", "https://abc.search.ai.cloudco.com/mcp", "",
 			noAuth, NA, NA, Pass, Pass, TierFirstParty, "abc.search.ai.cloudco.com"},
 		{"zone, the organisation's namespace on a customer's host", "com.cloudco/x", "https://abc.search.ai.cloudco.com/mcp", "",
-			noAuth, NA, Fail, Pass, Pass, TierFirstParty, "cloudco.com"},
+			noAuth, NA, Fail, Pass, Pass, TierUnconfirmed, ""},
 		{"zone, another customer's issuer", "com.example/x", "https://abc.search.ai.cloudco.com/mcp", "",
 			oauth("https://def.search.ai.cloudco.com"), Fail, NA, Pass, Pass, TierWarning, ""},
 		{"zone, a customer imitating a brand", "com.example/x", "https://notion-login.search.ai.cloudco.com/mcp", "",
@@ -108,7 +108,9 @@ func TestOwnedPlatformFacts(t *testing.T) {
 		{"hosts, a customer's host named for the organisation", "com.example/formco", "https://acme.formco.com/mcp", "",
 			noAuth, NA, NA, Fail, Pass, TierThirdParty, ""},
 		{"hosts, the organisation's namespace on a customer's host", "com.formco/x", "https://acme.formco.com/mcp", "",
-			noAuth, NA, Fail, Pass, Pass, TierFirstParty, "formco.com"},
+			noAuth, NA, Fail, Pass, Pass, TierUnconfirmed, ""},
+		{"hosts, a customer's own namespace", "com.formco.acme/x", "https://acme.formco.com/mcp", "",
+			noAuth, NA, NA, Pass, Pass, TierFirstParty, "acme.formco.com"},
 		{"hosts, a customer's server with the organisation's issuer", "com.example/x", "https://acme.formco.com/mcp", "",
 			oauth("https://api.formco.com"), Fail, Fail, Pass, Pass, TierWarning, ""},
 		{"hosts, the organisation's server with a customer's issuer", "com.formco/x", "https://api.formco.com/mcp", "",
@@ -128,6 +130,65 @@ func TestOwnedPlatformFacts(t *testing.T) {
 			t.Errorf("%s: R %s, O %s, C %s, L %s, tier %s %q; want %s, %s, %s, %s, %s %q", c.what,
 				f.R.Result, f.O.Result, f.C.Result, f.L.Result, got.Tier, got.RelativeTo,
 				c.r, c.o, c.cFact, c.l, c.tier, c.relativeTo)
+		}
+	}
+}
+
+// H, and so the namespace binding and the read schedule (HostBinds), does not reach from a domain
+// of the organisation's to a name it hands out below it; the customer's own namespace does.
+func TestOwnedPlatformHost(t *testing.T) {
+	ov := ownedPlatforms(t)
+	for _, c := range []struct {
+		name, d, host string
+		binds         bool
+	}{
+		{"com.cloudco/x", "cloudco.com", "abc.search.ai.cloudco.com", false},
+		{"com.cloudco.ai.search/x", "search.ai.cloudco.com", "abc.search.ai.cloudco.com", false},
+		{"com.cloudco.ai.search.abc/x", "abc.search.ai.cloudco.com", "abc.search.ai.cloudco.com", true},
+		{"com.cloudco.ai.search.abc/x", "abc.search.ai.cloudco.com", "mcp.abc.search.ai.cloudco.com", true},
+		{"com.cloudco/x", "cloudco.com", "search.ai.cloudco.com", true},
+		{"com.cloudco/x", "cloudco.com", "docs.mcp.cloudco.com", true},
+		{"com.formco/x", "formco.com", "acme.formco.com", false},
+		{"com.formco/x", "formco.com", "mcp.acme.formco.com", false},
+		{"com.formco/x", "formco.com", "api.eu.formco.com", true},
+		{"com.formco/x", "formco.com", "x.api.formco.com", false},
+		{"com.formco.api/x", "api.formco.com", "x.api.formco.com", false},
+		{"com.formco.api/x", "api.formco.com", "api.formco.com", true},
+		{"com.formco.fast/x", "fast.formco.com", "acme.fast.formco.com", false},
+		{"com.formco.acme/x", "acme.formco.com", "acme.formco.com", true},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"},
+			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, &reading.Reading{Status: 200}, nil)
+		want, tier, why := Pass, TierFirstParty, ""
+		if !c.binds {
+			want, tier, why = Fail, TierUnconfirmed, UnconfirmedHost
+		}
+		// The brand claim and the look-alike rules do not enter: these names have neither.
+		if got.Facts.H.Result != want || got.Tier != tier || got.UnconfirmedBy != why {
+			t.Errorf("%s on %s: H %+v, tier %s %s; want %s, %s %s", c.name, c.host, got.Facts.H, got.Tier, got.UnconfirmedBy, want, tier, why)
+		}
+		if HostBinds(ov, c.host, c.d) != c.binds {
+			t.Errorf("HostBinds(%s, %s) = %v", c.host, c.d, !c.binds)
+		}
+	}
+}
+
+// Customers' pages on a host the organisation runs are userContent, not a claim (#65).
+func TestRepositoryOwnedUserContent(t *testing.T) {
+	ov := loadOverlay(t)
+	for website, claim := range map[string]bool{
+		"https://www.jotform.com/form/230483917738163":                false,
+		"https://jotform.com/form/230483917738163":                    false,
+		"https://www.jotform.com/assign/230483917738163/231156540972": false,
+		"https://www.jotform.com/":                                    true,
+		"https://www.jotform.com/form-templates/":                     true,
+		"https://www.jotform.com/developers/mcp/":                     true,
+		"https://yourcompany.jotform.com/":                            false,
+	} {
+		C := Judge(registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: website},
+			registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
+		if (C.Result == Fail) != claim {
+			t.Errorf("websiteUrl %s: C %+v, want a claim: %v", website, C, claim)
 		}
 	}
 }
@@ -162,6 +223,7 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"6057ae70-d210-4f1c-b99a-aee9e70aeb81.search.ai.cloudflare.com",
 		"ns-6057ae70.search.ai.cloudflare.com",
 		"01234567890123457689012345678901.ingest.cloudflare.com",
+		"123f8a8258064ed892a347f173372359.pipelines.cloudflare.com",
 		"acme-res.cloudinary.com",
 		"acme.api-fast.cloudinary.com",
 		"acme.api-fast-eu.cloudinary.com",

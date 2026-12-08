@@ -93,16 +93,18 @@ shortlist and `relativeTo.registrableDomain` compute the same way. A customer's 
 O nor R by the organisation's domains, a `websiteUrl` there is no claim to be the organisation, its
 brand term in the name fails C as it does anywhere else, and L compares the customer's label. A
 customer's server that takes its tokens from the organisation's own host fails R, as a tenant of
-`vercel.app` does with `vercel.com`. H is unchanged (containment in D): only the organisation can
-publish under its domain's namespace, so such a remote on a customer's host is `first-party`
-relative to D, while O fails. `own` is the host-level form of `userContent`'s `own` (C): there a
+`vercel.app` does with `vercel.com`. H is the one fact with a rule of its own: the organisation's
+namespace shows who published the entry, not that the customer serving the host is the organisation,
+so containment alone would show a customer's server as `first-party` relative to the organisation's
+domain. It is `unconfirmed` (`host-not-in-namespace`). Platforms of no organisation are unchanged.
+`own` is the host-level form of `userContent`'s `own` (C): there a
 path segment, here a host, that stays the organisation's among what is other people's. `userContent`
 remains for pages on a host the organisation does run. A missing `own` host errs towards distrust:
-the organisation's server there is treated as a customer's (it can be `third-party`, or `warning` if
-its issuer is on another of the organisation's hosts).
+the organisation's server there is treated as a customer's (`unconfirmed`, `third-party` when its
+name has the brand, or `warning` if its issuer is on another of the organisation's hosts).
 
 Rejudged on the registry and readings of run 47964639854 (2026-12-08, 62,091 remotes), with
-`cloudflare.com` (two zones) and `cloudinary.com`, `jotform.com`, `typeform.com` and `typeform.eu`
+`cloudflare.com` (three zones) and `cloudinary.com`, `jotform.com`, `typeform.com` and `typeform.eu`
 (their hosts) added: O passes on 64 active remotes, from 40; C fails on 570, from 554; L on 20, from
 17. The 24 new O passes are those organisations' own servers: all were `first-party` already except
 `api.typeform.eu` (`unconfirmed`, its host outside the namespace), which O now binds. The AI Search
@@ -115,7 +117,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | Fact | `pass` when |
 |---|---|
 | **N** namespace | The namespace is reverse-DNS, so D exists. |
-| **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
+| **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. A customer's name on an organisation's domain (Definitions) is within D only for the customer: it `fail`s unless D has the same registrable domain as the host, so `com.typeform` does not bind `acme.typeform.com`, while `com.typeform.acme` does. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not read or reached, or whose host is not known, leaves R `unknown`, and so does any reading from which no valid issuer could be selected and which does not meet the `n/a` condition (a 404 without a challenge, say), whatever the HTTP status. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means none of the three matched: the token comes from a domain that neither the registrable domain, the overlay's organisations nor its identity providers tie to the server. That is the shape of a server that collects tokens for a service it is not; it is also the shape of an operator that uses another domain for its login and is not in the overlay. R does not judge who operates either. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation; a remote with no issuer (R `n/a`) passes when its namespace and host belong to one. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not, or to different organisations (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and R is `unknown`, whatever the reason the issuer is not known. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
 | **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains that is not a user's page there. A *user's page* is a URL on a host the organisation lists under `userContent`, below that entry's `path` (`/` when absent), whose next segment is not one of its `own`: `github.com/<account>/...`, `gitlab.com/<namespace>/...`, `huggingface.co/spaces/<account>/...`. The host alone, the path alone (`huggingface.co/spaces`), the organisation's `own` pages (its accounts and the platform's routes: `github.com/features`, `github.com/orgs/...`, `gitlab.com/users/...`, `huggingface.co/spaces/huggingface/...`), other paths (`huggingface.co/docs`) and other hosts (`docs.github.com`) are the organisation's. A route in `own` stays the organisation's even where a publisher has a listing below it (`github.com/marketplace/...`, `/apps/...`, `/mcp/...`). Dot segments are resolved first, a leading `www.` is the same host, and paths and segments compare ignoring the case of ASCII letters only. A URL a browser would divide differently (a backslash or `%5C`, `%2F`, an empty segment, a space at the end of the path) is not a user's page. The overlay is refused when a rule's host is not the organisation's (a customer's name on a shared platform is not) or two paths of a host contain one another. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
@@ -165,7 +167,7 @@ more reads the facts, which are published. The first that holds, in this order:
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
 | `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable. `readAt` is present only in the first case. |
-| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
+| `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or a customer's name below it, or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
 
 The order puts first what makes the remote bound but for its status, then the cause that a reading
 cannot lift: a `deprecated` remote that is bound is `status-not-active`, and so is one that is
@@ -293,8 +295,7 @@ platform's rank is never lent to it. Tranco may still rank the platform; like a 
 suffix, it is then a rank no registrable domain can match. Tranco ranks pay-level domains by the
 PSL, so it never ranks a tenant on its own either. A platform on an organisation's domain differs:
 the domain is the organisation's registrable domain and keeps its rank, for D on its apex or an own
-host (and for the organisation's namespace on any host below it), while a customer's name, as D,
-has the customer's domain and no rank.
+host, while a customer's name, as D, has the customer's domain and no rank.
 
 *Order.* Organisations' servers first, by organisation id then name; then the others by the best
 rank among their listed remotes, then name. A server lists only its listed remotes.

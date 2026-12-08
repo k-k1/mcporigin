@@ -111,6 +111,11 @@ func (o *Overlay) index() error {
 		org := &o.Organisations[i]
 		for _, d := range org.Domains {
 			d = strings.ToLower(d)
+			// A name below a registrable domain would never match, until a shared platform made it a
+			// customer's registrable domain and the customer passed as the organisation.
+			if r, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || r != d || !hostName.MatchString(d) {
+				return fmt.Errorf("organisation %s: domain %q is not a registrable domain", org.ID, d)
+			}
 			if prev, ok := o.byDomain[d]; ok {
 				return fmt.Errorf("domain %s is listed under %s and %s", d, prev.ID, org.ID)
 			}
@@ -232,6 +237,17 @@ func (o *Overlay) Registrable(host string) string {
 		return ""
 	}
 	return r
+}
+
+// HandedOut reports whether host, in the same form, is a customer's name on an organisation's
+// domain: within a shared platform there, and neither its listed domain nor one of the own hosts.
+func (o *Overlay) HandedOut(host string) bool {
+	p, d := o.SharedPlatform(host)
+	if p == nil || o.keeps(p, d, host) {
+		return false
+	}
+	r, err := publicsuffix.EffectiveTLDPlusOne(d)
+	return err == nil && o.byDomain[r] != nil
 }
 
 // keeps reports whether host, on platform p under its domain d, was not handed out: p is on an

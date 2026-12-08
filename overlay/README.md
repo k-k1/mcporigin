@@ -96,14 +96,16 @@ What it needs:
 - **Evidence for each `own` host**: the documentation naming it, or a reading's PRM naming it as the
   issuer of one of the organisation's servers. The domain's apex is not listed.
 - `own` has every host of the organisation's remotes in the Registry and of their issuers: a missing
-  one makes the organisation's server a customer's (`third-party`, or `warning`). Check with the
-  commands above. `www.` is a host like any other.
+  one makes the organisation's server a customer's (`unconfirmed`, `third-party` or `warning`).
+  Check with the commands above. `www.` is a host like any other.
 - Never in `own`: a host whose pages are customers' (`form.typeform.com`, `res.cloudinary.com`).
+  Customers' pages on a host that is the organisation's (`www.jotform.com/form/...`) are
+  `userContent`.
 - Never a public suffix, in `domains` or `own`: it needs no entry.
 
 ## What the tests check
 
-`go test ./...` checks the file: registrable domains (or a zone of an organisation's domain), no
+`go test ./...` checks the file: organisations' registrable domains (or a zone of an organisation's domain), no
 public suffix, evidence present, no domain or account in two entries, and the `own` and
 `userContent` rules.
 

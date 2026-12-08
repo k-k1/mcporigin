@@ -76,6 +76,20 @@ func TestOwnedPlatformEntries(t *testing.T) {
 	}
 }
 
+// An organisation's domain is a registrable domain by the PSL: a name below one, listed by mistake,
+// would match once it is a tenant of a platform, and a customer would pass as the organisation.
+func TestOrganisationDomainRefused(t *testing.T) {
+	for _, d := range []string{"tenant.acme.com", "vercel.app", "acme.com.", "u..acme.com", "x.alice.vercel.app"} {
+		o := &Overlay{
+			Organisations:   []Organisation{{ID: "acme", Domains: []string{"acme.com", d}}},
+			SharedPlatforms: []SharedPlatform{{ID: "x", Domains: []string{"acme.com"}, Own: []string{"www.acme.com"}}},
+		}
+		if err := o.index(); err == nil {
+			t.Errorf("accepted %q", d)
+		}
+	}
+}
+
 func TestOwnedPlatformSchema(t *testing.T) {
 	schema, err := jsonschema.NewCompiler().Compile(filepath.Join("..", "..", "schema", "overlay.schema.json"))
 	if err != nil {

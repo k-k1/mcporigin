@@ -472,6 +472,16 @@
       "domains": [
         "jotform.com"
       ],
+      "userContent": [
+        {
+          "host": "jotform.com",
+          "path": "/form/"
+        },
+        {
+          "host": "jotform.com",
+          "path": "/assign/"
+        }
+      ],
       "brands": [
         {
           "term": "Jotform"
@@ -486,6 +496,16 @@
           "date": "2026-12-08",
           "note": "Jotform's developer documentation names https://mcp.jotform.com. Customers get names under jotform.com (sharedPlatforms).",
           "url": "https://www.jotform.com/developers/mcp/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's published form is https://www.jotform.com/form/<form id> (Jotform Support gives one to its owner).",
+          "url": "https://www.jotform.com/answers/8223301-why-is-someone-asked-to-create-account-when-accessing-my-form-link"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "userContent: a user's assigned form is shared as https://www.jotform.com/assign/<form id>/<assignment id>.",
+          "url": "https://www.jotform.com/answers/5420377-how-do-i-share-the-form-i-created-with-a-link"
         }
       ]
     },
@@ -782,13 +802,19 @@
       "id": "cloudflare-pipelines",
       "name": "Cloudflare Pipelines stream endpoints",
       "domains": [
-        "ingest.cloudflare.com"
+        "ingest.cloudflare.com",
+        "pipelines.cloudflare.com"
       ],
       "evidence": [
         {
           "date": "2026-12-08",
           "note": "A customer's stream gets the HTTP endpoint https://{stream-id}.ingest.cloudflare.com.",
           "url": "https://developers.cloudflare.com/pipelines/streams/writing-to-streams/"
+        },
+        {
+          "date": "2026-12-08",
+          "note": "The older Pipelines API, deprecated but documented, gives each customer's pipeline an endpoint to send traffic to such as https://123f8a8258064ed892a347f173372359.pipelines.cloudflare.com.",
+          "url": "https://developers.cloudflare.com/api/resources/pipelines/methods/get/"
         }
       ]
     },
@@ -813,8 +839,8 @@
       "evidence": [
         {
           "date": "2026-12-08",
-          "note": "A private CDN is served at <cloud_name>-res.cloudinary.com and the Fast API at <cloud-name>.api-fast.cloudinary.com, api-fast-eu and api-fast-ap: the cloud name is the customer's. The shared res.cloudinary.com serves every customer's assets by path, so it is not listed as own.",
-          "url": "https://cloudinary.com/documentation/advanced_url_delivery_options"
+          "note": "A private CDN is served at <cloud_name>-res.cloudinary.com and the Fast API at <cloud-name>.api-fast.cloudinary.com, api-fast-eu and api-fast-ap: the cloud name is the customer's (the three Fast API patterns are in the page's code blocks). The shared res.cloudinary.com serves every customer's assets by path, so it is not listed as own.",
+          "url": "https://cloudinary.com/documentation/advanced_url_delivery_options.md"
         },
         {
           "date": "2026-12-08",
@@ -933,8 +959,8 @@
         },
         {
           "date": "2026-12-08",
-          "note": "typeform.eu: no page says whether accounts get names under it, so, on the safe side, only the apex and the documented api.typeform.eu are Typeform's.",
-          "url": "https://www.typeform.com/developers/get-started/"
+          "note": "typeform.eu: forms are served on names under it as on typeform.com (the documentation links one at https://form.typeform.eu/to/<form id>). No page read says which other names accounts get, so only the apex and the documented api.typeform.eu are Typeform's.",
+          "url": "https://www.typeform.com/developers/mcp/core-concepts/"
         }
       ]
     }
