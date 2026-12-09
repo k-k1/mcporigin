@@ -45,8 +45,9 @@ const (
 	UnconfirmedStatus = "status-not-active"
 	// UnconfirmedGitHub: the namespace is io.github.*: a GitHub account, so no domain to bind the host.
 	UnconfirmedGitHub = "github-namespace"
-	// UnconfirmedPlatform: the host is within the namespace's domain, but is an account on a hosting
-	// platform, which does not say who holds it.
+	// UnconfirmedPlatform: the host is within the namespace's domain, but the host, or the path on a
+	// platform that names accounts there, is an account on a hosting platform, which does not say who
+	// holds it.
 	UnconfirmedPlatform = "platform-account"
 	// UnconfirmedNotRead: the remote has not been read yet, read selects its URL, and an issuer
 	// would bind it.
@@ -393,8 +394,19 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	f.C = brandClaim(ov, e, host, hostReg)
 	f.L = lookalike(ov, d, hostReg)
 
-	account := onPlatformAccount(ov, host)
+	// An account named in the host, or in the path (a platform publishing under its namespace).
+	hostAccount := onPlatformAccount(ov, host)
+	pathAccount := validHost(host) && ov.PathAccount(d, host, rem.URL)
+	account := hostAccount || pathAccount
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, account, hostVar, https, isIP, host == "")
+	if pathAccount && !hostAccount {
+		// tier() speaks of the host, which here is the platform's own: say what holds instead.
+		for i, r := range res.Reasons {
+			if r == hostAccountReason {
+				res.Reasons[i] = "a platform publishes other people's servers on this host, and the URL is not confirmed as its own account"
+			}
+		}
+	}
 	if res.Tier == TierUnconfirmed {
 		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, account, rd != nil, selected)
 	}
@@ -734,7 +746,7 @@ func editDistance(a, b string) int {
 }
 
 // namespaceBinds reports whether the namespace makes a remote first-party apart from S: N and H
-// pass, R passes or is n/a, and the host is not a platform account.
+// pass, R passes or is n/a, and the remote is not a platform account.
 func namespaceBinds(f *Facts, account bool) bool {
 	return !account && f.N.Result == Pass && f.H.Result == Pass && (f.R.Result == Pass || f.R.Result == NA)
 }
@@ -745,6 +757,8 @@ func namespaceBinds(f *Facts, account bool) bool {
 func onlyAccount(f *Facts, account bool) bool {
 	return account && f.H.Result == Pass && f.O.Result != Pass && f.O.Result != Unknown
 }
+
+const hostAccountReason = "the host is an account on a hosting platform, which does not say who holds it"
 
 func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (string, string, []string) {
 	var warn []string
@@ -780,7 +794,7 @@ func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (strin
 	case f.S.Result == Fail:
 		why = append(why, "Registry status "+f.S.Detail)
 	case onlyAccount(f, account):
-		why = append(why, "the host is an account on a hosting platform, which does not say who holds it")
+		why = append(why, hostAccountReason)
 	case f.R.Result == Unknown && f.H.Result == Pass:
 		why = append(why, "token issuer not confirmed: "+strings.TrimSpace(f.R.Detail))
 	case f.N.Result == Fail:

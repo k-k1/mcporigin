@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.16-draft`. The feed and the website are live at
+> Status: **early**, specification `0.17-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -37,7 +37,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | Path | What |
 |---|---|
 | [`SPEC.md`](SPEC.md) | The facts, how each is computed, and the tiers |
-| [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms kept off the shortlist |
+| [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms, where other people get names or paths |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
 | [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `site` (combine `site/` and `public/` into `dist/`) |

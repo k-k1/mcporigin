@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.16-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.17-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -68,6 +68,33 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   listed domain's name, an `own` host) is not one by that platform; where the PSL's private section
   makes it one all the same (`mcp.acme.vercel.app`), it is, and only O binds it.
   Every private-section suffix counts (Tiers, Platform accounts).
+- **Path account**: a platform can publish other people's servers under its own namespace, on one
+  host, and tell them apart by the path (`https://server.smithery.ai/@<account>/<server>/mcp`). The
+  overlay lists it as a shared platform of kind `pathAccount`, with its `namespace`, its `host` and,
+  under `own`, the accounts it keeps (`@smithery`). A remote is a path account when the namespace
+  domain D of its entry is the platform's namespace's domain or below it, its URL's host is the
+  platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
+  the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
+  for `host`); other ASCII names there are not. A path without an `@` segment, or none, is an account
+  too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
+  platform host this is applies, whatever other entries list: one that does not cover D hides none.
+  The remote is a path account when any applies, unless it is plainly an `own` account of the one
+  that lists its host as written.
+
+  An `own` account is what keeps such a remote bound, so the URL is read as written and nothing is
+  normalised (unlike `userContent`, C, where a looser reading only withholds a claim): `https://`,
+  `host` exactly, with no userinfo, port or other spelling; then one of `own` exactly, case included,
+  as the first segment; then further segments, if any, and at most one final slash. Each segment is
+  made of ASCII letters, digits and `-._~@` and is not `.` or `..`, so no escape, backslash, space,
+  control character, template or empty segment; and there is no query and no fragment. Anything else
+  is a path account. The remote's registrable domain is unchanged, and with it H, R, O, C and L:
+  only whether the namespace binds the remote changes (Tiers). Where Tiers speaks of a platform
+  account, it means a host's or a path's; Readings speaks of hosts only.
+
+  The overlay is refused when a `pathAccount` entry has `domains`; when its `host` is not a host
+  name below a public suffix, is not within its namespace's domain, or is on an organisation's
+  domain; when an `own` item is not `@<account>`, one such segment; and when two entries list one
+  host.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
   an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
@@ -159,7 +186,7 @@ The first tier whose condition holds:
 |---|---|
 | `warning` | L fails; or S is `deleted`; or R fails; or the URL is not `https` or its host is an IP literal (a URL with no host, or a variable in the host, is not judged by this rule) |
 | `third-party` | C fails |
-| `first-party` | S is `active`, and either O passes, or N and H pass, R passes or is `n/a`, and the host is not a platform account (Definitions) |
+| `first-party` | S is `active`, and either O passes, or N and H pass, R passes or is `n/a`, and the remote is not a platform account, by its host or its path (Definitions) |
 | `unconfirmed` | anything else: a `deprecated` entry or a remote not yet read lands here only when no condition above holds (L and C need no reading, so an unread remote can be a `warning` or `third-party`) |
 
 A client must show which domain or organisation a `first-party` tier is relative to. The tier
@@ -176,9 +203,9 @@ more reads the facts, which are published. The first that holds, in this order:
 
 | `unconfirmedBy` | Condition |
 |---|---|
-| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass, R passes or is `n/a` and the host is not a platform account), or the namespace is not `io.github.*` and the remote is not one the `platform-account` row takes (an unread one of these is `github-namespace` or `platform-account`, the next rows), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings: another entry publishing the same URL gets it read only when that entry meets every condition there). |
+| `status-not-active` | S is not `pass` (the entry is `deprecated`, or has a status the Registry did not use before, or none), and either everything else would make the remote `first-party` (O passes, or N and H pass, R passes or is `n/a` and the remote is not a platform account), or the namespace is not `io.github.*` and the remote is not one the `platform-account` row takes (an unread one of these is `github-namespace` or `platform-account`, the next rows), only an issuer is missing (as in the `not-read` row) and the remote has no reading and will get none: no entry gets its URL read (Readings: another entry publishing the same URL gets it read only when that entry meets every condition there). |
 | `github-namespace` | The namespace is `io.github.<account>`, which names the GitHub account that published the entry and has no domain D, and the first row does not hold (an account the overlay lists under `github` binds through O, and then the first row or `first-party` takes it; unread, without an issuer or on another party's host, where O does not pass, it is `github-namespace` like any other). Whether or not the remote was read, and whatever its status. See below. |
-| `platform-account` | N and H pass, the host is a platform account (Definitions) and O is neither `pass` nor `unknown`: the account is what keeps the namespace from binding the remote, and no reading would make the namespace bind it. Whether or not the remote was read, and whatever its status. An organisation that lists the account binds it through O, and then the first row or `first-party` takes it; unread or without an issuer (O is `unknown`) it is `not-read`, `issuer-unknown` or, unread and never to be read while S is not `pass`, `status-not-active`, like any organisation's remote. See below. |
+| `platform-account` | N and H pass, the host or the path is a platform account (Definitions: Platform account, Path account) and O is neither `pass` nor `unknown`: the account is what keeps the namespace from binding the remote, and no reading would make the namespace bind it. Whether or not the remote was read, and whatever its status. An organisation that lists the account binds it through O, and then the first row or `first-party` takes it; unread or without an issuer (O is `unknown`) it is `not-read`, `issuer-unknown` or, unread and never to be read while S is not `pass`, `status-not-active`, like any organisation's remote. See below. |
 | `not-read` | R is `unknown`, the remote has no reading yet, its URL is one that is read (Readings: for this entry, or for another that publishes the same URL), and an issuer could bind it: H passes, or O is `unknown` (namespace and host belong to one organisation, which is the case even when H fails). A reading can make it `first-party` only when S is `pass`. |
 | `issuer-unknown` | An issuer could bind it (as above) and none can be told: either a reading selected none (the remote was not reached, answered with an error or a refusal without an OAuth challenge, or named OAuth without valid metadata), or S is `pass` and the remote is never read, because its URL has a variable. `readAt` is present only in the first case. |
 | `host-not-in-namespace` | Anything else: H is not `pass` and no organisation binds the remote. The host is outside D, or below it but across the line between an organisation and a customer (H), or has a variable (which is never read), or is missing; a namespace with no domain that is not a GitHub account (a malformed name) lands here too. Reading it would not change that. |
@@ -241,6 +268,28 @@ shortlist (101 servers, 130 remotes) and the overlay candidates (394) are the sa
 holds 29,709 servers, from 30,243. On the read schedule, 711 of the
 36,370 first-party candidates (counted with no readings) become monthly re-reads.
 
+**Accounts named in the path** (decision 2026-12-09, issue #90). Smithery published other people's
+servers under `ai.smithery` as `ai.smithery/<account>-<server>` at
+`https://server.smithery.ai/@<account>/<server>/mcp`. N and H passed, because the namespace and the
+host are both Smithery's, so they were `first-party` relative to `smithery.ai`: the mistake of
+`*.workers.dev` with the account in the path. The overlay lists the host (Definitions, Path account;
+the evidence is in its entry). The reason is `platform-account`, not a new value: it already says
+that the namespace and host fit and that the account does not say who holds the server, which is the
+whole of this case, and a client that counts or filters by it needs no change. One entry covers one
+host under one namespace, because only the platform can publish there; nothing is inferred from the
+shape of a URL.
+
+A path account is not an account to R: its issuer is compared by registrable domain as before, so a
+token from another account on the same host would pass R (`sameDomain`). It makes no remote
+`first-party`, since the account is not bound either way.
+
+Judged on the registry and readings of run 48164648770 (feed of 2026-12-08 21:28Z, 62,768 remotes):
+198 remotes, all active `ai.smithery`, moved from `first-party` to `unconfirmed`
+(`platform-account`): `first-party` 29,642 to 29,444, `unconfirmed` 29,765 to 29,963,
+`platform-account` 728 to 926. `warning` (2,795) and `third-party` (566) are the same, no fact
+changed, and no remote of an overlay organisation changed. Of the other 16 `ai.smithery` remotes, 7
+are on Smithery's own accounts and stay `first-party`, 8 are `third-party` and 1 is deleted.
+
 ## Readings
 
 **Which remotes are read.** A remote is read when its server is `active`, its type is
@@ -259,7 +308,8 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
   readings of a host.
 - A remote that was never read is due; a read one is due again by class: those of an overlay
   organisation daily, first-party candidates (N and H pass and the host is not a platform account)
-  weekly, the rest monthly.
+  weekly, the rest monthly. The schedule looks at the host only: a path account (Definitions) is
+  read as a candidate is, though no reading makes the namespace bind it.
 - A run takes the due remotes in this order, and fills each host's limit in it: those of an overlay
   organisation (never-read first, then oldest); then every never-read remote, candidates before the
   rest; then the other re-reads, candidates before the rest, oldest first (#41: with class before
@@ -417,6 +467,26 @@ proposes: it changes no tier or fact, and a person adds a platform to `sharedPla
 evidence that it hands out subdomains to unrelated people. One publisher with a namespace per
 subdomain counts as many, and so do unrelated publishers who share one host (a gateway), so the
 count alone is not evidence.
+
+*Namespace review.* A platform that publishes other people's servers under its own namespace is
+treated as one only once it is listed (Definitions, Path account), so every run also writes, outside
+the feed, `namespace-review.json`: each namespace that is not `io.github.*` and has at least **20**
+`active` servers, the most servers first. It is not a list of candidates for anything: one operator
+that makes many servers of its own is `first-party` relative to itself, rightly, and looks much the
+same here. Each item has
+
+| Field | What |
+|---|---|
+| `namespace` | The namespace, in lower case. |
+| `servers`, `remotes` | Its active servers and their `streamable-http` remotes. |
+| `tiers` | The remotes by tier. |
+| `hosts`, `topHosts` | The number of distinct hosts, and up to five with the most remotes, as `{host, remotes}`. A host with a variable is not counted. |
+| `firstSegments` | The number of distinct first path segments. Many on one host can be one path per publisher, or one per product. |
+| `accountPaths` | Per-user path shapes (the path divided at the slashes as written, each segment then percent-decoded), as `{marker, remotes, accounts, sample}`: `marker` is `@` for a segment `@<account>`, else `/s/`, `/u/`, `/user/`, `/users/`, `/account/`, `/accounts/`, `/t/`, `/tenant/`, `/tenants/`, `/org/`, `/orgs/`, `/workspace/` or `/workspaces/` followed by a further segment; a remote counts under the first one in its path. `accounts` is the number of distinct values after it, ignoring case, and `sample` one URL, redacted as in the feed (redacted ids count as one account). Empty when no remote has one. |
+
+The daily run shows the first 30 in its step summary and keeps the file in its artifact. It changes
+no tier or fact and adds nothing to the overlay: a person reads it, and lists a platform only with
+dated evidence that it publishes other people's servers there.
 
 *Why 5*, measured on the feed of 2026-12-07 (59,817 servers, `/v0/catalog/`):
 
@@ -887,6 +957,9 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Counting accounts named in the path (spec `0.17-draft`) changed values, not fields: such remotes
+are `unconfirmed` (`platform-account`) and have no `relativeTo`. `schemaVersion` stays 3.
 
 Adding `/v0/history-backfill.json` (spec `0.16-draft`) added a file and the optional row field
 `statusAssumed`, and changed no fact or tier, so `schemaVersion` stays 3.
