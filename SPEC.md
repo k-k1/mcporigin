@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.21-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.22-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -1273,7 +1273,7 @@ values: a remote of an integrator's namespace is `third-party` (or `warning`) in
 or `unconfirmed`, and has no `relativeTo`. `schemaVersion` stays 3. A client that checks C's `match`
 against a closed list needs the new value.
 
-Listing a platform whose first segment names a listing (spec `0.21-draft`, which follows `0.20-draft`)
+Listing a platform whose first segment names a listing (spec `0.22-draft`, which follows `0.21-draft`)
 allowed an `own` item of a `pathAccount` entry to be a plain segment without `@` and `/`, in the
 overlay, outside the feed, and changed values: the remotes of `com.jojapi` that are not its own are
 `unconfirmed` (`platform-account`) instead of `first-party`, and have no `relativeTo`. `schemaVersion`
