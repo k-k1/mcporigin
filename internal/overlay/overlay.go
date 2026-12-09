@@ -66,7 +66,8 @@ type IdentityProvider struct {
 // URL's path. Its Own are the accounts it keeps ("@smithery"), or, when Prefix is set, the plain
 // account segments after that prefix ("yomitasu-jp" in /s/yomitasu-jp/mcp). A segment that is no
 // account but names a listing is written as it is ("joj-image-search" in mcp.jojapi.com/<slug>),
-// and OwnRoot is the platform's own server at the root.
+// and OwnRoot is the platform's own server at the root. With Exact, an own URL ends at its account or
+// listing (one final slash allowed): nothing is below it, because the platform serves nothing there.
 type SharedPlatform struct {
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`
@@ -74,6 +75,7 @@ type SharedPlatform struct {
 	Namespace string     `json:"namespace,omitempty"`
 	Host      string     `json:"host,omitempty"`
 	Prefix    string     `json:"prefix,omitempty"`
+	Exact     bool       `json:"exact,omitempty"`
 	Own       []string   `json:"own,omitempty"`
 	Kind      string     `json:"kind,omitempty"`
 	Evidence  []Evidence `json:"evidence"`
@@ -159,6 +161,15 @@ func checkExplicitPrefix(b []byte) error {
 			var s string
 			if k != "prefix" || json.Unmarshal(v, &s) != nil || s == "" || string(v) == "null" {
 				return fmt.Errorf("shared platform %s: %q is not a prefix written as a non-empty string", string(p["id"]), k)
+			}
+		}
+		for k, v := range p {
+			var b bool
+			if strings.EqualFold(k, "exact") && (k != "exact" || json.Unmarshal(v, &b) != nil || string(v) == "null") {
+				return fmt.Errorf("shared platform %s: %q is not exact written as true or false", string(p["id"]), k)
+			}
+			if k == "exact" && string(p["kind"]) != `"`+KindPathAccount+`"` {
+				return fmt.Errorf("shared platform %s: exact is for kind %q", string(p["id"]), KindPathAccount)
 			}
 		}
 	}
@@ -271,8 +282,8 @@ func (o *Overlay) indexPlatforms() error {
 		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
 			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
 		}
-		if p.Namespace != "" || p.Host != "" || p.Prefix != "" {
-			return fmt.Errorf("shared platform %s: namespace, host and prefix are for kind %q", p.ID, KindPathAccount)
+		if p.Namespace != "" || p.Host != "" || p.Prefix != "" || p.Exact {
+			return fmt.Errorf("shared platform %s: namespace, host, prefix and exact are for kind %q", p.ID, KindPathAccount)
 		}
 		for _, d := range p.Domains {
 			d = strings.ToLower(d)
@@ -319,7 +330,8 @@ func (o *Overlay) indexPlatforms() error {
 // indexPathPlatform indexes and checks a KindPathAccount platform. Its host is a name below a
 // public suffix, never one, within its namespace's domain (or no namespace could bind a remote
 // there, and the entry would never apply) and on no organisation's domain, whose servers O binds
-// whatever the path says. Its own accounts are single path segments starting with "@".
+// whatever the path says. Its own are OwnRoot or single plain path segments: an account, "@<account>"
+// or, after a prefix, "<account>" (which does not start with "@"), or a listing's slug.
 func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
 	if len(p.Domains) > 0 {
 		return fmt.Errorf("a %s platform has a namespace and a host, not domains", KindPathAccount)
@@ -521,7 +533,7 @@ func ownURL(p *SharedPlatform, raw string) bool {
 		}
 		segments = segments[1:]
 	}
-	return slices.Contains(p.Own, segments[0])
+	return slices.Contains(p.Own, segments[0]) && (!p.Exact || len(segments) == 1)
 }
 
 // plainPathSegment is a plainSegment that is not a dot segment.

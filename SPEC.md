@@ -77,9 +77,13 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   names a listing and not an account (`https://mcp.jojapi.com/<api-slug>`, where the slug names an API
   that any publisher can own) writes its own listings as plain segments (`joj-image-search`); an
   `own` account that does not start with `@` is the same exact segment, and the platform is no
-  different otherwise. `own` can also hold `/`, the platform's own server that names no account: the
-  host's root (`https://mcp.jojapi.com` or with the slash) and, with a `prefix`, the prefix alone
-  (`https://jojapi.com/mcp`). A remote is a path account when the namespace
+  different otherwise. `own` can also hold `/`, the platform's own server that names no account, and
+  only that: without a `prefix` the host's root alone (`https://mcp.jojapi.com`, or with the slash),
+  with one the prefix alone (`https://jojapi.com/mcp`, or with the slash). It makes no other URL own,
+  and a URL with an account first, or anything after the root or the prefix, is not covered by it.
+  An entry with `exact` set to `true` (JoJ's two) keeps nothing below an own account or listing: the
+  documentation names one path shape for a listing, so `https://mcp.jojapi.com/joj-image-search/x` is
+  not JoJ's. Without `exact`, what is below an own account is its own too (`@smithery/x/mcp`). A remote is a path account when the namespace
   domain D of its entry is the platform's namespace's domain or below it, its URL's host is the
   platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
   the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
@@ -95,9 +99,10 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   `host` exactly, with no userinfo, port or other spelling; then one of `own` exactly, case included,
   as the first segment (with a `prefix`: the `prefix` exactly, case included, as the first segment
   and one of `own` as the second, so a path that stops at the prefix, or has the account first, is
-  a path account, unless `own` lists `/`); then further segments, if any, and at most one final slash.
-  `/` is own only as nothing at all after the host (and the prefix), or one slash: no query, fragment,
-  userinfo, port or other spelling of the host, and no second slash. Each segment is
+  a path account, unless `own` lists `/` and nothing follows the prefix but a final slash); then further
+  segments, if any (none with `exact`), and at most one final slash. `/` is own only as nothing at all
+  after the host (and the prefix), or one slash: no query, fragment, userinfo, port or other spelling
+  of the host, and no second slash. Each segment is
   made of ASCII letters, digits and `-._~@` and is not `.` or `..`, so no escape, backslash, space,
   control character, template or empty segment; and there is no query and no fragment. Anything else
   is a path account. The remote's registrable domain is unchanged, and with it H, R, O, C and L:
@@ -107,7 +112,7 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   The overlay is refused when a `pathAccount` entry has `domains`; when its `host` is not a host
   name below a public suffix, is not within its namespace's domain, or is on an organisation's
   domain; when an `own` item is not `/` or one plain segment (`@` alone and a dot segment are not
-  one; with a `prefix`, it does not start with `@` either); when a `prefix` is not one plain segment that does not
+  one; with a `prefix`, it does not start with `@` either); when `exact` is set on a platform of another kind or is not a boolean; when a `prefix` is not one plain segment that does not
   start with `@`, or is set on a platform of another kind; and when two entries list one host.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
@@ -443,8 +448,10 @@ The overlay lists JoJ as a `pathAccount` platform: the listing slug is the accou
 rest: a host-level platform (a `sharedPlatforms` entry with `domains`) cannot tell JoJ's own listing
 from a customer's, since both are `mcp.jojapi.com`, and would also change the registrable domain and
 with it H, O, C and L; the path form changes only whether the namespace binds the remote. What it
-added to the form is that `own` may be a plain segment, without `@` (a listing's slug), and `/`, the
-server that names no account. Two entries cover the two hosts (`jojapi`, with `own` `/` and
+added to the form is that `own` may be a plain segment, without `@` (a listing's slug), `/`, the
+server that names no account (the root, or the prefix alone), and `exact`, which keeps nothing below
+an own listing: the documentation names one path, `/{api-slug}`, so `mcp.jojapi.com/joj-image-search/x`
+is not JoJ's (Smithery's and Yomitasu's entries do not set it, and keep what is below their accounts). Two entries cover the two hosts (`jojapi`, with `own` `/` and
 `joj-image-search`, and `jojapi-alias`, host `jojapi.com`, prefix `mcp`, the same `own`); no Registry
 entry uses the alias, which is listed so that one would not be `first-party` by its host alone, and
 `www.`, a port, userinfo, another case, an escape, a dot segment, a query, a fragment and the other
@@ -465,13 +472,15 @@ JoJ's. `unconfirmed` says no more than that: a listing may be its publisher's ow
 re-seller's.
 
 Judged on the inputs of that run (spec `0.20-draft`, 61,491 servers, 63,036 remotes; the archive's
-public form, which reproduces the published tier, `unconfirmedBy`, `relativeTo` and fact results of all 63,036 remotes with `main`'s
-rules and overlay, 0 differences), 42 remotes, all active `com.jojapi`, move from `first-party` to
-`unconfirmed` (`platform-account`): `first-party` 28,978 to 28,936, `unconfirmed` 27,710 to 27,752,
-`platform-account` 958 to 1,000; `third-party` (3,542) and `warning` (2,806) are the same. Of the 49,
-42 are `unconfirmed`, 5 stay `third-party` (C `term`: Cloudflare 2, Google 3) and 2 stay `first-party`
-(`joj-image-search` and `marketplace`). No fact changed and no remote of an overlay organisation
-changed.
+public form, which with the rules and overlay of `0.20-draft` reproduces the published tier,
+`unconfirmedBy`, `relativeTo` and fact results of all 63,036 remotes, 0 differences), with `main` after
+the integrators `ai.sprites` and `com.hasdata` (`0.21-draft`, 38 remotes already `third-party` in both
+columns) and with this entry, 42 remotes, all active `com.jojapi`, move from `first-party` to
+`unconfirmed` (`platform-account`): `first-party` 28,940 to 28,898, `unconfirmed` 27,710 to 27,752,
+`platform-account` 958 to 1,000; `third-party` (3,580) and `warning` (2,806) are the same. Of the 49,
+42 are `unconfirmed`, 5 stay `third-party` (C `term`: Cloudflare 2, Google 3, because a failing C is
+decided before the platform account) and 2 stay `first-party` (`joj-image-search` and `marketplace`).
+No fact changed and no remote of an overlay organisation changed.
 
 ## Readings
 
@@ -1274,10 +1283,11 @@ or `unconfirmed`, and has no `relativeTo`. `schemaVersion` stays 3. A client tha
 against a closed list needs the new value.
 
 Listing a platform whose first segment names a listing (spec `0.22-draft`, which follows `0.21-draft`)
-allowed an `own` item of a `pathAccount` entry to be a plain segment without `@` and `/`, in the
-overlay, outside the feed, and changed values: the remotes of `com.jojapi` that are not its own are
-`unconfirmed` (`platform-account`) instead of `first-party`, and have no `relativeTo`. `schemaVersion`
-stays 3.
+allowed an `own` item of a `pathAccount` entry to be a plain segment without `@` or `/` (the root, or the
+prefix alone), and added the optional entry field `exact`, in the overlay, outside the feed. It changed
+values: the 42 remotes of `com.jojapi` that are not its own and do not fail C are `unconfirmed`
+(`platform-account`) instead of `first-party`, and have no `relativeTo`; the 5 that fail C stay
+`third-party`. `schemaVersion` stays 3.
 
 Declaring a segment before the account of a path-account platform (spec `0.20-draft`, which follows
 `0.19-draft`) added the optional entry field `prefix` to the overlay, outside the feed, and changed

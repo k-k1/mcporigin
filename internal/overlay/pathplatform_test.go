@@ -39,6 +39,7 @@ func TestPathPlatformEntries(t *testing.T) {
 		"own empty":                     {with(func(p *SharedPlatform) { p.Own = []string{""} })},
 		"own a root with a path":        {with(func(p *SharedPlatform) { p.Own = []string{"/a"} })},
 		"own a root twice":              {with(func(p *SharedPlatform) { p.Own = []string{"//"} })},
+		"exact on a domain platform":    {{ID: "x", Domains: []string{"x.ai"}, Exact: true}},
 		"own with a slash":              {with(func(p *SharedPlatform) { p.Own = []string{"@a/b"} })},
 		"own with an escape":            {with(func(p *SharedPlatform) { p.Own = []string{"@a%2f"} })},
 		"prefix and own with @":         {with(func(p *SharedPlatform) { p.Prefix = "s" })},
@@ -178,6 +179,21 @@ func TestPathAccountPrefix(t *testing.T) {
 			t.Errorf("%q: path account %v, want %v", u, got, want)
 		}
 	}
+	// Without exact, what is below an own account is its own (as for Yomitasu's /s/yomitasu-jp/mcp), and
+	// with it, nothing is.
+	o2 := &Overlay{SharedPlatforms: []SharedPlatform{
+		{ID: "e", Kind: KindPathAccount, Namespace: "jp.exact", Host: "mcp.exact.jp", Prefix: "s", Exact: true, Own: []string{"own"}},
+	}}
+	if err := o2.index(); err != nil {
+		t.Fatal(err)
+	}
+	for u, want := range map[string]bool{
+		"https://mcp.exact.jp/s/own": false, "https://mcp.exact.jp/s/own/": false, "https://mcp.exact.jp/s/own/mcp": true, "https://mcp.exact.jp/s/own//": true,
+	} {
+		if got := o2.PathAccount("exact.jp", "mcp.exact.jp", u); got != want {
+			t.Errorf("exact %q: path account %v, want %v", u, got, want)
+		}
+	}
 	// A platform without a prefix does not take the prefix form for an own account, nor the reverse.
 	for u, want := range map[string]bool{
 		"https://server.other.ai/@other/x": false, "https://server.other.ai/s/@other/x": true, "https://server.other.ai/other/x": true,
@@ -206,6 +222,14 @@ func TestPathPlatformJSON(t *testing.T) {
 	}{
 		{base, true},
 		{base + `,"own":["@a"]`, true},
+		{base + `,"exact":true,"own":["a"]`, true},
+		{base + `,"exact":false`, true},
+		{base + `,"exact":null`, false},
+		{base + `,"exact":"true"`, false},
+		{base + `,"Exact":true`, false},
+		{base + `,"EXACT":false`, false},
+		{`"domains":["platform.ai"],"exact":true`, false},
+		{`"domains":["platform.ai"],"exact":false`, false},
 		{base + `,"own":["a","@b","/","c.d_e~f-g","a@b"]`, true},
 		{base + `,"prefix":"s","own":["/","a"]`, true},
 		{base + `,"own":["@"]`, false},
@@ -269,8 +293,8 @@ func TestPathPlatformJSON(t *testing.T) {
 // root gateway are plain, and every other spelling is an account's.
 func TestPathAccountListing(t *testing.T) {
 	o := &Overlay{SharedPlatforms: []SharedPlatform{
-		{ID: "a", Kind: KindPathAccount, Namespace: "com.platform", Host: "mcp.platform.com", Own: []string{"/", "mine"}},
-		{ID: "b", Kind: KindPathAccount, Namespace: "com.platform", Host: "platform.com", Prefix: "mcp", Own: []string{"/", "mine"}},
+		{ID: "a", Kind: KindPathAccount, Namespace: "com.platform", Host: "mcp.platform.com", Exact: true, Own: []string{"/", "mine"}},
+		{ID: "b", Kind: KindPathAccount, Namespace: "com.platform", Host: "platform.com", Prefix: "mcp", Exact: true, Own: []string{"/", "mine"}},
 		{ID: "c", Kind: KindPathAccount, Namespace: "ai.other", Host: "server.other.ai", Own: []string{"@other"}},
 	}}
 	if err := o.index(); err != nil {
@@ -279,8 +303,10 @@ func TestPathAccountListing(t *testing.T) {
 	const h, a = "https://mcp.platform.com", "https://platform.com/mcp"
 	for u, want := range map[string]bool{
 		// Own: the listing, with and without a further path and a final slash, and the root gateway.
-		h + "/mine": false, h + "/mine/": false, h + "/mine/mcp": false, h: false, h + "/": false,
+		h + "/mine": false, h + "/mine/": false, h: false, h + "/": false,
 		a + "/mine": false, a + "/mine/": false, a: false, a + "/": false,
+		// Exact: nothing below the own listing is its own, at either host.
+		h + "/mine/mcp": true, h + "/mine/other": true, h + "/mine/a/b": true, a + "/mine/other": true, a + "/mine/mcp": true, a + "/mine/a/b": true,
 		// Another listing, and the own listing in another spelling.
 		h + "/other": true, h + "/mine2": true, h + "/Mine": true, h + "/mine%2f": true, h + "/%6dine": true,
 		h + "/x/mine": true, h + "//mine": true, h + "/mine//": true, h + "/mine/..": true, h + "/./mine": true,

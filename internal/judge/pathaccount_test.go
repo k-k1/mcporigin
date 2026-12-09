@@ -218,6 +218,9 @@ func TestPathAccountListing(t *testing.T) {
 	for _, u := range []string{
 		host + "/Joj-image-search", host + "/JOJ-IMAGE-SEARCH", host + "/joj-image-search-2", host + "/joj-image-searc", host + "/joj-image-search.evil",
 		host + "/%6aoj-image-search", host + "/joj%2Dimage-search", host + "/joj-image-search%2f..%2fsimilarweb", host + `/joj-image-search\..\similarweb`,
+		// Nothing below the own listing is its own: the documentation names one path, /{api-slug}.
+		host + "/joj-image-search/similarweb", host + "/joj-image-search/mcp", host + "/joj-image-search/a/b", "https://jojapi.com/mcp/joj-image-search/similarweb",
+		"https://jojapi.com/mcp/joj-image-search/mcp", "https://jojapi.com/mcp/joj-image-search/a/b",
 		host + "/x/joj-image-search", host + "/joj-image-search/../similarweb", host + "/similarweb/../joj-image-search", host + "/./joj-image-search",
 		host + "/joj-image-search/..", host + "/joj-image-search/%2e%2E/similarweb", host + "//joj-image-search", host + "/joj-image-search//",
 		host + "/joj-image-search/x y", host + "/joj-image-search/{x}", host + "/joj-image-search?a=1", host + "/joj-image-search?", host + "/joj-image-search#a",

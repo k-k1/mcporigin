@@ -1059,6 +1059,7 @@
         "/",
         "joj-image-search"
       ],
+      "exact": true,
       "evidence": [
         {
           "date": "2026-12-09",
@@ -1084,6 +1085,11 @@
           "date": "2026-12-09",
           "note": "Own root gateway: https://mcp.jojapi.com, the marketplace discovery server (tools search_apis, get_api, get_endpoint and call_endpoint over the whole catalog), is the operator's product. Its home page gives it as the connector for the marketplace itself (claude mcp add --transport http jojapi https://mcp.jojapi.com), and the Registry entry com.jojapi/marketplace names jojapi.com as its website.",
           "url": "https://jojapi.com/"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "exact: the documentation names one path shape, /{api-slug}, for an API and none below it, so an own listing ends at its slug (one final slash allowed) and a path below it is not own.",
+          "url": "https://docs.jojapi.com/consumers/mcp"
         }
       ]
     },
@@ -1098,6 +1104,7 @@
         "/",
         "joj-image-search"
       ],
+      "exact": true,
       "evidence": [
         {
           "date": "2026-12-09",
@@ -1112,6 +1119,11 @@
         {
           "date": "2026-12-09",
           "note": "The same servers are served at the operator's main host under /mcp: https://jojapi.com/mcp is the discovery server and https://jojapi.com/mcp/{api-slug} one API. No Registry entry uses the alias today; it is listed so that one that did would not be first-party by its host alone. Own: the same listing and root gateway as at mcp.jojapi.com.",
+          "url": "https://docs.jojapi.com/consumers/mcp"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "exact: the documentation names https://jojapi.com/mcp/{api-slug} for an API and none below it, so an own listing ends at its slug (one final slash allowed) and a path below it is not own.",
           "url": "https://docs.jojapi.com/consumers/mcp"
         }
       ]
