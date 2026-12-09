@@ -115,7 +115,18 @@ func TestSnapshotIsSealedListedAndKeptApartFromTheRuns(t *testing.T) {
 	if d := Compare(first, second); d != (Diff{Changed: 1}) {
 		t.Errorf("diff %v", d)
 	}
-	// Not an older one, and not with another key.
+	// Not an older one, and not with another key (the runs' index has this one too).
+	other := bytes.Repeat([]byte{1}, KeySize)
+	if _, err := PutSnapshot(ctx, Dir(t.TempDir()), second, other, false); err != nil {
+		t.Errorf("a new bucket: %v", err)
+	}
+	fresh := Dir(t.TempDir())
+	if err := Add(ctx, fresh, FormRaw, run, []byte("first"), KeyID(snapKey)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PutSnapshot(ctx, fresh, second, other, false); err == nil || !strings.Contains(err.Error(), "key") {
+		t.Errorf("a first snapshot under another key than the runs': %v", err)
+	}
 	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-08T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, true); err == nil {
 		t.Error("an older snapshot was listed as the newest")
 	}

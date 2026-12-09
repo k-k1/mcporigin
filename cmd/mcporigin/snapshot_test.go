@@ -25,7 +25,8 @@ func TestSnapshotThroughTheRawBucket(t *testing.T) {
 	archiveEndpoint = func(string) string { return server.URL }
 
 	// The runs' index is there already, and has to stay as it is.
-	runIndex := []byte(`{"archiveVersion":1,"form":"raw","runs":[]}`)
+	key, _ := archive.ParseKey(testRawKey)
+	runIndex := []byte(`{"archiveVersion":1,"form":"raw","keyId":"` + archive.KeyID(key) + `","runs":[]}`)
 	buckets.objects[rawPath+"index.json"] = runIndex
 
 	env := fullEnv()

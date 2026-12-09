@@ -203,6 +203,20 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 		return SnapshotEntry{}, err
 	}
 	keyID := KeyID(key)
+	// One key for the whole raw bucket: the runs' index, if there is one, names the same.
+	switch b, err := s.Get(ctx, IndexKey); {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return SnapshotEntry{}, fmt.Errorf("%s: %w", IndexKey, err)
+	default:
+		runs, err := parseIndex(b)
+		if err != nil {
+			return SnapshotEntry{}, err
+		}
+		if runs.KeyID != keyID {
+			return SnapshotEntry{}, errors.New("the raw key is not the one this archive is sealed with: nothing is written (README, Archive)")
+		}
+	}
 
 	for range indexAttempts {
 		b, version, err := s.GetVersion(ctx, SnapshotIndexKey)

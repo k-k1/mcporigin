@@ -1247,7 +1247,7 @@ which the backfill is made. It is not a run's input and has an index of its own,
 the runs' `index.json` and `runs/` are neither read nor changed by it, and `archiveVersion` is not
 affected. It is in the raw form only: it holds the Registry's URLs as they are, so it is sealed as
 every raw object is (Encryption; the manifest has the same `keyId`, and a write or a read with
-another key is refused), written with `Cache-Control: private, no-store`, and never published, in
+another key than the manifest's or the runs' index's is refused), written with `Cache-Control: private, no-store`, and never published, in
 any form. No public form is made.
 
 The manifest is `{snapshotVersion, keyId, snapshots}`, with `snapshotVersion` 1 and `snapshots`

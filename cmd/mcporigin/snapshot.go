@@ -144,10 +144,12 @@ func snapshotPut(ctx context.Context, getenv func(string) string, w io.Writer, a
 	if err != nil {
 		return fmt.Errorf("%s: %w", *file, err)
 	}
+	// What the new one changes, for whoever reads the log. A current one that cannot be read does
+	// not stop an update: it may be the reason for it.
 	if prev, _, err := archive.CurrentSnapshot(ctx, store, key); err == nil {
 		fmt.Fprintf(w, "snapshot: against the current one: %s\n", archive.Compare(prev, snap))
 	} else if !errors.Is(err, archive.ErrNoSnapshot) {
-		return err
+		fmt.Fprintf(w, "::warning::snapshot: the current snapshot cannot be compared: %v\n", err)
 	}
 	e, err := archive.PutSnapshot(ctx, store, snap, key, *update)
 	if err != nil {
