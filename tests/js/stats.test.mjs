@@ -85,6 +85,40 @@ test("the registry's counts take the backfill over the recovered days", () => {
   assert.equal(registryRows(rows, []).length, 3);
 });
 
+test("the registry's counts leave out appended rows of older rules where the backfill has the day", () => {
+  const rows = parseHistory(series(5, (i) => (i < 2 ? "0.14-draft" : "0.22-draft")));
+  // The backfill's days run to the one before the newest row's, under the rules of its last row.
+  const earlier = Array.from({ length: 5 }, (_, i) => ({ time: rows[0].time - DAY + i * DAY, spec: "0.22-draft" }));
+  const cut = registryRows(rows, earlier);
+  assert.equal(cut.length, 3 + 3); // three backfilled days, then the appended rows from the first of today's rules
+  assert.ok(cut.every((r) => r.spec === "0.22-draft"));
+  assert.deepEqual(specChanges(registryRows(rows, earlier)), []);
+  // As published nothing is left out, and the change is marked.
+  assert.equal(registryRows(rows, earlier, true).length, 1 + 5);
+  assert.deepEqual(specChanges(registryRows(rows, earlier, true)).map((c) => c.to), ["0.14-draft", "0.22-draft"]);
+  // Backfill of other rules, or one that stops short: the appended rows begin where they did, marked.
+  const old = earlier.map((r) => ({ ...r, spec: "0.16-draft" }));
+  assert.deepEqual(registryRows(rows, old).map((r) => r.time), [...old.filter((r) => r.time < rows[0].time), ...rows].map((r) => r.time));
+  assert.deepEqual(specChanges(registryRows(rows, old)).map((c) => c.to), ["0.14-draft", "0.22-draft"]);
+  assert.equal(registryRows(rows, earlier.slice(0, 1)).length, 1 + 5);
+});
+
+test("an appended row of older rules goes only where the backfill has its UTC day", () => {
+  const at = (iso, spec) => ({ at: iso, time: Date.parse(iso), spec });
+  // The backfill's last day is 12-08 17:38; the next appended rows are early on 12-09 (old rules,
+  // no backfill for that day), then later the same day by the backfill's rules.
+  const earlier = [at("2026-12-07T17:38:00Z", "0.22-draft"), at("2026-12-08T17:38:00Z", "0.22-draft")];
+  const rows = [
+    at("2026-12-08T17:38:17Z", "0.14-draft"), // the backfill has 12-08
+    at("2026-12-08T20:56:12Z", "0.15-draft"), // and again, a second one of the same day
+    at("2026-12-09T05:18:00Z", "0.19-draft"), // 12-09 has none: stays, marked
+    at("2026-12-09T18:00:00Z", "0.22-draft"),
+  ];
+  const out = registryRows(rows, earlier);
+  assert.deepEqual(out.map((r) => r.at), [earlier[0].at, earlier[1].at, rows[2].at, rows[3].at]);
+  assert.deepEqual(specChanges(out).map((c) => c.to), ["0.19-draft", "0.22-draft"]);
+});
+
 test("today's rules take the recomputed rows, and the published ones where there are none", () => {
   const published = parseHistory(series(5, (i) => (i < 1 ? "0.14-draft" : "0.16-draft")));
   const data = series(3, () => "0.17-draft");

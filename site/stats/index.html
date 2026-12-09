@@ -45,7 +45,7 @@
 
   <section aria-labelledby="registry">
     <h2 id="registry">Registry entries</h2>
-    <p>Counts that need no reading. The days before the series began were put together afterwards, one a day, from the publication date the Registry keeps for each version (<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>), and are counted by today's rules. Their statuses are partly assumed, and what has since been removed altogether is not there.</p>
+    <p>Counts that need no reading. The days before the series began were put together afterwards, one a day, from the publication date the Registry keeps for each version (<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>), and are counted again, from the Registry's dates, with the specVersion and the overlay (by its SHA-256) recorded in the file, whenever either changes. They are not the rows as published. Their statuses are partly assumed, and what has since been removed altogether is not there. In "Today's rules", appended rows are replaced by them only until the first appended row of the backfill's specVersion, and only for a UTC day the backfill has a row of; any other appended row stays, and a line marks where specVersion differs. "As published" shows every appended row at its published value, and the part from the backfill stays as counted again. A specVersion is the same for rows that can still have another overlay.</p>
     <div data-chart="registry"></div>
   </section>
 

@@ -1555,6 +1555,7 @@
         "generatedAt": {"$ref": "#/$defs/time"},
         "specVersion": {"type": "string", "minLength": 1},
         "overlayCommit": {"type": "string"},
+        "overlaySha256": {"description": "The overlay's SHA-256, in a backfilled row.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
         "servers": {"$ref": "#/$defs/statusCounts"},
         "remotes": {"$ref": "#/$defs/statusCounts"},
         "active": {

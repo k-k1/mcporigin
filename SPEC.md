@@ -1079,17 +1079,35 @@ a run adds those the published series lacks, at the place of their time, and cha
 `mcporigin history --from <directory of the published files> --run-id <run>` makes such a row.
 
 **Backfill.** `/v0/history-backfill.json` is a series of its own, one row a day at 17:38 UTC from the
-first version in the Registry up to the day before the first appended row, with `source` `backfill`. It says what
-the rules of its `specVersion` and the overlay of its `overlayCommit` make of the Registry as it then
-was, not what any feed said, and it may be made again. The state of a day is put together from every
-version's `publishedAt`: of each server, the Registry's latest version if it was published by then,
-else the newest that was. A status set after the day (`statusChangedAt`) says nothing of the one
-before, which is taken to have been `active`; `statusAssumed` counts those servers. What a publisher
-or the Registry has removed altogether is not there. Only what needs no reading is counted:
-`servers`, `remotes` and the facts `N`, `H`, `C`, `L` and `S`. `active.tiers`, `unconfirmedBy`,
-`auth`, `oauth`, `read` and `notRead` are `null`, never estimated, and there are no `R` and `O`.
-The days that also have a recovered row are in both series, there as the feed said and here by one
-set of rules; the statistics page charts these counts from the backfill and the appended rows.
+first version in the Registry up to the first appended row (the last day before it), with `source` `backfill`. It says what the rules of its `specVersion` and the overlay of its
+`overlayCommit` make of the Registry as it then was, not what any feed said. `overlaySha256` is the overlay's hash. The state of a day is
+put together from every version's `publishedAt`: of each server, the Registry's latest version if it
+was published by then, else the newest that was. A status set after the day (`statusChangedAt`) says
+nothing of the one before, which is taken to have been `active`; `statusAssumed` counts those
+servers. What a publisher or the Registry has removed altogether is not there. Only what needs no
+reading is counted: `servers`, `remotes` and the facts `N`, `H`, `C`, `L` and `S`. `active.tiers`,
+`unconfirmedBy`, `auth`, `oauth`, `read` and `notRead` are `null`, never estimated, and there are no
+`R` and `O`. The days that also have an appended or recovered row are in both series, there as the
+feed said and here by one set of rules.
+
+**When it is made again.** The file is kept in the repository (`history/backfill.json`) and every
+run publishes it as it is. It is made again whenever the `specVersion` or the overlay changes, in the
+same change: `overlaySha256` of each row is the overlay's SHA-256, and a check (`mcporigin backfill
+--check`, run by the tests) fails when any row has another `specVersion` or overlay than the ones
+in the repository; the hash is of the file's bytes, so a change of whitespace counts too. The run's Registry sync holds only the latest version of each server, with no
+`publishedAt`, and every version is some 340,000 entries (3,400 pages, about 22 minutes), so the run
+does not walk them; `mcporigin versions` does, by hand. Its file holds the Registry's URLs as they
+are and is never committed. A backfill made again may give a day a different row, for a version the
+Registry has since removed or a status it has since set.
+The statistics page charts the registry's counts from the backfill and then the appended rows. The
+backfill is counted again with the `specVersion` and overlay recorded in its rows, not as published.
+In the series of today's rules, an appended row of another `specVersion` is replaced by the backfill
+only before the first appended row of the backfill's `specVersion`, and only where the backfill has
+a row of its UTC day; every other appended row stays, and the change of `specVersion` is marked as
+any other. In the series as published, the page keeps every appended row at its published value
+(this is not the recovered rows, which the registry's charts leave out in both), and the part from
+the backfill stays as counted again. Rows are told apart by `specVersion`: the same one can come
+with another overlay.
 
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says

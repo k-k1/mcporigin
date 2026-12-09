@@ -6,6 +6,8 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const DAY = 86400000;
+
 const fact = (r, letter, result) => r.active?.facts?.[letter]?.[result];
 
 export const GROUPS = {
@@ -40,12 +42,26 @@ export function parseHistory(data, source = "run") {
 
 /** registryRows are the rows of the registry's counts, which reach back to its first day: the
  * backfill, then the appended rows. The recovered rows were judged by old rules, which the backfill
- * of the same days is not, and would show as steps the Registry never took. */
-export function registryRows(rows, earlier) {
+ * of the same days is not, and would show as steps the Registry never took.
+ *
+ * The backfill is made by the specVersion of its last row (SPEC.md, History: backfill). An appended
+ * row of another specVersion is left out only where the backfill has a row of its UTC day, and
+ * only before the first appended row of the backfill's specVersion, so that the chart has no step
+ * where only the rules changed. As published, nothing is left out. Where no appended row has that
+ * specVersion, or the backfill has not got the day, the appended row stays and the change of
+ * specVersion is marked. (The rules are told apart by specVersion: the same one can come with
+ * another overlay.) */
+export function registryRows(rows, earlier, asPublished = false) {
   const appended = rows.filter((r) => !r.recovered);
   if (!earlier.length) return rows;
-  const start = appended[0]?.time ?? Infinity;
-  return [...earlier.filter((r) => r.time < start), ...appended];
+  let kept = appended;
+  const same = asPublished ? undefined : appended.find((r) => r.spec === earlier.at(-1).spec);
+  if (same) {
+    const days = new Set(earlier.map((r) => Math.floor(r.time / DAY)));
+    kept = appended.filter((r) => r.time >= same.time || !days.has(Math.floor(r.time / DAY)));
+  }
+  const start = kept[0]?.time ?? Infinity;
+  return [...earlier.filter((r) => r.time < start), ...kept];
 }
 
 /** currentRows is the series under today's rules (SPEC.md, History: current rules): the recomputed
