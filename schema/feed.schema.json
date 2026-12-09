@@ -347,11 +347,16 @@
             "match": {
               "enum": [
                 "term",
-                "websiteUrl"
+                "websiteUrl",
+                "integrator"
               ]
             },
             "organisation": {
               "description": "An overlay organisation's id.",
+              "type": "string"
+            },
+            "integrator": {
+              "description": "An overlay integrator's id.",
               "type": "string"
             },
             "term": {

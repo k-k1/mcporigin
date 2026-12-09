@@ -116,6 +116,7 @@ export default {
     host: "ホスト",
     hostDomain: "ホストのドメイン",
     identityProvider: "ID プロバイダー",
+    integrator: "連携事業者",
     issuer: "認可サーバー",
     issuerDomain: "認可サーバーのドメイン",
     match: "一致の種類",

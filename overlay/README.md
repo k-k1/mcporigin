@@ -143,9 +143,34 @@ wrapper per service) runs them all and stays as it is. What it needs:
 - Every remote the entry changes, read in the pull request (`mcporigin judge` on `main` and with the
   entry).
 
+## A namespace that publishes servers for other companies' services
+
+Some namespaces publish hundreds of servers named after other companies' services, each one an
+unofficial wrapper (`dev.cotlet/123formbuilder`, "123FormBuilder MCP Server and API by Cotlet"). The
+publisher does run them, so they are `first-party` relative to its own domain unless the service is
+an organisation here. Add an `integrators` entry (`SPEC.md`, Integrators): every server of its
+namespace then fails C (`integrator`) and is `third-party`, except the names under `own`.
+
+Each daily run adds `namedAfterOthers` to the namespace review (`namespace-review.json`): how many
+servers carry no part of the namespace's label in their name or title, and how many titles end in
+"by <label>". It proposes only; nothing is applied. What an entry needs:
+
+- **Evidence**, dated: the title pattern, the operator's own page saying it is an independent or
+  unofficial service, and the share of its servers named after other services. A publisher of many
+  servers of its **own** products is no integrator (`software.brainiac`, `app.apick`,
+  `com.a2awire`): it is `first-party` relative to itself, rightly.
+- **`own`**: the server names that name the integrator itself (`cotlet` for `dev.cotlet/cotlet`),
+  written exactly. They are matched byte for byte, so a name that only looks the same
+  (`Cotlet`, `cot-let`, `cotIet`) is the integrator's, third-party. A missing one only makes the
+  integrator's own server third-party; a wrong one lets a wrapper through.
+- **Never a public suffix**, and not a GitHub account, an organisation's or a shared platform's
+  namespace: the loader refuses those.
+- Every remote the entry changes, read in the pull request (`mcporigin judge` on `main` and with the
+  entry): an organisation's remotes must not change.
+
 ## What the tests check
 
-`go test ./...` checks the file: organisations' registrable domains (or a zone of an organisation's domain), no
+`go test ./...` checks the file: integrators' namespaces, organisations' registrable domains (or a zone of an organisation's domain), no
 public suffix, evidence present, no domain or account in two entries, and the `own` and
 `userContent` rules.
 

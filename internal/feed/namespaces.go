@@ -3,10 +3,13 @@ package feed
 import (
 	"cmp"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/overlay"
 )
 
 // NamespaceMinServers is how many active servers put a namespace on the review list (SPEC.md,
@@ -37,6 +40,45 @@ type NamespaceReview struct {
 	// AccountPaths are the shapes of path that commonly name an account, the most remotes first;
 	// empty when no remote has one.
 	AccountPaths []AccountPath `json:"accountPaths"`
+	// NamedAfterOthers suggests an integrator (SPEC.md, Integrators): servers named after other
+	// services than the publisher.
+	NamedAfterOthers NamedAfterOthers `json:"namedAfterOthers"`
+}
+
+// NamedAfterOthers counts the active servers of a namespace that do not carry its own label in
+// their server part or title, and those whose title says "... by <label>", the form of a wrapper
+// that credits its operator. Sample is the first of the former by name, "name: title". It only
+// proposes: a person decides.
+type NamedAfterOthers struct {
+	Servers    int    `json:"servers"`
+	ByOperator int    `json:"byOperator"`
+	Sample     string `json:"sample,omitempty"`
+}
+
+// ownLabel is the label of a namespace's registrable domain ("cotlet" for dev.cotlet), in letters
+// and digits only, as the judge reads the domain: a shared platform of the overlay counts as a
+// suffix, so site.chatgpt.alice gives the account, "alice". "" when the namespace has no
+// registrable domain.
+func ownLabel(ov *overlay.Overlay, ns string) string {
+	d, _ := judge.NamespaceDomain(ns + "/")
+	reg := judge.Registrable(ov, d)
+	label, _, _ := strings.Cut(reg, ".")
+	return alnum(label)
+}
+
+// alnum keeps the letters and digits of s, lower case, so that "Cot-Let" and "cot_let" are one.
+func alnum(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// byOperatorRe matches a title that ends by crediting the label: "15Five MCP by usefulapi".
+func byOperatorRe(label string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\s+by\s+` + regexp.QuoteMeta(label) + `[\s.!]*$`)
 }
 
 type HostCount struct {
@@ -70,13 +112,16 @@ func accountSegment(segments []string) (marker, account string) {
 // NamespaceReviews returns the namespaces with at least NamespaceMinServers active servers, the
 // most servers first. io.github.* namespaces are accounts already and bind no host, so they are left
 // out. It proposes only: no tier or fact depends on it.
-func NamespaceReviews(servers []Server) []NamespaceReview {
+func NamespaceReviews(servers []Server, ov *overlay.Overlay) []NamespaceReview {
 	type seen struct {
 		servers, remotes int
 		tiers, hosts     map[string]int
 		first            map[string]bool
 		paths            map[string]*AccountPath
 		accounts         map[string]map[string]bool
+		others           NamedAfterOthers
+		label            string
+		by               *regexp.Regexp
 	}
 	byNS := map[string]*seen{}
 	for _, s := range servers {
@@ -92,9 +137,26 @@ func NamespaceReviews(servers []Server) []NamespaceReview {
 		if c == nil {
 			c = &seen{tiers: map[string]int{}, hosts: map[string]int{}, first: map[string]bool{},
 				paths: map[string]*AccountPath{}, accounts: map[string]map[string]bool{}}
+			if c.label = ownLabel(ov, ns); c.label != "" {
+				c.by = byOperatorRe(c.label)
+			}
 			byNS[ns] = c
 		}
 		c.servers++
+		if c.label != "" {
+			_, server, _ := strings.Cut(name, "/")
+			title := s.Server.Title
+			if c.by.MatchString(title) {
+				c.others.ByOperator++
+				title = c.by.ReplaceAllString(title, "")
+			}
+			if !strings.Contains(alnum(server), c.label) && !strings.Contains(alnum(title), c.label) {
+				c.others.Servers++
+				if sample := s.Server.Name + ": " + s.Server.Title; c.others.Sample == "" || sample < c.others.Sample {
+					c.others.Sample = sample
+				}
+			}
+		}
 		for _, r := range s.Meta.Origin.Remotes {
 			c.remotes++
 			c.tiers[r.Tier]++
@@ -136,7 +198,7 @@ func NamespaceReviews(servers []Server) []NamespaceReview {
 			continue
 		}
 		v := NamespaceReview{Namespace: ns, Servers: c.servers, Remotes: c.remotes, Tiers: c.tiers,
-			Hosts: len(c.hosts), TopHosts: []HostCount{}, FirstSegments: len(c.first), AccountPaths: []AccountPath{}}
+			Hosts: len(c.hosts), TopHosts: []HostCount{}, FirstSegments: len(c.first), AccountPaths: []AccountPath{}, NamedAfterOthers: c.others}
 		for h, n := range c.hosts {
 			v.TopHosts = append(v.TopHosts, HostCount{h, n})
 		}

@@ -81,6 +81,7 @@ type Fact struct {
 	WebsiteDomain    string `json:"websiteDomain,omitempty"`
 	Domain           string `json:"domain,omitempty"`
 	Organisation     string `json:"organisation,omitempty"` // an overlay organisation's id
+	Integrator       string `json:"integrator,omitempty"`   // an overlay integrator's id
 	IdentityProvider string `json:"identityProvider,omitempty"`
 	Match            string `json:"match,omitempty"` // how a pass or fail was reached
 	Term             string `json:"term,omitempty"`
@@ -517,6 +518,12 @@ func brandClaim(ov *overlay.Overlay, e registry.Entry, host, hostReg string) Fac
 			return Fact{Result: Fail, Detail: "website on " + siteReg + ", run on " + domainOf(hostReg, host),
 				Match: "websiteUrl", Organisation: org.ID, WebsiteDomain: siteReg, HostDomain: hostReg}
 		}
+	}
+	// An integrator's wrapper of another service names that service, not the publisher, and no
+	// brand term of the overlay need say which.
+	if g := ov.Integrator(e.Name); g != nil {
+		return Fact{Result: Fail, Detail: "published by " + g.Name + ", which publishes servers for other services, run on " + domainOf(hostReg, host),
+			Match: "integrator", Integrator: g.ID, HostDomain: hostReg}
 	}
 	return Fact{Result: Pass, HostDomain: hostReg}
 }
