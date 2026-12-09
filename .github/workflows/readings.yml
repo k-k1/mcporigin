@@ -39,17 +39,41 @@ jobs:
       # Reproducible: rejudge tells a change of the code by the program's own hash.
       - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
 
-      # The readings are the state: rebuilding them from nothing takes days of daily runs.
+      # The readings are the state: rebuilding them from nothing takes days of daily runs. They hold
+      # the Registry's URLs as they are, and the cache of a public repository can be restored by a
+      # workflow of a pull request from a fork, so it keeps them encrypted only: `cache seal` with
+      # ARCHIVE_RAW_KEY, the archive's own AES-256-GCM (SPEC.md, Archive, Where the raw form may be).
+      # The key is only given to a run of the default branch, as for the archive; a run without it
+      # saves no cache and starts from the readings it can open.
       # A re-run keeps run_id, so the key names the attempt: an existing entry cannot be saved over.
       # The restore key must be one nothing has saved yet. A key is also matched as a prefix, before
-      # restore-keys, so readings-<run_id> would give a re-run of an older run that run's own state
+      # restore-keys, so a key of the run would give a re-run of an older run that run's own state
       # instead of the newest, and this run would then save it as the newest.
+      # The prefix does not start with `readings-`, the former cache's, which held the readings in
+      # the clear: that one is never matched here.
       - name: Restore readings
+        uses: actions/cache/restore@v4
+        with:
+          path: data/readings.sealed
+          key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sealed-readings-
+      # Never fails the run: an entry that cannot be opened (another key, damaged, not sealed) is
+      # reported and left out.
+      - name: Open the cached readings
+        env:
+          ARCHIVE_RAW_KEY: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && secrets.ARCHIVE_RAW_KEY || '' }}
+        run: ./mcporigin cache open
+      # Until a sealed cache exists, the readings come from the former one (unsealed). It is only
+      # restored, vetted, and saved back sealed; it is never saved again as it is, and expires
+      # unused (GitHub removes a cache that was not used for 7 days).
+      - name: Restore readings of the former cache
+        if: hashFiles('data/readings.json') == ''
         uses: actions/cache/restore@v4
         with:
           path: data/readings.json
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: readings-
+      - run: ./mcporigin cache check
 
       - run: ./mcporigin sync
       # An input reaches the shell as a variable, never as part of the script.
@@ -154,16 +178,22 @@ jobs:
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
 
-      - name: Save readings
+      # Its own step, so that no failure here stops the deploy: without the cache the next run only
+      # starts from the readings it has.
+      - name: Seal readings
         if: always() && hashFiles('data/readings.json') != ''
+        continue-on-error: true
+        env:
+          ARCHIVE_RAW_KEY: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && secrets.ARCHIVE_RAW_KEY || '' }}
+        run: ./mcporigin cache seal
+      - name: Save readings
+        if: always() && hashFiles('data/readings.sealed') != ''
         uses: actions/cache/save@v4
         with:
-          path: data/readings.json
-          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/readings.sealed
+          key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
-        env:
-          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -183,11 +213,9 @@ jobs:
               p = json.load(open("public/v0/shortlist.json"))["prominence"]
               print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
           PY
-          # These hold the Registry's URLs unredacted, and anyone signed in can download an
-          # artifact: once the private archive keeps the inputs, the artifact has none of them.
-          if [ "$ARCHIVE_ENABLED" != "true" ]; then
-            gzip -k data/registry.json data/origin.json data/readings.json
-          fi
+          # The artifact holds what is published or derived from it, never the raw files (data/registry.json,
+          # data/origin.json, data/readings.json): anyone signed in can download an artifact of a public
+          # repository. The private archive keeps the inputs. cmd/mcporigin/workflow_test.go checks the list below.
           tar -czf data/public.tar.gz public
           tar -czf data/dist.tar.gz dist
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
@@ -257,9 +285,6 @@ jobs:
         with:
           name: data-${{ github.run_attempt }}
           path: |
-            data/registry.json.gz
-            data/origin.json.gz
-            data/readings.json.gz
             data/summary.json
             data/overlay-candidates.json
             data/platform-candidates.json

@@ -238,10 +238,16 @@ func TestWorkflowCacheKeysNameTheAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"readings", "prominence"} {
+	// The readings are cached sealed; the former cache, which held them in the clear, is only
+	// restored (workflow_test.go): its prefix is not a prefix of the sealed one's.
+	for _, c := range []struct {
+		file, name string
+		saves      int
+	}{{"readings.sealed", "sealed-readings", 1}, {"readings.json", "readings", 0}, {"prominence.json", "prominence", 1}} {
+		name := c.name
 		found := map[string]int{}
 		for _, step := range strings.Split(string(b), "\n      - ") {
-			if !strings.Contains(step, "path: data/"+name+".json\n") || !strings.Contains(step, "uses: actions/cache/") {
+			if !strings.Contains(step, "path: data/"+c.file+"\n") || !strings.Contains(step, "uses: actions/cache/") {
 				continue
 			}
 			// A fragment holding several steps would let one step's lines answer for another's.
@@ -257,7 +263,7 @@ func TestWorkflowCacheKeysNameTheAttempt(t *testing.T) {
 				t.Errorf("%s cache key does not name the attempt:\n%s", name, step)
 			}
 		}
-		if found["restore"] != 1 || found["save"] != 1 {
+		if found["restore"] != 1 || found["save"] != c.saves {
 			t.Fatalf("want one restore and one save step for %s, found %v", name, found)
 		}
 	}

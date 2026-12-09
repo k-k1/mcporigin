@@ -68,9 +68,21 @@ func Seal(key, object []byte) ([]byte, error) {
 
 // open returns the object of stored bytes, which may be a local copy that was never sealed.
 func open(key, stored []byte) ([]byte, error) {
+	if !IsSealed(stored) {
+		return stored, nil
+	}
+	return Open(key, stored)
+}
+
+// IsSealed reports whether stored bytes have the form Seal makes.
+func IsSealed(stored []byte) bool { return bytes.HasPrefix(stored, []byte(sealMagic)) }
+
+// Open decrypts what Seal made. Bytes of any other form are refused, never returned as they are:
+// a caller that restores a cache must not take plain data for a sealed one.
+func Open(key, stored []byte) ([]byte, error) {
 	rest, sealed := bytes.CutPrefix(stored, []byte(sealMagic))
 	if !sealed {
-		return stored, nil
+		return nil, errors.New("not in the sealed form")
 	}
 	if key == nil {
 		return nil, errors.New("encrypted: the raw key is needed")
