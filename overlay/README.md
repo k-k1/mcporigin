@@ -124,6 +124,25 @@ What it needs:
   `userContent`.
 - Never a public suffix, in `domains` or `own`: it needs no entry.
 
+## A platform that publishes other people's servers under its own namespace
+
+Some platforms publish their users' servers under their own namespace, on their own host, with the
+account in the path (`ai.smithery/<account>-<server>` at `server.smithery.ai/@<account>/...`). The
+namespace and host then fit, and without an entry every such server is `first-party` relative to the
+platform. Add a `sharedPlatforms` entry of kind `pathAccount` (`SPEC.md`, Definitions, Path account):
+`namespace`, `host` and, under `own`, the platform's own accounts.
+
+Each daily run lists the namespaces with many servers (`namespace-review.json`, `SPEC.md`, Shortlist,
+Namespace review). The list is not evidence. One operator that makes many servers of its own (an API
+wrapper per service) runs them all and stays as it is. What it needs:
+
+- **Evidence**, dated, that the servers there are other people's: the platform's documentation, and
+  the Registry's names, URLs and repositories.
+- **Evidence for each `own` account**. A missing one only leaves the platform's own server
+  `unconfirmed`; a wrong one makes somebody else's `first-party`.
+- Every remote the entry changes, read in the pull request (`mcporigin judge` on `main` and with the
+  entry).
+
 ## What the tests check
 
 `go test ./...` checks the file: organisations' registrable domains (or a zone of an organisation's domain), no

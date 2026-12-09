@@ -60,22 +60,30 @@ type IdentityProvider struct {
 // organisation's domain: a zone below it (search.ai.cloudflare.com), or the domain itself. The
 // organisation keeps the listed domain's own name and the hosts in Own, as UserContent.Own keeps
 // pages among other people's.
+//
+// A KindPathAccount platform shares one host instead, and has Namespace and Host in place of
+// Domains: it publishes other people's servers under its own namespace and names the account in the
+// URL's path. Its Own are the accounts it keeps ("@smithery").
 type SharedPlatform struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
-	Domains  []string   `json:"domains"`
-	Own      []string   `json:"own,omitempty"`
-	Kind     string     `json:"kind,omitempty"`
-	Evidence []Evidence `json:"evidence"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Domains   []string   `json:"domains,omitempty"`
+	Namespace string     `json:"namespace,omitempty"`
+	Host      string     `json:"host,omitempty"`
+	Own       []string   `json:"own,omitempty"`
+	Kind      string     `json:"kind,omitempty"`
+	Evidence  []Evidence `json:"evidence"`
 }
 
 // The kinds of shared platform. KindSubdomains, the default, gives each tenant the label below
 // the platform's domain (<user>.chatgpt.site). KindIPWildcard is wildcard DNS that resolves any
 // name spelling an IP address to that address, for anyone (sslip.io, nip.io): who controls such a
-// host is whoever holds the address.
+// host is whoever holds the address. KindPathAccount is one host that serves many accounts' servers,
+// told apart by the path (server.smithery.ai/@<account>/...).
 const (
-	KindSubdomains = ""
-	KindIPWildcard = "ipWildcard"
+	KindSubdomains  = ""
+	KindIPWildcard  = "ipWildcard"
+	KindPathAccount = "pathAccount"
 )
 
 type Overlay struct {
@@ -87,6 +95,7 @@ type Overlay struct {
 	byGitHub map[string]*Organisation
 	idp      map[string]*IdentityProvider
 	platform map[string]*SharedPlatform
+	pathHost map[string]*SharedPlatform // KindPathAccount platforms by host
 }
 
 // Load reads and indexes an overlay file. A domain or account listed under two organisations is an
@@ -199,11 +208,17 @@ func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
 // below one of its entry's domains and not another listed domain or within a more specific one,
 // where it would never apply.
 func (o *Overlay) indexPlatforms() error {
-	o.platform = map[string]*SharedPlatform{}
+	o.platform, o.pathHost = map[string]*SharedPlatform{}, map[string]*SharedPlatform{}
 	for i := range o.SharedPlatforms {
 		p := &o.SharedPlatforms[i]
+		if p.Kind == KindPathAccount {
+			continue // below: it is checked against the domain platforms
+		}
 		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
 			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
+		}
+		if p.Namespace != "" || p.Host != "" {
+			return fmt.Errorf("shared platform %s: namespace and host are for kind %q", p.ID, KindPathAccount)
 		}
 		for _, d := range p.Domains {
 			d = strings.ToLower(d)
@@ -230,6 +245,12 @@ func (o *Overlay) indexPlatforms() error {
 	}
 	for i := range o.SharedPlatforms {
 		p := &o.SharedPlatforms[i]
+		if p.Kind == KindPathAccount {
+			if err := o.indexPathPlatform(p); err != nil {
+				return fmt.Errorf("shared platform %s: %w", p.ID, err)
+			}
+			continue
+		}
 		for _, h := range p.Own {
 			q, d := o.SharedPlatform(h)
 			r, err := publicsuffix.EffectiveTLDPlusOne(h)
@@ -239,6 +260,85 @@ func (o *Overlay) indexPlatforms() error {
 		}
 	}
 	return nil
+}
+
+// indexPathPlatform indexes and checks a KindPathAccount platform. Its host is a name below a
+// public suffix, never one, within its namespace's domain (or no namespace could bind a remote
+// there, and the entry would never apply) and on no organisation's domain, whose servers O binds
+// whatever the path says. Its own accounts are single path segments starting with "@".
+func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
+	if len(p.Domains) > 0 {
+		return fmt.Errorf("a %s platform has a namespace and a host, not domains", KindPathAccount)
+	}
+	r, err := publicsuffix.EffectiveTLDPlusOne(p.Host)
+	if err != nil || !hostName.MatchString(p.Host) {
+		return fmt.Errorf("host %q is not a lower-case host name below a public suffix", p.Host)
+	}
+	if o.byDomain[r] != nil || o.byDomain[o.Registrable(p.Host)] != nil {
+		return fmt.Errorf("host %s is on an organisation's domain", p.Host)
+	}
+	d := namespaceDomain(p.Namespace)
+	if _, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || !hostName.MatchString(d) || strings.HasPrefix(p.Namespace, "io.github.") {
+		return fmt.Errorf("namespace %q is not a lower-case reverse-DNS namespace of a domain", p.Namespace)
+	}
+	if !within(p.Host, d) {
+		return fmt.Errorf("host %s is not within %s, the domain of namespace %s", p.Host, d, p.Namespace)
+	}
+	for _, own := range p.Own {
+		account, ok := strings.CutPrefix(own, "@")
+		if !ok || account == "" || strings.ContainsAny(account, `/\%`) {
+			return fmt.Errorf("own %q is not an account written as one path segment, \"@<account>\"", own)
+		}
+	}
+	if prev, ok := o.pathHost[p.Host]; ok {
+		return fmt.Errorf("host %s is listed under shared platform %s too", p.Host, prev.ID)
+	}
+	o.pathHost[p.Host] = p
+	return nil
+}
+
+// namespaceDomain reads a reverse-DNS namespace backwards: "ai.smithery" gives "smithery.ai".
+func namespaceDomain(ns string) string {
+	labels := strings.Split(ns, ".")
+	slices.Reverse(labels)
+	return strings.Join(labels, ".")
+}
+
+func within(host, d string) bool { return host == d || strings.HasSuffix(host, "."+d) }
+
+// PathAccount reports whether the remote at u, of an entry whose namespace domain is d, is an
+// account's on a platform that names accounts in the path (SPEC.md, Definitions): u's host is a
+// listed KindPathAccount platform's, d is the platform's namespace domain or below it, and the path
+// is not plainly one of the platform's own accounts. host is u's host and d is in the same form:
+// lower-case ASCII without a root dot.
+func (o *Overlay) PathAccount(d, host string, u *url.URL) bool {
+	if o == nil {
+		return false
+	}
+	p := o.pathHost[host]
+	if p == nil || !within(d, namespaceDomain(p.Namespace)) {
+		return false
+	}
+	// Only a plain path can be the platform's own: any doubt leaves the remote another's. A "%"
+	// left after decoding is a second layer of encoding, which a server may decode again.
+	clean, ok := cleanPath(u)
+	if !ok || strings.Contains(u.Path, "%") {
+		return true
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(clean, "/"), "/")
+	return !slices.ContainsFunc(p.Own, func(own string) bool { return lowerASCII(own) == first })
+}
+
+// cleanPath is how userContent and path accounts read a URL's path: dot segments resolved ("%2e"
+// ones included) and ASCII letters lowered. It refuses a path a browser or a server would divide
+// into other segments than are read here (a backslash, an encoded slash, an empty segment, a space
+// at the end).
+func cleanPath(u *url.URL) (string, bool) {
+	if strings.Contains(u.Path, `\`) || strings.Contains(strings.ToLower(u.RawPath), "%2f") ||
+		strings.Contains(u.Path, "//") || strings.HasSuffix(u.Path, " ") {
+		return "", false
+	}
+	return lowerASCII(path.Clean("/" + u.Path)), true
 }
 
 // Registrable returns the registrable domain of a host in lower-case ASCII form without a root
@@ -382,12 +482,11 @@ func (u UserContent) prefix() string {
 // A path a browser would divide into other segments than are read here (a backslash, an encoded
 // slash, an empty segment, a space at the end) is never a user's page.
 func (org *Organisation) UserPage(host string, u *url.URL) bool {
-	if strings.Contains(u.Path, `\`) || strings.Contains(strings.ToLower(u.RawPath), "%2f") ||
-		strings.Contains(u.Path, "//") || strings.HasSuffix(u.Path, " ") {
+	clean, ok := cleanPath(u)
+	if !ok {
 		return false
 	}
 	host = strings.TrimPrefix(host, "www.")
-	clean := lowerASCII(path.Clean("/" + u.Path)) // resolves dot segments, "%2e" ones included
 	for _, rule := range org.UserContent {
 		rest, ok := strings.CutPrefix(clean, lowerASCII(rule.prefix()))
 		if rule.Host != host || !ok || rest == "" {

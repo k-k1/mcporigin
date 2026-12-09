@@ -73,6 +73,7 @@ func TestPublishWritesPlatformCandidates(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
 		"-platform-candidates", out, "-history-row", filepath.Join(dir, "history-row.json"),
+		"-namespace-review", filepath.Join(dir, "namespace-review.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +98,7 @@ func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"),
 		"-platform-candidates", dir, // a directory
+		"-namespace-review", dir,
 		"-history-row", filepath.Join(dir, "history-row.json"),
 	}); err != nil {
 		t.Fatal(err)
@@ -110,7 +112,7 @@ func TestWorkflowCandidatesCannotStopDeploy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"data/platform-candidates.json", "data/overlay-candidates.json"} {
+	for _, file := range []string{"data/platform-candidates.json", "data/overlay-candidates.json", "data/namespace-review.json"} {
 		readers := 0
 		for _, step := range strings.Split(string(b), "\n      - ") {
 			if !strings.Contains(step, `open("`+file+`")`) {
@@ -249,7 +251,7 @@ func TestPublishOverlayCandidates(t *testing.T) {
 		return []string{
 			"-registry", path("registry.json"), "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
 			"-readings", path("readings.json"), "-prominence", list, "-declined", declined,
-			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"),
+			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"), "-namespace-review", path("namespaces.json"),
 			"-history-row", path("history-row.json"),
 		}
 	}

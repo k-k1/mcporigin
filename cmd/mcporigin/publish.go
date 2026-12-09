@@ -36,6 +36,7 @@ func runPublish(args []string) error {
 	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the ranked first-party domains that are not overlay organisations yet")
 	declPath := fs.String("declined", "overlay/declined.json", "reviewed domains that are not an organisation, left out of the candidates")
 	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
+	nsPath := fs.String("namespace-review", "data/namespace-review.json", "where to write the namespaces with many servers, for review")
 	rowPath := fs.String("history-row", "data/history-row.json", "where to write this publication's aggregates, which history appends to the series")
 	runID := fs.String("run-id", os.Getenv("GITHUB_RUN_ID"), "the workflow run, recorded in the history row")
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "git commit of the overlay, recorded in the feed")
@@ -118,6 +119,13 @@ func runPublish(args []string) error {
 		fmt.Fprintf(os.Stderr, "publish: warning: shared platform candidates not written: %v\n", err)
 	} else {
 		fmt.Fprintf(os.Stderr, "publish: %d shared platform candidates in %s\n", len(plats), *platPath)
+	}
+	// For a reviewer too, on the same terms.
+	reviews := feed.NamespaceReviews(servers)
+	if err := writeJSON(*nsPath, reviews); err != nil {
+		fmt.Fprintf(os.Stderr, "publish: warning: namespace review not written: %v\n", err)
+	} else {
+		fmt.Fprintf(os.Stderr, "publish: %d namespaces to review in %s\n", len(reviews), *nsPath)
 	}
 	// Write refuses a file over the host's cap; warn well before any file gets there.
 	// The publication is already in place: a failed walk is a missed warning, not a failed publish.
