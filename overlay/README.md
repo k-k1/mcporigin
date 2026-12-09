@@ -166,6 +166,9 @@ servers carry no part of the namespace's label in their name or title, and how m
   written exactly. They are matched byte for byte, so a name that only looks the same
   (`Cotlet`, `cot-let`, `cotIet`) is the integrator's, third-party. A missing one only makes the
   integrator's own server third-party; a wrong one lets a wrapper through.
+- **Not evidence**: a public-sector open-data source named in a title (`com.olyport`, `uk.co.reliness`).
+  Such operators republish government data, an agency's name is not a brand claim, and they stay
+  `first-party` (decision 2026-12-09, issue #101).
 - **Never a public suffix**, and not a GitHub account, an organisation's or a shared platform's
   namespace: the loader refuses those.
 - Every remote the entry changes, read in the pull request (`mcporigin judge` on `main` and with the

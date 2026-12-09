@@ -241,6 +241,11 @@ and `ai.agentapigate` with `ai.agentapihub`, two namespaces of one operator (`ag
 `agentapigate.ai`, and the servers of both are the same remotes at `mcp.agentapigate.ai/mcp`), whose titles carry
 its brand and whose names describe data categories.
 
+A public-sector open-data source named in a title is no evidence that a namespace is an integrator: `com.olyport`
+("BEA Economic Accounts", "CDC PLACES Health Data") and `uk.co.reliness` ("UK Data: UK air quality (Defra)")
+are data platforms that republish government open data, an agency's name is not a brand claim, and both stay
+`first-party` (decision 2026-12-09, issue #101).
+
 A wrapper whose host is outside its namespace's domain fails C all the same, and so is `third-party`:
 `com.insightfulpipe`'s servers run on `<service>.insightfulmcp.com`, a domain of the publisher's, not
 the namespace's (`insightfulpipe.com`; a request for `https://insightfulmcp.com/` is redirected, 301,
