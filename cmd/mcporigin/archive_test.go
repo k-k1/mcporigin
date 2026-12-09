@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/k-k1/mcporigin/internal/archive"
 )
 
 // archiveFiles writes the inputs of a run and returns their paths.
@@ -70,7 +73,12 @@ func (b *bucketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case have == nil:
 		w.WriteHeader(http.StatusNotFound)
 	default:
-		w.Header().Set("ETag", etag(have))
+		// As R2 does: a compressed answer has a weak ETag, which If-Match never matches.
+		tag := etag(have)
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			tag = "W/" + tag
+		}
+		w.Header().Set("ETag", tag)
 		w.Write(have)
 	}
 }
@@ -308,6 +316,38 @@ func TestPreviousAndKeptSeries(t *testing.T) {
 		}
 		if s, _, err := previousSeries(context.Background(), url); err == nil {
 			t.Errorf("%s: reuse took it (%v)", name, s)
+		}
+	}
+}
+
+// A second run updates an index that exists, with If-Match. R2 answers a GET that accepts gzip, as
+// Go's client does unless told otherwise, with a weak ETag, which If-Match never matches: the first
+// real run worked (If-None-Match: *) and every later one failed with "it changed under every
+// attempt". The fake does the same, so this fails when the request asks for compression.
+func TestSecondRunUpdatesIndex(t *testing.T) {
+	reg, readings, row := archiveFiles(t)
+	buckets := newBuckets()
+	server := httptest.NewServer(buckets)
+	defer server.Close()
+	defer func(f func(string) string) { archiveEndpoint = f }(archiveEndpoint)
+	archiveEndpoint = func(string) string { return server.URL }
+	env := fullEnv()
+	getenv := func(k string) string { return env[k] }
+	dir := filepath.Dir(row)
+	for _, n := range []string{"1", "2", "3"} {
+		next := filepath.Join(dir, "row"+n+".json")
+		body := `{"source":"run","runId":"` + n + `","generatedAt":"2026-12-09T0` + n + `:17:00Z","specVersion":"0.17-draft"}`
+		if err := os.WriteFile(next, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := archiveRun(context.Background(), getenv, io.Discard, reg, readings, overlayFile, next, ""); err != nil {
+			t.Fatalf("run %s: %v", n, err)
+		}
+	}
+	for _, path := range []string{rawPath, pubPath} {
+		var idx archive.Index
+		if err := json.Unmarshal(buckets.objects[path+"index.json"], &idx); err != nil || len(idx.Runs) != 3 {
+			t.Errorf("%s: %d runs, %v", path, len(idx.Runs), err)
 		}
 	}
 }
