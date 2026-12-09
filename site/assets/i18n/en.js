@@ -48,7 +48,7 @@ export default {
     },
     "platform-account": {
       label: "Hosting platform account",
-      meaning: "Its host fits the name, but it is an account on a hosting platform (such as <account>.workers.dev, <app>.vercel.app or server.smithery.ai/@<account>/…): that says which account serves it, not who holds the account (an account the overlay lists binds through its organisation).",
+      meaning: "Its host fits the name, but it is an account on a hosting platform (such as <account>.workers.dev, <app>.vercel.app, server.smithery.ai/@<account>/… or mcp.yomitasu.jp/s/<account>/…): that says which account serves it, not who holds the account (an account the overlay lists binds through its organisation).",
     },
     "not-read": {
       label: "Not read yet",

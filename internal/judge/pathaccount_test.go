@@ -95,3 +95,67 @@ func TestPathAccount(t *testing.T) {
 		t.Errorf("listed host in the userinfo: %s by %q", got.Tier, got.UnconfirmedBy)
 	}
 }
+
+// A platform whose accounts follow a fixed segment (issue #98), as the repository's overlay lists
+// Yomitasu: mcp.yomitasu.jp/s/<site>/mcp. Customers' sites are `unconfirmed`, never `first-party`.
+func TestPathAccountPrefix(t *testing.T) {
+	ov, err := overlay.Load("../../overlay/organisations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host = "https://mcp.yomitasu.jp"
+	for _, c := range []struct {
+		what, name, status, url string
+		rd                      *reading.Reading
+		tier, why, relativeTo   string
+	}{
+		{"a customer's site", "jp.yomitasu/ai-star-co-jp", "active", host + "/s/ai-star-co-jp/mcp", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"a customer's site, unread", "jp.yomitasu/ai-star-co-jp", "active", host + "/s/ai-star-co-jp/mcp", nil, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"an issuer on the platform", "jp.yomitasu/x", "active", host + "/s/x/mcp", oauth("https://auth.yomitasu.jp"), TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"a namespace below", "jp.yomitasu.mcp/y", "active", host + "/s/y/mcp", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"deprecated", "jp.yomitasu/x", "deprecated", host + "/s/x/mcp", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"no account", "jp.yomitasu/x", "active", host + "/s/", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"no path", "jp.yomitasu/x", "active", host, open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"the account without the prefix", "jp.yomitasu/yomitasu-jp", "active", host + "/yomitasu-jp/mcp", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+
+		// The service's own site, written plainly.
+		{"own site", "jp.yomitasu/yomitasu-jp", "active", host + "/s/yomitasu-jp/mcp", open, TierFirstParty, "", "yomitasu.jp"},
+		{"own site, final slash", "jp.yomitasu/yomitasu-jp", "active", host + "/s/yomitasu-jp/", open, TierFirstParty, "", "yomitasu.jp"},
+
+		// The platform's other hosts, other namespaces and the other facts, as anywhere.
+		{"the platform's other host", "jp.yomitasu/x", "active", "https://www.yomitasu.jp/sites/x/", open, TierFirstParty, "", "yomitasu.jp"},
+		{"another namespace", "com.example/x", "active", host + "/s/x/mcp", open, TierUnconfirmed, UnconfirmedHost, ""},
+		{"another issuer", "jp.yomitasu/x", "active", host + "/s/x/mcp", oauth("https://login.example.com"), TierWarning, "", ""},
+		{"deleted", "jp.yomitasu/x", "deleted", host + "/s/x/mcp", open, TierWarning, "", ""},
+		{"http", "jp.yomitasu/yomitasu-jp", "active", "http://mcp.yomitasu.jp/s/yomitasu-jp/mcp", open, TierWarning, "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: c.status}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
+		if got.Tier != c.tier || got.UnconfirmedBy != c.why || got.RelativeTo != c.relativeTo {
+			t.Errorf("%s: %s by %q relative to %q, want %s %q %q; facts %+v", c.what, got.Tier, got.UnconfirmedBy, got.RelativeTo, c.tier, c.why, c.relativeTo, got.Facts)
+		}
+	}
+
+	// Anything but the plain own URL is a customer's, with R n/a and with R pass: another spelling
+	// of the prefix, the account or the host, dot segments, separators, escapes, and what follows.
+	for _, u := range []string{
+		host + "/S/yomitasu-jp/mcp", host + "/s/Yomitasu-jp/mcp", host + "/s/YOMITASU-JP/mcp", host + "/%73/yomitasu-jp/mcp",
+		host + "/s/yomitasu%2Djp/mcp", host + "/s/yomitasu-j%70/mcp", host + "/s/yomitasu-jp-fan/mcp", host + "/s/yomitasu-jp.evil/mcp",
+		host + "/s/s/yomitasu-jp/mcp", host + "/x/s/yomitasu-jp/mcp", host + "/s/alice/s/yomitasu-jp/mcp", host + "/yomitasu-jp/s/mcp",
+		host + "/s/alice/../yomitasu-jp/mcp", host + "/s/yomitasu-jp/../alice/mcp", host + "/./s/yomitasu-jp/mcp", host + "/s/./yomitasu-jp/mcp",
+		host + "/s/../s/yomitasu-jp/mcp", host + "/s/yomitasu-jp/..", host + "/s/yomitasu-jp/%2e%2E/alice", host + "/s/yomitasu-jp/%252e%252e/alice",
+		host + "/s%2fyomitasu-jp/mcp", host + "/s/yomitasu-jp%2f..%2falice", host + `/s/yomitasu-jp\..\alice`, host + "/s/yomitasu-jp%5c..%5Calice",
+		host + "//s/yomitasu-jp/mcp", host + "/s//yomitasu-jp/mcp", host + "/s/yomitasu-jp//mcp", host + "/s/yomitasu-jp//",
+		host + "/s/yomitasu-jp/x y", host + "/s/yomitasu-jp/x%00", host + "/s/yomitasu-jp/{x}", host + "/s/yomitasu-jp/..;/x",
+		host + "/s/yomitasu-jp/mcp?a=1", host + "/s/yomitasu-jp/mcp?", host + "/s/yomitasu-jp/mcp#a", host + "/s/alice/mcp?/s/yomitasu-jp/",
+		"https://login@mcp.yomitasu.jp/s/yomitasu-jp/mcp", "https://mcp.yomitasu.jp:443/s/yomitasu-jp/mcp", "https://mcp.yomitasu.jp:/s/yomitasu-jp/mcp",
+		"https://MCP.Yomitasu.JP/s/yomitasu-jp/mcp", "https://mcp.yomitasu.jp./s/yomitasu-jp/mcp", "https://www.mcp.yomitasu.jp/s/alice/mcp",
+		"https://www.mcp.yomitasu.jp/s/yomitasu-jp/mcp", "https://xn--cp-yoa.yomitasu.jp/s/alice/mcp", "https://xn--cp-yoa.yomitasu.jp/s/yomitasu-jp/mcp",
+	} {
+		for _, rd := range []*reading.Reading{open, oauth("https://auth.yomitasu.jp")} {
+			got := Judge(registry.Entry{Name: "jp.yomitasu/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, rd, nil)
+			if got.Tier != TierUnconfirmed || got.UnconfirmedBy != UnconfirmedPlatform || got.RelativeTo != "" || got.Facts.H.Result != Pass {
+				t.Errorf("%q: %s by %q relative to %q; facts %+v", u, got.Tier, got.UnconfirmedBy, got.RelativeTo, got.Facts)
+			}
+		}
+	}
+}

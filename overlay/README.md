@@ -130,7 +130,10 @@ Some platforms publish their users' servers under their own namespace, on their 
 account in the path (`ai.smithery/<account>-<server>` at `server.smithery.ai/@<account>/...`). The
 namespace and host then fit, and without an entry every such server is `first-party` relative to the
 platform. Add a `sharedPlatforms` entry of kind `pathAccount` (`SPEC.md`, Definitions, Path account):
-`namespace`, `host` and, under `own`, the platform's own accounts.
+`namespace`, `host` and, under `own`, the platform's own accounts. Where the account is not the first
+segment but follows a fixed one (`mcp.yomitasu.jp/s/<account>/mcp`), add that segment as `prefix` (`s`)
+and write `own` without the `@` (`yomitasu-jp`). The first segment is then exactly the prefix and the
+second an own account, or the URL is an account's.
 
 Each daily run lists the namespaces with many servers (`namespace-review.json`, `SPEC.md`, Shortlist,
 Namespace review). The list is not evidence. One operator that makes many servers of its own (an API

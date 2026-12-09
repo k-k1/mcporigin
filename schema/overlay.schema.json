@@ -35,8 +35,14 @@
             "type": "string",
             "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$"
           },
+          "prefix": {
+            "description": "pathAccount only: one literal path segment that comes before the account (s in mcp.yomitasu.jp/s/<account>/mcp). Absent: the account is the first segment and starts with @ (server.smithery.ai/@<account>/...). Matched exactly, case included; not a dot segment and not starting with @.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]+$",
+            "not": { "enum": [".", ".."] }
+          },
           "own": {
-            "description": "What the platform's owner keeps. For a platform on an organisation's domain: the hosts below domains that the organisation runs itself; each is that host alone, every other name below is a customer's, and the listed domain's own name is the organisation's without being listed. For a pathAccount platform: the accounts that are the platform's own, each as the path writes it (@smithery).",
+            "description": "What the platform's owner keeps. For a platform on an organisation's domain: the hosts below domains that the organisation runs itself; each is that host alone, every other name below is a customer's, and the listed domain's own name is the organisation's without being listed. For a pathAccount platform: the accounts that are the platform's own, each as the path writes it: @smithery, or, with a prefix, the segment after it (yomitasu-jp), which does not start with @.",
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
@@ -52,11 +58,13 @@
         "then": {
           "required": ["namespace", "host"],
           "not": { "required": ["domains"] },
-          "properties": { "own": { "items": { "pattern": "^@[A-Za-z0-9._~@-]+$" } } }
+          "if": { "required": ["prefix"] },
+          "then": { "properties": { "own": { "items": { "pattern": "^[A-Za-z0-9._~-][A-Za-z0-9._~@-]*$", "not": { "enum": [".", ".."] } } } } },
+          "else": { "properties": { "own": { "items": { "pattern": "^@[A-Za-z0-9._~@-]+$" } } } }
         },
         "else": {
           "required": ["domains"],
-          "not": { "anyOf": [{ "required": ["namespace"] }, { "required": ["host"] }, { "required": ["own", "kind"] }] },
+          "not": { "anyOf": [{ "required": ["namespace"] }, { "required": ["host"] }, { "required": ["prefix"] }, { "required": ["own", "kind"] }] },
           "properties": { "own": { "items": { "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$" } } }
         }
       }
