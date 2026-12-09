@@ -89,8 +89,8 @@ func TestCacheSealSaysSealedOnlyWhenItWas(t *testing.T) {
 	if err := cacheOpen(env(testKey(1)), &bytes.Buffer{}, []string{"-in", sealed, "-out", filepath.Join(dir, "other")}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(output); string(b) != "sealed=true\n" {
-		t.Fatalf("output %q: want one line, from the last seal", b)
+	if b, _ := os.ReadFile(output); string(b) != "sealed=true\nkey=valid\n" {
+		t.Fatalf("output %q: want one sealed line, from the last seal, then open's own flag", b)
 	}
 }
 
@@ -211,5 +211,31 @@ func TestCacheCheckAdoptsOrDropsTheFormerCache(t *testing.T) {
 	}
 	if _, err := os.Stat(readings); err == nil {
 		t.Fatal("a damaged former cache was kept")
+	}
+}
+
+// `key=valid` is said before any file is looked at, and only for a key that parses.
+func TestCacheOpenSaysWhetherTheKeyIsValid(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key  string
+		want string
+	}{"unset": {"", ""}, "invalid": {"not base64!", ""}, "short": {base64.StdEncoding.EncodeToString([]byte("short")), ""}, "valid": {testKey(1), "key=valid\n"}} {
+		t.Run(name, func(t *testing.T) {
+			dir, readings, sealed := cachePaths(t) // no sealed file: nothing was restored
+			output := filepath.Join(dir, "output")
+			env := func(k string) string {
+				if k == "GITHUB_OUTPUT" {
+					return output
+				}
+				return cacheEnv(tc.key)(k)
+			}
+			if err := cacheOpen(env, &bytes.Buffer{}, []string{"-in", sealed, "-out", readings}); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := os.ReadFile(output)
+			if string(b) != tc.want {
+				t.Fatalf("output %q, want %q", b, tc.want)
+			}
+		})
 	}
 }

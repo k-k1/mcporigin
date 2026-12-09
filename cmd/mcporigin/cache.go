@@ -80,18 +80,8 @@ func cacheSeal(getenv func(string) string, w io.Writer, args []string) error {
 	}
 	// Said only now, when the key was checked and the file was written whole: the workflow saves the
 	// cache on this alone, not on a file being there (the restore leaves one).
-	if f := getenv("GITHUB_OUTPUT"); f != "" {
-		o, err := os.OpenFile(f, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
-		if err != nil {
-			return err
-		}
-		if _, err := o.WriteString("sealed=true\n"); err != nil {
-			o.Close()
-			return err
-		}
-		if err := o.Close(); err != nil {
-			return err
-		}
+	if err := stepOutput(getenv, "sealed=true"); err != nil {
+		return err
 	}
 	fmt.Fprintf(w, "cache: %d bytes of readings sealed\n", len(b))
 	return nil
@@ -116,19 +106,26 @@ func cacheOpen(getenv func(string) string, w io.Writer, args []string) error {
 		fmt.Fprintf(w, "::warning::cache: "+format+"\n", a...)
 		return nil
 	}
-	stored, err := os.ReadFile(*in)
-	if errors.Is(err, os.ErrNotExist) {
-		return skip("no sealed readings were restored")
-	}
-	if err != nil {
-		return warn("%s cannot be read: %v", *in, err)
-	}
+	// The key first, whatever the file: a run says `key=valid` only when it can seal what it
+	// takes, and only such a run may take the readings of the former, unsealed cache (the workflow
+	// waits for this output). A gate that is true says the branch and the event fit, not that the
+	// secret is set.
 	key, err := rawKey(getenv)
 	if err != nil {
 		return warn("%v: the cached readings are not used", err)
 	}
 	if key == nil {
 		return skip("no %s: the cached readings are not used", envRawKey)
+	}
+	if err := stepOutput(getenv, "key=valid"); err != nil {
+		return err
+	}
+	stored, err := os.ReadFile(*in)
+	if errors.Is(err, os.ErrNotExist) {
+		return skip("no sealed readings were restored")
+	}
+	if err != nil {
+		return warn("%s cannot be read: %v", *in, err)
 	}
 	z, err := archive.Open(key, stored)
 	if err != nil {
@@ -203,4 +200,22 @@ func writeAtomic(path string, b []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+// stepOutput adds a line to the step's outputs, when the runner gives a file for them. Only flags,
+// never a value from the readings or the key.
+func stepOutput(getenv func(string) string, line string) error {
+	f := getenv("GITHUB_OUTPUT")
+	if f == "" {
+		return nil
+	}
+	o, err := os.OpenFile(f, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := o.WriteString(line + "\n"); err != nil {
+		o.Close()
+		return err
+	}
+	return o.Close()
 }

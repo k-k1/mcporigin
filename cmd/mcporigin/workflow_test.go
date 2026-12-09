@@ -167,3 +167,22 @@ func TestWorkflowGivesTheKeyOnlyBehindTheGate(t *testing.T) {
 		}
 	}
 }
+
+// The former cache holds the readings in the clear: only a run whose key the cache step found valid
+// may restore or adopt them, so a gate that is true, which does not know the secret, is not enough.
+func TestWorkflowRestoresTheFormerCacheOnlyWithAValidKey(t *testing.T) {
+	n := 0
+	for _, s := range workflowSteps(t) {
+		restores := strings.HasPrefix(s.Uses, "actions/cache/restore@") && slices.Contains(paths(s), "data/readings.json")
+		if !restores && !strings.Contains(s.Name, "former cache") {
+			continue
+		}
+		n++
+		if !strings.Contains(s.If, "steps.open-cache.outputs.key == 'valid'") {
+			t.Errorf("step %q handles the former cache without a valid key", s.Name)
+		}
+	}
+	if n < 2 {
+		t.Errorf("found %d steps for the former cache, want its restore and its vetting", n)
+	}
+}

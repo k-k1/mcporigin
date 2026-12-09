@@ -78,22 +78,24 @@ jobs:
       # Never fails the run: an entry that cannot be opened (another key, damaged, not sealed) is
       # reported and left out, and the run starts from no readings. Without the key it is skipped.
       - name: Open the cached readings
+        id: open-cache
         if: steps.gate.outputs.key == 'true'
         env:
           ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
         run: ./mcporigin cache open
-      # Only the first time, when no sealed entry exists yet and the run can seal what it restores:
-      # the readings come from the former cache (unsealed), are vetted, and saved back sealed. A
-      # sealed entry that cannot be opened is not a reason to take it: the run starts empty.
+      # Only the first time, when no sealed entry could be restored and the run has a valid key
+      # (the open step says so; the gate only says the branch and the event fit): the readings come
+      # from the former cache (unsealed), are vetted, and saved back sealed. A sealed entry that
+      # was restored but cannot be opened is not a reason to take it: the run starts empty.
       - name: Restore readings of the former cache
-        if: steps.gate.outputs.key == 'true' && steps.restore-readings.outputs.cache-matched-key == ''
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
         uses: actions/cache/restore@v4
         with:
           path: data/readings.json
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: readings-
       - name: Vet the former cache
-        if: steps.gate.outputs.key == 'true' && steps.restore-readings.outputs.cache-matched-key == ''
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
         run: ./mcporigin cache check
 
       - run: ./mcporigin sync

@@ -1086,10 +1086,13 @@ public, and so are its workflow artifacts (anyone signed in can download them) a
   that cannot be opened (not encrypted, another key, damaged) is reported and not used, and the
   run starts with no readings: they are taken again on the schedule of Readings, with the same
   limits per host.
-- One exception, once: while no sealed entry exists, a run that has the key restores the readings
-  of the cache the workflow kept before, which held them in the clear, checks them, and saves them
-  sealed. It never saves one in the clear. Once a sealed entry is saved, the owner deletes the
-  former ones (README, Archive).
+- One exception, once: when no sealed entry could be restored (there is none, or its download
+  failed), a run whose key is set and valid (the cache step says so, before it looks at any file;
+  the gate only says the branch and the event fit) restores the readings of the cache the workflow
+  kept before, which held them in the clear, checks them, and saves them sealed. A sealed entry that
+  was restored but cannot be opened does not lead to it: the run starts with no readings. A run
+  whose key is missing or invalid never restores them, and never saves one in the clear. Once a
+  sealed entry is saved, the owner deletes the former ones (README, Archive).
 
 ### Versions
 
