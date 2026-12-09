@@ -139,8 +139,11 @@ func TestListedIntegrators(t *testing.T) {
 		{"sprites own server", "ai.sprites/ads", "Sprites Ads", "https://mcp.sprites.ai/mcp", open, TierFirstParty, "", "sprites.ai", "", ""},
 		{"sprites own feature", "ai.sprites/seo", "SEO by Sprites", "https://mcp.sprites.ai/mcp", open, TierFirstParty, "", "sprites.ai", "", ""},
 		{"sprites own name in another case", "ai.sprites/Ads", "Sprites Ads", "https://mcp.sprites.ai/mcp", open, TierThirdParty, "", "", "integrator", "sprites"},
-		// hasdata, aisa and agentapigate are no integrators: their titles carry the operator's own brand.
-		{"hasdata", "com.hasdata/zillow", "HasData Zillow", "https://mcp.hasdata.com/mcp", open, TierFirstParty, "", "hasdata.com", "", ""},
+		{"hasdata wrapper", "com.hasdata/zillow", "HasData Zillow", "https://mcp.hasdata.com/mcp?apis=zillow", open, TierThirdParty, "", "", "integrator", "hasdata"},
+		{"hasdata own server", "com.hasdata/hasdata", "HasData", "https://mcp.hasdata.com/mcp", open, TierFirstParty, "", "hasdata.com", "", ""},
+		{"hasdata own feature", "com.hasdata/web-scraping", "HasData Web Scraping", "https://mcp.hasdata.com/mcp?apis=web-scraping", open, TierFirstParty, "", "hasdata.com", "", ""},
+		{"hasdata own name in another case", "com.hasdata/HasData", "HasData", "https://mcp.hasdata.com/mcp", open, TierThirdParty, "", "", "integrator", "hasdata"},
+		// aisa and agentapigate are not listed (SPEC.md, Integrators).
 		{"aisa", "one.aisa/apollo", "AIsa Apollo", "https://mcp.aisa.one/apollo/mcp", open, TierFirstParty, "", "aisa.one", "", ""},
 		{"agentapigate", "ai.agentapigate/domain-whois", "AgentAPIGate — Domain WHOIS, RDAP, DNS & SSL Lookup API", "https://mcp.agentapigate.ai/mcp", open, TierFirstParty, "", "agentapigate.ai", "", ""},
 		// An organisation's brand term is reported first, as before the integrator was listed.
