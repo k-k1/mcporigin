@@ -1099,11 +1099,15 @@ in the repository; the hash is of the file's bytes, so a change of whitespace co
 does not walk them; `mcporigin versions` does, by hand. Its file holds the Registry's URLs as they
 are and is never committed. A backfill made again may give a day a different row, for a version the
 Registry has since removed or a status it has since set.
-The statistics page charts the registry's counts from the backfill and then the appended rows,
-leaving out the appended rows of a `specVersion` other than the backfill's where the backfill has a
-row of their UTC day, and only before the first appended row of the backfill's `specVersion`. Rows
-are told apart by `specVersion`: the same one can come with another overlay. Where the backfill has
-not got the day, the change of `specVersion` is marked as any other. "As published" leaves nothing out.
+The statistics page charts the registry's counts from the backfill and then the appended rows. The
+backfill is counted again with the `specVersion` and overlay recorded in its rows, not as published.
+In the series of today's rules, an appended row of another `specVersion` is replaced by the backfill
+only before the first appended row of the backfill's `specVersion`, and only where the backfill has
+a row of its UTC day; every other appended row stays, and the change of `specVersion` is marked as
+any other. In the series as published, the page keeps every appended row at its published value
+(this is not the recovered rows, which the registry's charts leave out in both), and the part from
+the backfill stays as counted again. Rows are told apart by `specVersion`: the same one can come
+with another overlay.
 
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says
