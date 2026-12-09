@@ -77,7 +77,7 @@ published files of those runs (`mcporigin history --from`); a run adds the ones 
 `history/backfill.json` holds a row a day for the time before that, from the Registry's own dates,
 published beside the series as `v0/history-backfill.json`. A daily run with the raw key makes that
 file again from the versions snapshot of the raw archive (below), with its own rules and overlay,
-in seconds; the committed file is what a run without the key publishes, and the fallback when the
+in about a minute (no walk); the committed file is what a run without the key publishes, and the fallback when the
 snapshot cannot be read (the run says so as an error). Nothing fails when the committed copy is
 old. To make it current: `mcporigin backfill --snapshot <file> --commit <overlay commit>` with a
 snapshot file, or `--archive` in a shell that has the raw key and the raw bucket's credentials;

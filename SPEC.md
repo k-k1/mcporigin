@@ -1092,7 +1092,7 @@ feed said and here by one set of rules.
 
 **When it is made again.** The backfill is made from the versions snapshot (Archive, Versions
 snapshot), not from the Registry: every version up to the snapshot's cutoff, as one walk captured
-them. Making it again is a rebuild from that file, a few seconds, and needs no walk. The run's Registry
+them. Making it again is a rebuild from that file, about a minute (the file is read in a few seconds, the rest is judging each day), and needs no walk. The run's Registry
 sync holds only the latest version of each server, with no `publishedAt`, and every version is some
 340,000 entries (3,400 pages, about 22 minutes), so the run does not walk them; the snapshot is
 captured by hand (`mcporigin snapshot capture`) and stored once.
