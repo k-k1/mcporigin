@@ -148,8 +148,9 @@ func TestListedIntegrators(t *testing.T) {
 		{"agentapigate", "ai.agentapigate/domain-whois", "AgentAPIGate — Domain WHOIS, RDAP, DNS & SSL Lookup API", "https://mcp.agentapigate.ai/mcp", open, TierFirstParty, "", "agentapigate.ai", "", ""},
 		// An organisation's brand term is reported first, as before the integrator was listed.
 		{"wondel wrapper of a brand", "ai.wondel/notion", "Notion MCP", "https://mcp.wondel.ai/notion/mcp", open, TierThirdParty, "", "", "term", ""},
-		// jojapi is no integrator: its servers are other publishers' APIs.
-		{"jojapi", "com.jojapi/similarweb", "", "https://mcp.jojapi.com/similarweb", open, TierFirstParty, "", "jojapi.com", "", ""},
+		// jojapi is no integrator: its servers are other publishers' APIs, so a listing is a platform
+		// account's (TestPathAccountListing).
+		{"jojapi", "com.jojapi/similarweb", "", "https://mcp.jojapi.com/similarweb", open, TierUnconfirmed, UnconfirmedPlatform, "", "", ""},
 	} {
 		got := Judge(registry.Entry{Name: c.name, Title: c.title, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
 		if got.Tier != c.tier || got.UnconfirmedBy != c.why || got.RelativeTo != c.relativeTo || got.Facts.C.Match != c.match || got.Facts.C.Integrator != c.integrator {

@@ -34,7 +34,12 @@ func TestPathPlatformEntries(t *testing.T) {
 		"a GitHub namespace":            {with(func(p *SharedPlatform) { p.Namespace, p.Host = "io.github.alice", "alice.github.io" })},
 		"host outside the namespace":    {with(func(p *SharedPlatform) { p.Host = "server.other.ai" })},
 		"an organisation's host":        {with(func(p *SharedPlatform) { p.Namespace, p.Host = "com.acme", "server.acme.com" })},
-		"own without @":                 {with(func(p *SharedPlatform) { p.Own = []string{"platform"} })},
+		"own a bare @":                  {with(func(p *SharedPlatform) { p.Own = []string{"@"} })},
+		"own a dot segment":             {with(func(p *SharedPlatform) { p.Own = []string{".."} })},
+		"own empty":                     {with(func(p *SharedPlatform) { p.Own = []string{""} })},
+		"own a root with a path":        {with(func(p *SharedPlatform) { p.Own = []string{"/a"} })},
+		"own a root twice":              {with(func(p *SharedPlatform) { p.Own = []string{"//"} })},
+		"exact on a domain platform":    {{ID: "x", Domains: []string{"x.ai"}, Exact: true}},
 		"own with a slash":              {with(func(p *SharedPlatform) { p.Own = []string{"@a/b"} })},
 		"own with an escape":            {with(func(p *SharedPlatform) { p.Own = []string{"@a%2f"} })},
 		"prefix and own with @":         {with(func(p *SharedPlatform) { p.Prefix = "s" })},
@@ -67,7 +72,7 @@ func TestPathPlatformEntries(t *testing.T) {
 		return schema.Validate(doc)
 	}
 	const base = `"kind":"pathAccount","namespace":"ai.platform","host":"server.platform.ai"`
-	for _, ok := range []string{base, base + `,"own":["@platform"]`, base + `,"prefix":"s"`, base + `,"prefix":"s","own":["platform","a.b_c~d-e"]`} {
+	for _, ok := range []string{base, base + `,"own":["@platform"]`, base + `,"own":["platform","/","a.b_c~d-e"]`, base + `,"prefix":"s","own":["/"]`, base + `,"prefix":"s"`, base + `,"prefix":"s","own":["platform","a.b_c~d-e"]`} {
 		if err := valid(ok); err != nil {
 			t.Error(err)
 		}
@@ -76,9 +81,14 @@ func TestPathPlatformEntries(t *testing.T) {
 		`"kind":"pathAccount","namespace":"ai.platform"`,
 		`"kind":"pathAccount","host":"server.platform.ai"`,
 		base + `,"domains":["platform.ai"]`,
-		base + `,"own":["platform"]`,
+		base + `,"own":["@"]`,
+		base + `,"own":["."]`,
+		base + `,"own":[".."]`,
+		base + `,"own":["//"]`,
+		base + `,"own":["/a"]`,
 		base + `,"own":["@a/b"]`,
-		base + `,"own":["www.platform.ai"]`,
+		base + `,"own":["a%2f"]`,
+		base + `,"prefix":"s","own":["/a"]`,
 		base + `,"prefix":"@s"`, base + `,"prefix":".."`, base + `,"prefix":"."`, base + `,"prefix":"a/b"`, base + `,"prefix":"%73"`, base + `,"prefix":""`,
 		base + `,"prefix":"s","own":["@platform"]`, base + `,"prefix":"s","own":[".."]`, base + `,"prefix":"s","own":["a/b"]`, base + `,"prefix":"s","own":["a%2f"]`,
 		`"domains":["platform.ai"],"prefix":"s"`,
@@ -141,7 +151,7 @@ func TestPathAccountPrefix(t *testing.T) {
 	}
 	const h = "https://mcp.platform.jp"
 	for u, want := range map[string]bool{
-		// Own accounts, plainly: with and without a further path and a final slash.
+		// Own accounts, plainly: with a further path, and with a final slash.
 		h + "/s/own": false, h + "/s/own/": false, h + "/s/own/mcp": false, h + "/s/Own-2/mcp/": false, h + "/s/own/a/b.c": false,
 		// Another account, another prefix, none, or the account where the prefix is.
 		h + "/s/alice/mcp": true, h + "/s/owner/mcp": true, h + "/s/own-2/mcp": true, h + "/s/Own/mcp": true,
@@ -167,6 +177,21 @@ func TestPathAccountPrefix(t *testing.T) {
 		host = strings.TrimSuffix(host, ":443")
 		if got := o.PathAccount("platform.jp", host, u); got != want {
 			t.Errorf("%q: path account %v, want %v", u, got, want)
+		}
+	}
+	// Without exact, what is below an own account is its own (as for Yomitasu's /s/yomitasu-jp/mcp), and
+	// with it, nothing is.
+	o2 := &Overlay{SharedPlatforms: []SharedPlatform{
+		{ID: "e", Kind: KindPathAccount, Namespace: "jp.exact", Host: "mcp.exact.jp", Prefix: "s", Exact: true, Own: []string{"own"}},
+	}}
+	if err := o2.index(); err != nil {
+		t.Fatal(err)
+	}
+	for u, want := range map[string]bool{
+		"https://mcp.exact.jp/s/own": false, "https://mcp.exact.jp/s/own/": false, "https://mcp.exact.jp/s/own/mcp": true, "https://mcp.exact.jp/s/own//": true,
+	} {
+		if got := o2.PathAccount("exact.jp", "mcp.exact.jp", u); got != want {
+			t.Errorf("exact %q: path account %v, want %v", u, got, want)
 		}
 	}
 	// A platform without a prefix does not take the prefix form for an own account, nor the reverse.
@@ -197,6 +222,27 @@ func TestPathPlatformJSON(t *testing.T) {
 	}{
 		{base, true},
 		{base + `,"own":["@a"]`, true},
+		{base + `,"exact":true,"own":["a"]`, true},
+		{`"kind":"path\u0041ccount","namespace":"ai.platform","host":"server.platform.ai","exact":true`, true},
+		{`"kind":"ipWildcard","domains":["platform.ai"],"exact":true`, false},
+		{`"kind":"ipW\u0069ldcard","domains":["platform.ai"],"exact":true`, false},
+		{base + `,"exact":false`, true},
+		{base + `,"exact":null`, false},
+		{base + `,"exact":"true"`, false},
+		{base + `,"Exact":true`, false},
+		{base + `,"EXACT":false`, false},
+		{`"domains":["platform.ai"],"exact":true`, false},
+		{`"domains":["platform.ai"],"exact":false`, false},
+		{base + `,"own":["a","@b","/","c.d_e~f-g","a@b"]`, true},
+		{base + `,"prefix":"s","own":["/","a"]`, true},
+		{base + `,"own":["@"]`, false},
+		{base + `,"own":["."]`, false},
+		{base + `,"own":[".."]`, false},
+		{base + `,"own":["a/b"]`, false},
+		{base + `,"own":["a%2f"]`, false},
+		{base + `,"own":["//"]`, false},
+		{base + `,"own":["/a"]`, false},
+		{base + `,"prefix":"s","own":["/a"]`, false},
 		{base + `,"prefix":"s"`, true},
 		{base + `,"prefix":"s","own":["a","b.c_d~e-f","a@b"]`, true},
 		{base + `,"prefix":"s@x"`, true},
@@ -204,6 +250,7 @@ func TestPathPlatformJSON(t *testing.T) {
 		{base + `,"prefix":"s","own":[null]`, false},
 		{base + `,"own":[""]`, false},
 		{base + `,"own":[null]`, false},
+		{base + `,"own":[" "]`, false},
 		{base + `,"prefix":""`, false},
 		{base + `,"prefix":null`, false},
 		{base + `,"Prefix":"s","own":["x"]`, false},
@@ -240,6 +287,63 @@ func TestPathPlatformJSON(t *testing.T) {
 		}
 		if _, err := Load(file); (err == nil) != c.ok {
 			t.Errorf("Load on %s: %v, want ok %v", c.platform, err, c.ok)
+		}
+	}
+}
+
+// A platform whose first segment names a listing, not an account (mcp.jojapi.com/<slug>), with the
+// same server also under a prefix on another host (jojapi.com/mcp/<slug>). Own listings and the
+// root gateway are plain, and every other spelling is an account's.
+func TestPathAccountListing(t *testing.T) {
+	o := &Overlay{SharedPlatforms: []SharedPlatform{
+		{ID: "a", Kind: KindPathAccount, Namespace: "com.platform", Host: "mcp.platform.com", Exact: true, Own: []string{"/", "mine"}},
+		{ID: "b", Kind: KindPathAccount, Namespace: "com.platform", Host: "platform.com", Prefix: "mcp", Exact: true, Own: []string{"/", "mine"}},
+		{ID: "c", Kind: KindPathAccount, Namespace: "ai.other", Host: "server.other.ai", Own: []string{"@other"}},
+	}}
+	if err := o.index(); err != nil {
+		t.Fatal(err)
+	}
+	const h, a = "https://mcp.platform.com", "https://platform.com/mcp"
+	for u, want := range map[string]bool{
+		// Own: the listing, with a final slash or without, and the root gateway.
+		h + "/mine": false, h + "/mine/": false, h: false, h + "/": false,
+		a + "/mine": false, a + "/mine/": false, a: false, a + "/": false,
+		// Exact: nothing below the own listing is its own, at either host.
+		h + "/mine/mcp": true, h + "/mine/other": true, h + "/mine/a/b": true, a + "/mine/other": true, a + "/mine/mcp": true, a + "/mine/a/b": true,
+		// Another listing, and the own listing in another spelling.
+		h + "/other": true, h + "/mine2": true, h + "/Mine": true, h + "/mine%2f": true, h + "/%6dine": true,
+		h + "/x/mine": true, h + "//mine": true, h + "/mine//": true, h + "/mine/..": true, h + "/./mine": true,
+		h + "/mine/../other": true, h + "/mine?a=1": true, h + "/mine#a": true, h + "/?mine": true, h + "/#": true, h + "?": true, h + "#": true,
+		h + "//": true, h + "/ ": true, h + "/mine ": true, h + `/mine\..\other`: true, h + "/mine;x": true,
+		// The alias: the prefix alone is the root, every other path is a listing or not one.
+		a + "/other": true, a + "/Mine": true, a + "/mine/../other": true, a + "//": true, a + "//mine": true, a + "/mcp/mine": true,
+		a + "?": true, a + "#": true, a + "/?x": true, "https://platform.com/mine": true, "https://platform.com/": true, "https://platform.com": true,
+		"https://platform.com/MCP/mine": true, "https://platform.com/mcp%2fmine": true, "https://platform.com/./mcp/mine": true,
+		"https://platform.com/mcp/./mine": true, "https://platform.com/mcpx/mine": true,
+		// The same under another host: one spelling of the host is an own one.
+		"https://www.mcp.platform.com/mine": true, "https://www.mcp.platform.com": true, "https://www.platform.com/mcp/mine": true, "https://www.platform.com/mcp": true,
+		"https://u@mcp.platform.com/mine": true, "https://mcp.platform.com:443/mine": true, "https://mcp.platform.com:443": true, "https://mcp.platform.com./mine": true,
+		"https://MCP.platform.com/mine": true, "http://mcp.platform.com/mine": true,
+		"https://u@platform.com/mcp/mine": true, "https://platform.com:443/mcp/mine": true, "https://platform.com./mcp/mine": true,
+		"https://Platform.com/mcp/mine": true, "http://platform.com/mcp/mine": true, "https://xn--mcp-wjf.platform.com/mine": true,
+	} {
+		host := strings.TrimPrefix(u, "https://")
+		host = strings.TrimPrefix(host, "http://")
+		host, _, _ = strings.Cut(host, "/")
+		host, _, _ = strings.Cut(host, "?")
+		host, _, _ = strings.Cut(host, "#")
+		host = strings.ToLower(strings.TrimSuffix(host[strings.LastIndex(host, "@")+1:], "."))
+		host = strings.TrimSuffix(host, ":443")
+		if got := o.PathAccount("platform.com", host, u); got != want {
+			t.Errorf("%q: path account %v, want %v", u, got, want)
+		}
+	}
+	// Another platform's own is not own here, and a root is nobody's where own does not list it.
+	for u, want := range map[string]bool{
+		"https://server.other.ai": true, "https://server.other.ai/": true, "https://server.other.ai/@other": false, "https://server.other.ai/other": true,
+	} {
+		if got := o.PathAccount("other.ai", "server.other.ai", u); got != want {
+			t.Errorf("%q: path account %v, want %v", u, got, want)
 		}
 	}
 }
