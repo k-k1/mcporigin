@@ -15,6 +15,20 @@ import (
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
+// backfillCutoff is where the backfill ends, and so the cutoff of the snapshot the operations use:
+// the first row the appended series has is of the day after (SPEC.md, History: backfill). A
+// snapshot of another cutoff would shorten or lengthen the published range without anyone saying
+// so, so capture, put and the rebuild of a run refuse it; --any-cutoff is for local checks.
+var backfillCutoff = "2026-12-09T00:00:00Z"
+
+// checkCutoff refuses a snapshot whose cutoff is not the backfill's.
+func checkCutoff(cutoff string, anyCutoff bool) error {
+	if anyCutoff || cutoff == backfillCutoff {
+		return nil
+	}
+	return fmt.Errorf("the cutoff is not the backfill's, %s (--any-cutoff for a local check)", backfillCutoff)
+}
+
 // runSnapshot is the versions snapshot (SPEC.md, Archive, Versions snapshot): capture walks the
 // Registry once, put stores the file in the raw archive, info says what the archive holds.
 func runSnapshot(ctx context.Context, args []string) error {
@@ -45,12 +59,16 @@ func runSnapshot(ctx context.Context, args []string) error {
 func snapshotCapture(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("snapshot capture", flag.ExitOnError)
 	base := fs.String("registry", registry.DefaultBaseURL, "registry base URL")
-	cutoff := fs.String("cutoff", "", "the versions published before this time are kept (RFC 3339): the time the backfill ends at")
+	cutoff := fs.String("cutoff", backfillCutoff, "the versions published before this time are kept (RFC 3339): the time the backfill ends at")
+	anyCutoff := fs.Bool("any-cutoff", false, "accept a cutoff that is not the backfill's (a local check)")
 	out := fs.String("out", "data/versions-snapshot.json.gz", "output file (private)")
 	_ = fs.Parse(args)
 	end, err := time.Parse(time.RFC3339, *cutoff)
 	if err != nil {
-		return fmt.Errorf("--cutoff: %w", err)
+		return errors.New("--cutoff is not a date and time")
+	}
+	if err := checkCutoff(*cutoff, *anyCutoff); err != nil {
+		return err
 	}
 	c := &registry.Client{
 		BaseURL:   *base,
@@ -129,6 +147,7 @@ func rawArchive(getenv func(string) string, dir string) (archive.Store, []byte, 
 func snapshotPut(ctx context.Context, getenv func(string) string, w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("snapshot put", flag.ExitOnError)
 	file := fs.String("file", "data/versions-snapshot.json.gz", "file from snapshot capture")
+	anyCutoff := fs.Bool("any-cutoff", false, "accept a snapshot whose cutoff is not the backfill's (a local check)")
 	update := fs.Bool("update", false, "add a snapshot to an archive that has one: later deletions and status changes come in only so")
 	dir := fs.String("dir", "", "dry run: store under this directory instead of R2")
 	_ = fs.Parse(args)
@@ -144,10 +163,13 @@ func snapshotPut(ctx context.Context, getenv func(string) string, w io.Writer, a
 	if err != nil {
 		return fmt.Errorf("%s: %w", *file, err)
 	}
+	if err := checkCutoff(snap.Cutoff, *anyCutoff); err != nil {
+		return err
+	}
 	// What the new one changes, for whoever reads the log. A current one that cannot be read does
 	// not stop an update: it may be the reason for it.
 	if prev, _, err := archive.CurrentSnapshot(ctx, store, key); err == nil {
-		fmt.Fprintf(w, "snapshot: against the current one: %s\n", archive.Compare(prev, snap))
+		fmt.Fprintf(w, "snapshot: against the current one (captured %s): %s\n", prev.CapturedAt, archive.Compare(prev, snap))
 	} else if !errors.Is(err, archive.ErrNoSnapshot) {
 		fmt.Fprintf(w, "::warning::snapshot: the current snapshot cannot be compared: %v\n", err)
 	}

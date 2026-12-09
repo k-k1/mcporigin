@@ -148,14 +148,27 @@ jobs:
           ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
           ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
           ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
-        run: ./mcporigin backfill --archive --commit "$GITHUB_SHA" --out public/v0/history-backfill.json
+        # Made outside public/, and put in place only when it is whole: a step cut off by its timeout
+        # leaves nothing in public/ for the tarball and the site to pick up.
+        run: |
+          ./mcporigin backfill --archive --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/history-backfill.json"
+          cp "$RUNNER_TEMP/history-backfill.json" public/v0/history-backfill.json
       # A missing snapshot or an unreadable one does not stop the publication (the backfill is not an
       # input of this run), and is not quiet: the committed file, which may be older than the rules,
       # is what is published, and this says so on every run until the snapshot is stored (README,
-      # Versions snapshot).
+      # Versions snapshot), in an annotation and in the run's summary, where a green run shows it. A
+      # run that is not allowed to rebuild (no key, archive off) says it in the summary too.
       - name: Keep the committed backfill
-        if: steps.backfill.outcome == 'failure'
-        run: echo "::error::history-backfill.json was not made from the versions snapshot; the committed history/backfill.json is published as it is (README, Versions snapshot)."
+        if: steps.backfill.outcome != 'success'
+        env:
+          OUTCOME: ${{ steps.backfill.outcome }}
+        run: |
+          if [ "$OUTCOME" = failure ]; then
+            echo "::error::history-backfill.json was not made from the versions snapshot; the committed history/backfill.json is published as it is (README, Versions snapshot)."
+            echo "**Backfill: the committed history/backfill.json is published, not a rebuild**: the snapshot could not be used (see the step \"Backfill from the snapshot\"; README, Versions snapshot)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**Backfill: the committed history/backfill.json is published**: this run has no raw key or the archive is off, so it does not rebuild." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           # By attempt: an artifact's name cannot be used again by a re-run.

@@ -273,6 +273,11 @@ func Add(ctx context.Context, s Store, form string, run Run, object []byte, keyI
 	if form == FormRaw {
 		objectCache, indexCache, contentType = "private, no-store", "private, no-store", "application/octet-stream"
 	}
+	if form == FormRaw {
+		if err := ensureRawKey(ctx, s, keyID); err != nil {
+			return err
+		}
+	}
 	for range indexAttempts {
 		idx, version, err := readIndexVersion(ctx, s)
 		switch {

@@ -309,8 +309,8 @@ artifact or cache. The runs' `index.json` and `runs/` are not touched.
 **Storing the first one, once, by the owner.** Needs the archive set up (above), and nothing else.
 
 1. Merge, so that the workflow exists on the default branch.
-2. Actions, **snapshot**, Run workflow, on the default branch. Leave `cutoff` as it is
-   (`2026-12-09T00:00:00Z`, the day the series' first appended row follows) and `update` off. It
+2. Actions, **snapshot**, Run workflow, on the default branch. Leave `update` off. (The
+   cutoff, `2026-12-09T00:00:00Z`, is fixed in the program: the day the series' first appended row follows.) It
    walks the Registry (about 22 minutes, no secret in that step), then stores the snapshot sealed.
 3. Check the last step's output (`snapshot: stored: captured …, 342…… versions`), then start the
    readings workflow: its step "Backfill from the snapshot" has to pass, and
@@ -325,7 +325,7 @@ versions were added, removed and changed against the current one, and keeps the 
 Without `update` it refuses an archive that has a snapshot.
 
 **By hand**, with a shell that has the raw key and the raw bucket's credentials:
-`mcporigin snapshot capture --cutoff 2026-12-09T00:00:00Z` (22 minutes; writes
+`mcporigin snapshot capture` (22 minutes; writes
 `data/versions-snapshot.json.gz`, unsealed and private to you: delete it after),
 `mcporigin snapshot put [--update]` (seals and stores it), `mcporigin snapshot info` (lists the
 manifest; needs no key). `--dir <directory>` on `put` and `info` is a dry run into a directory.

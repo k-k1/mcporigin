@@ -1108,7 +1108,8 @@ captured by hand (`mcporigin snapshot capture`) and stored once.
   reports an error that names the cause. That file may have been made under older rules; its rows
   say which (`specVersion`, `overlaySha256`), and the statistics page treats it as it does any
   backfill older than the rules. A run with no key (a fork, another branch, the archive off)
-  publishes the committed file the same way and reports nothing: it is what that run can do.
+  publishes the committed file the same way: it is what that run can do, and the run's summary says
+  so, as it does when the rebuild failed, so that a green run shows which file it published.
 - **The committed file** is made again by `mcporigin backfill --snapshot <file>` (or `--archive`, in
   a shell that has the raw key and the raw bucket's credentials) when someone wants the repository's
   copy current. Nothing fails when it is not: no test compares it with the rules. `mcporigin backfill
@@ -1246,9 +1247,24 @@ snapshot of every version of every server in the Registry up to a cutoff (Histor
 which the backfill is made. It is not a run's input and has an index of its own, `versions/index.json`;
 the runs' `index.json` and `runs/` are neither read nor changed by it, and `archiveVersion` is not
 affected. It is in the raw form only: it holds the Registry's URLs as they are, so it is sealed as
-every raw object is (Encryption; the manifest has the same `keyId`, and a write or a read with
-another key than the manifest's or the runs' index's is refused), written with `Cache-Control: private, no-store`, and never published, in
-any form. No public form is made.
+every raw object is (Encryption), written with `Cache-Control: private, no-store`, and never
+published, in any form. No public form is made. A stored object is read only sealed: a plain one is
+refused even when the manifest describes it.
+
+**One key for the raw bucket.** The manifest has a `keyId` as the runs' index has, and the bucket has
+one object, `key-id.json` (`{keyId}`), created once with `If-None-Match`, which no run's object or
+index depends on. A writer of either kind (a run's archive step, a snapshot's `put`) reads it first;
+where it is absent it checks the key against the runs' index and the manifest, whichever exist, and
+creates it, and a writer that loses the creation reads the winner's and stops if its key differs. So
+two writers with two keys on an empty bucket cannot both go on, and an archive made before the marker
+gets it from the `keyId` it already has. A read (a rebuild, a recount) compares the key with the
+`keyId` of the index it reads, as before. The formats of the runs' index and objects are unchanged.
+
+**What is in the log.** The log of a run is public. An error of the walk or of reading a stored
+snapshot names a page number, an HTTP status or what was wrong ("not a date and time"), and the
+place of a version in the list: never the Registry's answer, a URL, a cursor, a name or a version,
+and nothing of the manifest that was not checked first (its times, hash, counts and path have their
+forms, or the manifest is refused).
 
 The manifest is `{snapshotVersion, keyId, snapshots}`, with `snapshotVersion` 1 and `snapshots`
 oldest first, each `{capturedAt, cutoff, source, path, sha256, size, versions, withoutRemotes}`:
@@ -1272,7 +1288,11 @@ is written only over the content that was read (`If-Match` with a strong ETag: a
 gives a compressed answer, never matches, so requests ask for none) and read again on a conflict.
 The same snapshot stored again changes nothing. Another one is refused while the manifest lists a
 snapshot, unless the writer says it is an update (`mcporigin snapshot put --update`, the workflow's
-`update` input); then it is added, as the newest, and the earlier ones stay. What the Registry
+`update` input); then it is added, as the newest, and the earlier ones stay. An update keeps the
+cutoff of the snapshot it follows. The cutoff itself is not an input: it is the day the backfill ends
+(`2026-12-09T00:00:00Z`, fixed in the program), no later than the capture, and `capture`, `put` and
+the rebuild of a run refuse a snapshot of another one (`--any-cutoff` is for a local check); a
+snapshot given as a local file to `backfill --snapshot` is not held to it. What the Registry
 deletes or corrects later, a status set, a version removed, a remote changed, is not read by
 any daily run: it enters the backfill only by a new capture and an update, and the update says how
 many versions were added, removed and changed.

@@ -76,33 +76,38 @@ func (s *Snapshot) Counts() (versions, withoutRemotes int) {
 	return len(s.Versions), withoutRemotes
 }
 
-// Validate checks what a rebuild relies on: the times parse, and no version is at or after the
-// cutoff.
+// Validate checks what a rebuild relies on: the times parse, no version is at or after the cutoff,
+// and the cutoff is not later than the capture. Its errors name an item by its place in the list
+// and never print a value of the Registry's: they end up in the log of a public repository.
 func (s *Snapshot) Validate() error {
 	if s.SnapshotVersion != SnapshotVersion {
 		return fmt.Errorf("not a versions snapshot of version %d", SnapshotVersion)
 	}
-	if _, err := time.Parse(time.RFC3339, s.CapturedAt); err != nil {
-		return fmt.Errorf("capturedAt %q is not a date and time", s.CapturedAt)
+	captured, err := time.Parse(time.RFC3339, s.CapturedAt)
+	if err != nil {
+		return errors.New("capturedAt is not a date and time")
 	}
 	cutoff, err := time.Parse(time.RFC3339, s.Cutoff)
 	if err != nil {
-		return fmt.Errorf("cutoff %q is not a date and time", s.Cutoff)
+		return errors.New("cutoff is not a date and time")
+	}
+	if cutoff.After(captured) {
+		return errors.New("the cutoff is later than the capture: versions after the capture are not in it")
 	}
 	if len(s.Versions) == 0 {
 		return errors.New("no version")
 	}
-	for _, v := range s.Versions {
+	for i, v := range s.Versions {
 		t, err := time.Parse(time.RFC3339, v.PublishedAt)
 		if err != nil {
-			return fmt.Errorf("%s %s: publishedAt: %w", v.Name, v.Version, err)
+			return fmt.Errorf("version #%d: publishedAt is not a date and time", i)
 		}
 		if !t.Before(cutoff) {
-			return fmt.Errorf("%s %s was published at or after the cutoff", v.Name, v.Version)
+			return fmt.Errorf("version #%d was published at or after the cutoff", i)
 		}
 		if v.StatusChangedAt != "" {
 			if _, err := time.Parse(time.RFC3339, v.StatusChangedAt); err != nil {
-				return fmt.Errorf("%s %s: statusChangedAt: %w", v.Name, v.Version, err)
+				return fmt.Errorf("version #%d: statusChangedAt is not a date and time", i)
 			}
 		}
 	}
@@ -117,10 +122,10 @@ func NewSnapshot(versions []registry.Version, source string, capturedAt, cutoff 
 		Cutoff: cutoff.UTC().Format(time.RFC3339), Source: source, Versions: make([]registry.Version, 0, len(versions)),
 	}
 	after := 0
-	for _, v := range versions {
+	for i, v := range versions {
 		t, err := time.Parse(time.RFC3339, v.PublishedAt)
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s %s: publishedAt: %w", v.Name, v.Version, err)
+			return nil, 0, fmt.Errorf("version #%d of the walk: publishedAt is not a date and time", i)
 		}
 		if !t.Before(cutoff) {
 			after++
@@ -163,7 +168,41 @@ func parseSnapshotIndex(b []byte) (*SnapshotIndex, error) {
 	if idx.SnapshotVersion != SnapshotVersion {
 		return nil, fmt.Errorf("%s: not a manifest of snapshot version %d", SnapshotIndexKey, SnapshotVersion)
 	}
+	if !keyIDForm.MatchString(idx.KeyID) {
+		return nil, fmt.Errorf("%s: keyId is not a key id", SnapshotIndexKey)
+	}
+	// What is printed of the manifest later was checked here: it is data, not trusted.
+	for i, e := range idx.Snapshots {
+		if err := e.validate(); err != nil {
+			return nil, fmt.Errorf("%s: snapshot #%d: %w", SnapshotIndexKey, i, err)
+		}
+	}
 	return &idx, nil
+}
+
+var (
+	keyIDForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+func (e SnapshotEntry) validate() error {
+	captured, err := time.Parse(time.RFC3339, e.CapturedAt)
+	if err != nil {
+		return errors.New("capturedAt is not a date and time")
+	}
+	if _, err := time.Parse(time.RFC3339, e.Cutoff); err != nil {
+		return errors.New("cutoff is not a date and time")
+	}
+	if e.Path != "versions/"+captured.UTC().Format("20060102T150405Z")+".json.gz" || !snapshotPath.MatchString(e.Path) {
+		return errors.New("path is not a snapshot's object")
+	}
+	if !sha256Hex.MatchString(e.SHA256) || e.Size <= 0 || e.Versions <= 0 || e.WithoutRemotes < 0 || e.WithoutRemotes > e.Versions {
+		return errors.New("sha256, size or counts are not what an entry has")
+	}
+	if len(e.Source) > 200 || strings.ContainsAny(e.Source, "\n\r") {
+		return errors.New("source is not a base URL")
+	}
+	return nil
 }
 
 // ReadSnapshotIndex returns the manifest of s, or ErrNotFound when it has none.
@@ -203,19 +242,8 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 		return SnapshotEntry{}, err
 	}
 	keyID := KeyID(key)
-	// One key for the whole raw bucket: the runs' index, if there is one, names the same.
-	switch b, err := s.Get(ctx, IndexKey); {
-	case errors.Is(err, ErrNotFound):
-	case err != nil:
-		return SnapshotEntry{}, fmt.Errorf("%s: %w", IndexKey, err)
-	default:
-		runs, err := parseIndex(b)
-		if err != nil {
-			return SnapshotEntry{}, err
-		}
-		if runs.KeyID != keyID {
-			return SnapshotEntry{}, errors.New("the raw key is not the one this archive is sealed with: nothing is written (README, Archive)")
-		}
+	if err := ensureRawKey(ctx, s, keyID); err != nil {
+		return SnapshotEntry{}, err
 	}
 
 	for range indexAttempts {
@@ -231,7 +259,7 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 				return SnapshotEntry{}, err
 			}
 			if idx.KeyID != keyID {
-				return SnapshotEntry{}, errors.New("the raw key is not the one this archive is sealed with: nothing is written (README, Archive)")
+				return SnapshotEntry{}, errOtherKey
 			}
 		}
 		listed := false
@@ -246,6 +274,9 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 		if len(idx.Snapshots) > 0 && !listed && !update {
 			cur := idx.Snapshots[len(idx.Snapshots)-1]
 			return SnapshotEntry{}, fmt.Errorf("a snapshot is listed already (captured %s, cutoff %s): a later one comes in only through an explicit update", cur.CapturedAt, cur.Cutoff)
+		}
+		if n := len(idx.Snapshots); update && !listed && n > 0 && idx.Snapshots[n-1].Cutoff != entry.Cutoff {
+			return SnapshotEntry{}, fmt.Errorf("the cutoff differs from the current snapshot's (%s): an update keeps the backfill's range", idx.Snapshots[n-1].Cutoff)
 		}
 		if n := len(idx.Snapshots); update && !listed && n > 0 && idx.Snapshots[n-1].CapturedAt >= entry.CapturedAt {
 			return SnapshotEntry{}, fmt.Errorf("the snapshot is not newer than the current one (captured %s)", idx.Snapshots[n-1].CapturedAt)
@@ -302,9 +333,6 @@ func CurrentSnapshot(ctx context.Context, s Reader, key []byte) (*Snapshot, Snap
 		return nil, SnapshotEntry{}, errors.New("the raw key is not the one this archive is sealed with (README, Archive)")
 	}
 	e := idx.Snapshots[len(idx.Snapshots)-1]
-	if !snapshotPath.MatchString(e.Path) {
-		return nil, SnapshotEntry{}, fmt.Errorf("manifest names %q, which is not a snapshot's object", e.Path)
-	}
 	stored, err := s.Get(ctx, e.Path)
 	if err != nil {
 		return nil, SnapshotEntry{}, fmt.Errorf("%s: %w", e.Path, err)
@@ -312,7 +340,12 @@ func CurrentSnapshot(ctx context.Context, s Reader, key []byte) (*Snapshot, Snap
 	if sum := sha256.Sum256(stored); len(stored) != e.Size || hex.EncodeToString(sum[:]) != e.SHA256 {
 		return nil, SnapshotEntry{}, fmt.Errorf("%s does not match the manifest (size or sha256)", e.Path)
 	}
-	snap, err := OpenSnapshot(key, stored)
+	// Sealed only: a plain object that the manifest happens to describe is not the archive's.
+	plain, err := Open(key, stored)
+	if err != nil {
+		return nil, SnapshotEntry{}, fmt.Errorf("%s: %w", e.Path, err)
+	}
+	snap, err := DecodeSnapshot(plain)
 	if err != nil {
 		return nil, SnapshotEntry{}, fmt.Errorf("%s: %w", e.Path, err)
 	}

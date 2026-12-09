@@ -33,6 +33,7 @@ func backfillRun(ctx context.Context, getenv func(string) string, w io.Writer, a
 	file := fs.String("snapshot", "", "a snapshot file from `snapshot capture` (or a sealed one, with the raw key)")
 	fromArchive := fs.Bool("archive", false, "the current snapshot of the raw archive (needs the raw key and the raw bucket's credentials)")
 	dir := fs.String("archive-dir", "", "the current snapshot of a directory standing in for the raw bucket")
+	anyCutoff := fs.Bool("any-cutoff", false, "accept an archived snapshot whose cutoff is not the backfill's (a local check)")
 	ovPath := fs.String("overlay", "overlay/organisations.json", "overlay file")
 	commit := fs.String("commit", "", "git commit of the overlay")
 	out := fs.String("out", "history/backfill.json", "output file; with --check, the file that is compared")
@@ -42,6 +43,11 @@ func backfillRun(ctx context.Context, getenv func(string) string, w io.Writer, a
 	snap, e, err := loadSnapshot(ctx, getenv, *file, *fromArchive, *dir)
 	if err != nil {
 		return fmt.Errorf("backfill: %w", err)
+	}
+	if *file == "" {
+		if err := checkCutoff(snap.Cutoff, *anyCutoff); err != nil {
+			return fmt.Errorf("backfill: %w", err)
+		}
 	}
 	fmt.Fprintf(w, "backfill: snapshot %s\n", e)
 	encoded, rows, err := makeBackfill(snap, *ovPath, *commit)
@@ -109,7 +115,7 @@ func makeBackfill(snap *archive.Snapshot, ovPath, commit string) ([]byte, int, e
 	for _, v := range snap.Versions {
 		t, err := time.Parse(time.RFC3339, v.PublishedAt)
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s %s: publishedAt: %w", v.Name, v.Version, err)
+			return nil, 0, errors.New("a version's publishedAt is not a date and time")
 		}
 		if t.Before(first) {
 			first = t

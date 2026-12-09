@@ -3,6 +3,7 @@ package archive
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -127,7 +128,7 @@ func TestSnapshotIsSealedListedAndKeptApartFromTheRuns(t *testing.T) {
 	if _, err := PutSnapshot(ctx, fresh, second, other, false); err == nil || !strings.Contains(err.Error(), "key") {
 		t.Errorf("a first snapshot under another key than the runs': %v", err)
 	}
-	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-08T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, true); err == nil {
+	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-09T07:00:00Z", "2026-12-09T00:00:00Z"), snapKey, true); err == nil {
 		t.Error("an older snapshot was listed as the newest")
 	}
 	if _, err := PutSnapshot(ctx, store, second, bytes.Repeat([]byte{1}, KeySize), true); err == nil || !strings.Contains(err.Error(), "key") {
@@ -186,14 +187,143 @@ func TestCurrentSnapshotChecksTheManifest(t *testing.T) {
 			t.Errorf("%s object was accepted", name)
 		}
 	}
-	// A manifest is data: a path that is not a snapshot's is never read.
-	if err := os.WriteFile(filepath.Join(string(store), "versions", "index.json"),
-		[]byte(`{"snapshotVersion":1,"keyId":"`+KeyID(snapKey)+`","snapshots":[{"path":"runs/x.json.gz","cutoff":"c","capturedAt":"c"}]}`), 0o600); err != nil {
-		t.Fatal(err)
+	// A manifest is data: a path that is not a snapshot's is never read, and nothing of it is
+	// printed that was not checked.
+	h := strings.Repeat("a", 64)
+	manifest := func(entry string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(string(store), "versions", "index.json"),
+			[]byte(`{"snapshotVersion":1,"keyId":"`+KeyID(snapKey)+`","snapshots":[`+entry+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, _, err := CurrentSnapshot(ctx, store, snapKey); err == nil || !strings.Contains(err.Error(), "not a snapshot") {
+	manifest(`{"path":"runs/SECRETPATH.json.gz","cutoff":"2026-12-09T00:00:00Z","capturedAt":"2026-12-09T08:00:00Z","sha256":"` + h + `","size":5,"versions":1}`)
+	if _, _, err := CurrentSnapshot(ctx, store, snapKey); err == nil || strings.Contains(err.Error(), "SECRETPATH") || !strings.Contains(err.Error(), "path is not a snapshot") {
 		t.Errorf("a foreign path: %v", err)
 	}
+	manifest(`{"path":"` + e.Path + `","cutoff":"SECRETCUT","capturedAt":"2026-12-09T08:00:00Z","sha256":"SECRETSUM","size":5,"versions":1}`)
+	if _, err := ReadSnapshotIndex(ctx, store); err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("an unchecked value: %v", err)
+	}
+}
+
+// A plain object that the manifest describes truthfully is not the archive's: the stored one is
+// sealed or it is not read.
+func TestCurrentSnapshotRefusesAnUnsealedObject(t *testing.T) {
+	ctx := context.Background()
+	store := Dir(t.TempDir())
+	snap := newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z")
+	plain, _ := Encode(snap)
+	e, _ := snap.Entry(plain)
+	if err := store.Put(ctx, e.Path, plain, PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	idx := SnapshotIndex{SnapshotVersion: 1, KeyID: KeyID(snapKey), Snapshots: []SnapshotEntry{e}}
+	b, _ := json.Marshal(idx)
+	if err := store.Put(ctx, SnapshotIndexKey, b, PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CurrentSnapshot(ctx, store, snapKey); err == nil || !strings.Contains(err.Error(), "sealed") {
+		t.Errorf("a plain object was used: %v", err)
+	}
+}
+
+func TestValidateSaysNothingOfTheRegistrysValues(t *testing.T) {
+	s := newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z")
+	s.Versions[1].Name, s.Versions[1].PublishedAt = "com.example/SECRETNAME", "SECRETTIME https://x/?token=T"
+	if err := s.Validate(); err == nil || strings.Contains(err.Error(), "SECRET") || strings.Contains(err.Error(), "example") {
+		t.Errorf("%v", err)
+	}
+	at, _ := time.Parse(time.RFC3339, "2026-12-09T08:00:00Z")
+	end, _ := time.Parse(time.RFC3339, "2026-12-10T00:00:00Z")
+	if _, _, err := NewSnapshot(snapVersions(), "src", at, end); err == nil {
+		t.Error("a cutoff after the capture was accepted")
+	}
+	v := snapVersions()
+	v[0].PublishedAt = "SECRETTIME"
+	end2, _ := time.Parse(time.RFC3339, "2026-12-09T00:00:00Z")
+	if _, _, err := NewSnapshot(v, "src", at, end2); err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestUpdateKeepsTheCutoff(t *testing.T) {
+	ctx := context.Background()
+	store := Dir(t.TempDir())
+	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-10T08:00:00Z", "2026-12-08T00:00:00Z"), snapKey, true); err == nil || !strings.Contains(err.Error(), "cutoff") {
+		t.Errorf("an update with another cutoff: %v", err)
+	}
+}
+
+// The runs' index and the snapshots' manifest are two objects: one key for both, whichever comes
+// first, and two writers with two keys on an empty bucket do not both succeed.
+func TestOneKeyForTheRunsAndTheSnapshots(t *testing.T) {
+	ctx := context.Background()
+	other := bytes.Repeat([]byte{1}, KeySize)
+	run := Run{GeneratedAt: "2026-12-05T03:17:00Z", RunID: "1", SpecVersion: "s"}
+
+	// The snapshot first: a run under another key is refused, with the same key it is let in.
+	store := Dir(t.TempDir())
+	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Add(ctx, store, FormRaw, run, []byte("x"), KeyID(other)); err == nil || !strings.Contains(err.Error(), "key") {
+		t.Errorf("a run under another key: %v", err)
+	}
+	if _, err := store.Get(ctx, "runs/20261205T031700Z.json.gz"); !errors.Is(err, ErrNotFound) {
+		t.Error("the refused run left an object")
+	}
+	if err := Add(ctx, store, FormRaw, run, []byte("x"), KeyID(snapKey)); err != nil {
+		t.Errorf("a run under the same key: %v", err)
+	}
+
+	// An archive from before the marker: the runs' index names the key.
+	old := Dir(t.TempDir())
+	if err := Add(ctx, old, FormRaw, run, []byte("x"), KeyID(snapKey)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(string(old), RawKeyFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PutSnapshot(ctx, old, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), other, false); err == nil {
+		t.Error("a snapshot under another key than an old archive's")
+	}
+	if _, err := PutSnapshot(ctx, old, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err != nil {
+		t.Errorf("the same key: %v", err)
+	}
+
+	// Two writers on an empty bucket: the other one creates the marker between this one's reads and
+	// its own creation. Only one key wins.
+	empty := &racingMarker{Dir: Dir(t.TempDir())}
+	empty.other = func() {
+		if err := ensureRawKey(ctx, empty.Dir, KeyID(other)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := PutSnapshot(ctx, empty, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err == nil || !strings.Contains(err.Error(), "key") {
+		t.Errorf("the loser of the marker: %v", err)
+	}
+	if _, err := empty.Get(ctx, SnapshotIndexKey); !errors.Is(err, ErrNotFound) {
+		t.Error("the loser wrote a manifest")
+	}
+}
+
+// racingMarker is a store where another writer creates the key marker just before this one's.
+type racingMarker struct {
+	Dir
+	other func()
+}
+
+func (r *racingMarker) Put(ctx context.Context, key string, body []byte, o PutOptions) error {
+	if key == RawKeyFile && r.other != nil {
+		other := r.other
+		r.other = nil
+		other()
+	}
+	return r.Dir.Put(ctx, key, body, o)
 }
 
 // racingManifest is a store whose manifest another writer changes just before the first write of it.
@@ -227,5 +357,27 @@ func TestSnapshotManifestKeepsAnotherWritersEntry(t *testing.T) {
 	idx, _ := ReadSnapshotIndex(ctx, dir)
 	if len(idx.Snapshots) != 1 || idx.Snapshots[0].CapturedAt != "2026-12-09T08:00:00Z" {
 		t.Errorf("%+v", idx)
+	}
+}
+
+// An existing manifest is changed under If-Match: another writer's update between this one's read
+// and write is not lost, and this one is listed after it.
+func TestSnapshotUpdateKeepsAnotherWritersUpdate(t *testing.T) {
+	ctx := context.Background()
+	dir := Dir(t.TempDir())
+	if _, err := PutSnapshot(ctx, dir, newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err != nil {
+		t.Fatal(err)
+	}
+	r := &racingManifest{Dir: dir, other: func() {
+		if _, err := PutSnapshot(ctx, dir, newSnap(t, "2026-12-10T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, true); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if _, err := PutSnapshot(ctx, r, newSnap(t, "2026-12-11T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, true); err != nil {
+		t.Fatal(err)
+	}
+	idx, _ := ReadSnapshotIndex(ctx, dir)
+	if len(idx.Snapshots) != 3 || idx.Snapshots[2].CapturedAt != "2026-12-11T08:00:00Z" {
+		t.Errorf("%+v", idx.Snapshots)
 	}
 }

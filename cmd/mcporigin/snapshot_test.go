@@ -16,7 +16,16 @@ import (
 // The raw bucket, kept apart from the runs' own objects: its key is versions/index.json.
 const snapIndex = rawPath + "versions/index.json"
 
+// useCutoff makes the cutoff of the fixture snapshots the backfill's.
+func useCutoff(t *testing.T) {
+	t.Helper()
+	old := backfillCutoff
+	backfillCutoff = "2026-12-05T00:00:00Z"
+	t.Cleanup(func() { backfillCutoff = old })
+}
+
 func TestSnapshotThroughTheRawBucket(t *testing.T) {
+	useCutoff(t)
 	ctx := context.Background()
 	buckets := newBuckets()
 	server := httptest.NewServer(buckets)
@@ -57,7 +66,7 @@ func TestSnapshotThroughTheRawBucket(t *testing.T) {
 			t.Errorf("%s: Cache-Control %q", path, buckets.caching[path])
 		}
 	}
-	if len(buckets.objects[pubPath+"index.json"]) != 0 || len(buckets.objects) != 3 {
+	if len(buckets.objects[pubPath+"index.json"]) != 0 || len(buckets.objects) != 4 {
 		t.Errorf("the public bucket, or too much, was written: %d objects", len(buckets.objects))
 	}
 
@@ -83,6 +92,13 @@ func TestSnapshotThroughTheRawBucket(t *testing.T) {
 	var idx archive.SnapshotIndex
 	if err := json.Unmarshal(buckets.objects[snapIndex], &idx); err != nil || len(idx.Snapshots) != 2 {
 		t.Fatalf("manifest: %d snapshots, %v", len(idx.Snapshots), err)
+	}
+
+	if buckets.unconditional != 0 {
+		t.Errorf("%d PUTs had no condition", buckets.unconditional)
+	}
+	if !strings.Contains(string(buckets.objects[rawPath+"key-id.json"]), `"keyId"`) {
+		t.Error("no key marker")
 	}
 
 	// info needs no key and prints no secret.
@@ -120,6 +136,7 @@ func TestSnapshotThroughTheRawBucket(t *testing.T) {
 }
 
 func TestSnapshotRefusals(t *testing.T) {
+	useCutoff(t)
 	ctx := context.Background()
 	buckets := newBuckets()
 	server := httptest.NewServer(buckets)
@@ -165,5 +182,36 @@ func TestSnapshotRefusals(t *testing.T) {
 	err = backfillRun(ctx, getenv, &out, []string{"--archive", "--overlay", overlayFile, "--out", filepath.Join(t.TempDir(), "x.json")})
 	if err == nil || !strings.Contains(err.Error(), "no versions snapshot") {
 		t.Errorf("no snapshot: %v", err)
+	}
+}
+
+// The backfill's range is the program's, not an input: another cutoff is refused where it would be
+// stored or published.
+func TestSnapshotCutoffIsTheBackfills(t *testing.T) {
+	ctx := context.Background()
+	snap := snapshotFile(t, nil) // cutoff 2026-12-05, which is not the backfill's
+	env := fullEnv()
+	getenv := func(k string) string { return env[k] }
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := snapshotPut(ctx, getenv, &out, []string{"--file", snap, "--dir", dir}); err == nil || !strings.Contains(err.Error(), "cutoff") {
+		t.Errorf("put: %v", err)
+	}
+	if err := snapshotCapture(ctx, []string{"--cutoff", "2026-12-08T00:00:00Z", "--out", filepath.Join(t.TempDir(), "x")}); err == nil || !strings.Contains(err.Error(), "cutoff") {
+		t.Errorf("capture: %v", err)
+	}
+	if err := snapshotPut(ctx, getenv, &out, []string{"--file", snap, "--dir", dir, "--any-cutoff"}); err != nil {
+		t.Fatal(err)
+	}
+	x := filepath.Join(t.TempDir(), "x.json")
+	if err := backfillRun(ctx, getenv, &out, []string{"--archive-dir", dir, "--overlay", overlayFile, "--out", x}); err == nil || !strings.Contains(err.Error(), "cutoff") {
+		t.Errorf("rebuild from the archive: %v", err)
+	}
+	if _, err := os.Stat(x); err == nil {
+		t.Error("a file was written")
+	}
+	// A file given by hand is for local checks: it is not held to it.
+	if err := backfillRun(ctx, getenv, &out, []string{"--snapshot", snap, "--overlay", overlayFile, "--out", x}); err != nil {
+		t.Errorf("local file: %v", err)
 	}
 }

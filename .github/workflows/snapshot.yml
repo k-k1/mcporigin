@@ -1,15 +1,13 @@
 name: snapshot
 
 # The versions snapshot (SPEC.md, Archive, Versions snapshot): every version the Registry has, up
-# to the cutoff the backfill ends at, walked once (about 22 minutes) and stored sealed in the raw
+# to the cutoff the backfill ends at (fixed in the program, backfillCutoff: no input can change the
+# range), walked once (about 22 minutes) and stored sealed in the raw
 # archive. By hand only. The first one, and an update after the Registry deleted versions or set
 # statuses, are both this workflow; a daily run only reads the snapshot (readings.yml).
 on:
   workflow_dispatch:
     inputs:
-      cutoff:
-        description: "Versions published before this time are kept (RFC 3339): where the backfill ends"
-        default: "2026-12-09T00:00:00Z"
       update:
         description: "Add a snapshot to an archive that has one (it becomes the one the backfill is made from)"
         type: boolean
@@ -53,9 +51,7 @@ jobs:
       # (cmd/mcporigin/workflow_test.go).
       - name: Walk the Registry
         if: steps.gate.outputs.key == 'true'
-        env:
-          CUTOFF: ${{ inputs.cutoff }}
-        run: ./mcporigin snapshot capture --cutoff "$CUTOFF" --out data/versions-snapshot.json.gz
+        run: ./mcporigin snapshot capture --out data/versions-snapshot.json.gz
 
       # Sealed with ARCHIVE_RAW_KEY on its way in; the bucket never holds it in the clear. Without
       # `update` it refuses an archive that has a snapshot already.
