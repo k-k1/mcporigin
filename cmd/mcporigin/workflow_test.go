@@ -43,9 +43,11 @@ type wfStep struct {
 	Env  map[string]string `yaml:"env"`
 }
 
-func workflowSteps(t *testing.T) []wfStep {
+func workflowSteps(t *testing.T) []wfStep { return stepsOf(t, "readings.yml") }
+
+func stepsOf(t *testing.T, file string) []wfStep {
 	t.Helper()
-	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	b, err := os.ReadFile("../../.github/workflows/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,5 +186,56 @@ func TestWorkflowRestoresTheFormerCacheOnlyWithAValidKey(t *testing.T) {
 	}
 	if n < 2 {
 		t.Errorf("found %d steps for the former cache, want its restore and its vetting", n)
+	}
+}
+
+// The steps that read the versions snapshot or store it have the raw bucket's credentials and the
+// key and nothing of the public bucket's or of the deploy's; the walk of the Registry has no secret
+// at all, for the 22 minutes it takes.
+func TestSnapshotStepsHoldOnlyWhatTheyNeed(t *testing.T) {
+	rawOnly := []string{"ARCHIVE_R2_ACCOUNT_ID", "ARCHIVE_RAW_KEY", "ARCHIVE_RAW_ACCESS_KEY_ID", "ARCHIVE_RAW_SECRET_ACCESS_KEY"}
+	check := func(file string, s wfStep, secrets bool) {
+		t.Helper()
+		for name, v := range s.Env {
+			if !strings.Contains(v, "secrets.") {
+				continue
+			}
+			if !secrets {
+				t.Errorf("%s: step %q has a secret (%s) and should have none", file, s.Name, name)
+			} else if !slices.Contains(rawOnly, name) && name != "UPDATE" {
+				t.Errorf("%s: step %q has %s, which is not the raw bucket's", file, s.Name, name)
+			}
+		}
+	}
+	found := map[string]bool{}
+	for _, s := range stepsOf(t, "readings.yml") {
+		if s.ID == "backfill" {
+			found["backfill"] = true
+			check("readings.yml", s, true)
+			if !strings.Contains(s.If, "steps.gate.outputs.key == 'true'") || !strings.Contains(s.If, "vars.ARCHIVE_ENABLED == 'true'") {
+				t.Errorf("the backfill step does not wait for the gate and the archive: %q", s.If)
+			}
+		}
+	}
+	for _, s := range stepsOf(t, "snapshot.yml") {
+		switch s.Name {
+		case "Walk the Registry":
+			found["walk"] = true
+			check("snapshot.yml", s, false)
+		case "Store the snapshot":
+			found["store"] = true
+			check("snapshot.yml", s, true)
+		}
+		if strings.HasPrefix(s.Uses, "actions/upload-artifact") || strings.HasPrefix(s.Uses, "actions/cache") {
+			t.Errorf("snapshot.yml: step %q keeps files: the snapshot is raw data", s.Name)
+		}
+		if _, ok := s.Env["ARCHIVE_RAW_KEY"]; ok && !strings.Contains(s.If, "steps.gate.outputs.key == 'true'") {
+			t.Errorf("snapshot.yml: step %q has the key but does not wait for the gate", s.Name)
+		}
+	}
+	for _, name := range []string{"backfill", "walk", "store"} {
+		if !found[name] {
+			t.Errorf("the %s step was not found", name)
+		}
 	}
 }

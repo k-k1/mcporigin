@@ -45,6 +45,8 @@ type bucketServer struct {
 	caching  map[string]string
 	status   int
 	requests int
+	// unconditional counts the PUTs that came without a condition, which were refused.
+	unconditional int
 }
 
 func newBuckets() *bucketServer {
@@ -64,6 +66,14 @@ func (b *bucketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential="+strings.Split(r.URL.Path, "/")[1]+"-id/"):
 		w.WriteHeader(http.StatusForbidden)
 	case r.Method == http.MethodPut:
+		// R2 would take an unconditional PUT, which would overwrite. Nothing of the program makes one:
+		// an object is created (If-None-Match) and an index or manifest is replaced over what was
+		// read (If-Match), so a regression that drops a condition fails here.
+		if r.Header.Get("If-None-Match") == "" && r.Header.Get("If-Match") == "" {
+			b.unconditional++
+			w.WriteHeader(http.StatusPreconditionRequired)
+			return
+		}
 		if r.Header.Get("If-None-Match") == "*" && have != nil || r.Header.Get("If-Match") != "" && (have == nil || r.Header.Get("If-Match") != etag(have)) {
 			w.WriteHeader(http.StatusPreconditionFailed)
 			return

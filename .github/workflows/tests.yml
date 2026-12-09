@@ -1,8 +1,9 @@
 name: tests
 
-# The tests and the checks of the repository, with no credentials and no write access, so that a
-# change of the overlay or of the spec that leaves history/backfill.json stale (`mcporigin backfill
-# --check`, run by go test) fails here and not in the next readings run.
+# The tests and the checks of the repository, with no credentials and no write access. The backfill
+# is made from the versions snapshot, which a pull request cannot read (it is sealed, in the private
+# archive), so no test here compares history/backfill.json with the rules; `mcporigin backfill
+# --check` does, where the snapshot is.
 on:
   pull_request:
   push:

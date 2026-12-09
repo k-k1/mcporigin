@@ -1,0 +1,72 @@
+name: snapshot
+
+# The versions snapshot (SPEC.md, Archive, Versions snapshot): every version the Registry has, up
+# to the cutoff the backfill ends at (fixed in the program, backfillCutoff: no input can change the
+# range), walked once (about 22 minutes) and stored sealed in the raw
+# archive. By hand only. The first one, and an update after the Registry deleted versions or set
+# statuses, are both this workflow; a daily run only reads the snapshot (readings.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      update:
+        description: "Add a snapshot to an archive that has one (it becomes the one the backfill is made from)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
+
+      # As in readings.yml: the default branch, started by hand. It has no secret.
+      - name: Raw key gate
+        id: gate
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] && [ "$EVENT" = workflow_dispatch ]; then
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Not the default branch: no raw key, nothing is stored."
+            exit 1
+          fi
+
+      # The walk reads the Registry's public list only and holds no secret for its 22 minutes. Its
+      # file holds the Registry's URLs as they are: no artifact and no cache ever has it
+      # (cmd/mcporigin/workflow_test.go).
+      - name: Walk the Registry
+        if: steps.gate.outputs.key == 'true'
+        run: ./mcporigin snapshot capture --out data/versions-snapshot.json.gz
+
+      # Sealed with ARCHIVE_RAW_KEY on its way in; the bucket never holds it in the clear. Without
+      # `update` it refuses an archive that has a snapshot already.
+      - name: Store the snapshot
+        if: steps.gate.outputs.key == 'true'
+        env:
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+          UPDATE: ${{ inputs.update }}
+        run: |
+          if [ "$UPDATE" = true ]; then
+            ./mcporigin snapshot put --update
+          else
+            ./mcporigin snapshot put
+          fi
+          ./mcporigin snapshot info
