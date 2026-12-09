@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,16 +28,35 @@ type S3 struct {
 }
 
 func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
-	return s.send(ctx, http.MethodGet, key, nil, nil)
+	b, _, err := s.send(ctx, http.MethodGet, key, nil, nil)
+	return b, err
 }
 
-func (s *S3) Put(ctx context.Context, key string, body []byte, contentType, cacheControl string) error {
-	_, err := s.send(ctx, http.MethodPut, key, body, map[string]string{"Content-Type": contentType, "Cache-Control": cacheControl})
+func (s *S3) GetVersion(ctx context.Context, key string) ([]byte, string, error) {
+	b, h, err := s.send(ctx, http.MethodGet, key, nil, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	if h.Get("ETag") == "" {
+		return nil, "", errors.New("GET: no ETag")
+	}
+	return b, h.Get("ETag"), nil
+}
+
+func (s *S3) Put(ctx context.Context, key string, body []byte, o PutOptions) error {
+	header := map[string]string{"Content-Type": o.ContentType, "Cache-Control": o.CacheControl}
+	if o.IfNoneMatch {
+		header["If-None-Match"] = "*"
+	}
+	if o.IfMatch != "" {
+		header["If-Match"] = o.IfMatch
+	}
+	_, _, err := s.send(ctx, http.MethodPut, key, body, header)
 	return err
 }
 
 // send takes keys of this package only, which need no escaping.
-func (s *S3) send(ctx context.Context, method, key string, body []byte, header map[string]string) ([]byte, error) {
+func (s *S3) send(ctx context.Context, method, key string, body []byte, header map[string]string) ([]byte, http.Header, error) {
 	return do(ctx, s.Client, func() (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.Endpoint, "/")+"/"+s.Bucket+"/"+key, bytes.NewReader(body))
 		if err != nil {

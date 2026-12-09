@@ -222,6 +222,19 @@ func ReadIndex(ctx context.Context, s Reader) (*Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", IndexKey, err)
 	}
+	return parseIndex(b)
+}
+
+func readIndexVersion(ctx context.Context, s Store) (*Index, string, error) {
+	b, version, err := s.GetVersion(ctx, IndexKey)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %w", IndexKey, err)
+	}
+	idx, err := parseIndex(b)
+	return idx, version, err
+}
+
+func parseIndex(b []byte) (*Index, error) {
 	var idx Index
 	if err := json.Unmarshal(b, &idx); err != nil {
 		return nil, fmt.Errorf("%s: %w", IndexKey, err)
@@ -232,49 +245,85 @@ func ReadIndex(ctx context.Context, s Reader) (*Index, error) {
 	return &idx, nil
 }
 
-// Add stores a run's object and lists it. The object is written before the index, so that the index
-// never names one that is not there. A store holds one form: an index of the other is refused, as is
-// a second, different object for one publication.
+// indexAttempts is how often an index that another writer changed is read again.
+const indexAttempts = 5
+
+// Add stores a run's object, which for the raw form is sealed, and lists it. The object is created,
+// never replaced, and read back before the index names it. The index is written only over what was
+// read, so that no other writer's run is lost. A store holds one form: an index of the other is
+// refused.
+//
+// A run has one set of inputs. Adding the same object again completes what is missing; another one
+// under a run id that is listed is refused, since another attempt of a workflow run reads the
+// Registry again and the two would both be counted.
 func Add(ctx context.Context, s Store, form string, run Run, object []byte) error {
 	path, err := pathOf(run.GeneratedAt)
 	if err != nil {
 		return err
 	}
-	idx, err := ReadIndex(ctx, s)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		idx = &Index{ArchiveVersion: Version, Form: form}
-		if form == FormRedacted {
-			idx.License, idx.Source = feed.DataLicense, feed.DataSource
-		}
-	case err != nil:
-		return err
-	case idx.Form != form:
-		return fmt.Errorf("the store holds the %s form, not the %s one: check the bucket", idx.Form, form)
-	}
 	sum := sha256.Sum256(object)
 	entry := Entry{Run: run, Path: path, SHA256: hex.EncodeToString(sum[:]), Size: len(object)}
-	for _, e := range idx.Runs {
-		if e.Path == path {
-			if e.SHA256 == entry.SHA256 {
-				return nil
+	objectCache, indexCache, contentType := "public, max-age=31536000, immutable", "no-cache", "application/gzip"
+	if form == FormRaw {
+		objectCache, indexCache, contentType = "private, no-store", "private, no-store", "application/octet-stream"
+	}
+	for range indexAttempts {
+		idx, version, err := readIndexVersion(ctx, s)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			idx = &Index{ArchiveVersion: Version, Form: form}
+			if form == FormRedacted {
+				idx.License, idx.Source = feed.DataLicense, feed.DataSource
 			}
-			return fmt.Errorf("%s is already listed with other content", path)
+		case err != nil:
+			return err
+		case idx.Form != form:
+			return fmt.Errorf("the store holds the %s form, not the %s one: check the bucket", idx.Form, form)
 		}
+		listed := false
+		for _, e := range idx.Runs {
+			same := e.Path == path && e.SHA256 == entry.SHA256
+			switch {
+			case same:
+				listed = true
+			case run.RunID != "" && e.RunID == run.RunID:
+				return fmt.Errorf("run %s has other inputs archived already (%s): do not run it again, start a new run", run.RunID, e.Path)
+			case e.Path == path:
+				return fmt.Errorf("%s is already listed with other content", path)
+			}
+		}
+
+		err = s.Put(ctx, path, object, PutOptions{ContentType: contentType, CacheControl: objectCache, IfNoneMatch: true})
+		if err != nil && !errors.Is(err, ErrPrecondition) {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		stored, err := s.Get(ctx, path)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if !bytes.Equal(stored, object) {
+			return fmt.Errorf("%s: what is stored is not this run's object", path)
+		}
+		if listed {
+			return nil
+		}
+
+		idx.Runs = append(idx.Runs, entry)
+		slices.SortFunc(idx.Runs, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
+		b, err := json.MarshalIndent(idx, "", "  ")
+		if err != nil {
+			return err
+		}
+		err = s.Put(ctx, IndexKey, append(b, '\n'), PutOptions{ContentType: "application/json", CacheControl: indexCache, IfMatch: version, IfNoneMatch: version == ""})
+		if errors.Is(err, ErrPrecondition) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", IndexKey, err)
+		}
+		return nil
 	}
-	if err := s.Put(ctx, path, object, "application/gzip", "public, max-age=31536000, immutable"); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	idx.Runs = append(idx.Runs, entry)
-	slices.SortFunc(idx.Runs, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
-	b, err := json.MarshalIndent(idx, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := s.Put(ctx, IndexKey, append(b, '\n'), "application/json", "no-cache"); err != nil {
-		return fmt.Errorf("%s: %w", IndexKey, err)
-	}
-	return nil
+	return fmt.Errorf("%s: it changed under every attempt", IndexKey)
 }
 
 // fetch returns the object e lists, checked against the index.

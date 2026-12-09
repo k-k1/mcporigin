@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,31 +21,55 @@ import (
 )
 
 // The environment of the archive. The names are the contract with the workflow; no value of the
-// credentials is ever printed.
+// credentials or of the key is ever printed.
 const (
 	envArchiveEnabled  = "ARCHIVE_ENABLED"
 	envArchiveAccount  = "ARCHIVE_R2_ACCOUNT_ID"
-	envRawBucket       = "ARCHIVE_RAW_BUCKET"
+	envRawKey          = "ARCHIVE_RAW_KEY"
 	envRawKeyID        = "ARCHIVE_RAW_ACCESS_KEY_ID"
 	envRawSecret       = "ARCHIVE_RAW_SECRET_ACCESS_KEY"
-	envPublicBucket    = "ARCHIVE_PUBLIC_BUCKET"
 	envPublicKeyID     = "ARCHIVE_PUBLIC_ACCESS_KEY_ID"
 	envPublicSecretKey = "ARCHIVE_PUBLIC_SECRET_ACCESS_KEY"
+)
+
+// The buckets are named here and nowhere else, so that no setting can send one form to the other's.
+const (
+	rawBucket    = "mcporigin-archive-raw"
+	publicBucket = "mcporigin-archive-public"
 )
 
 // archiveEndpoint is R2's S3 API for an account; tests replace it.
 var archiveEndpoint = func(account string) string { return "https://" + account + ".r2.cloudflarestorage.com" }
 
-func r2Store(getenv func(string) string, bucket, keyID, secret string) *archive.S3 {
+// accountID is Cloudflare's form of one. It becomes part of a host name, so nothing else is let in.
+var accountID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func r2Store(getenv func(string) string, bucket, keyID, secret string) (*archive.S3, error) {
+	account := getenv(envArchiveAccount)
+	if !accountID.MatchString(account) {
+		return nil, fmt.Errorf("%s is not a Cloudflare account id (32 hex digits)", envArchiveAccount)
+	}
 	return &archive.S3{
-		Endpoint: archiveEndpoint(getenv(envArchiveAccount)), Bucket: getenv(bucket),
+		Endpoint: archiveEndpoint(account), Bucket: bucket,
 		AccessKeyID: getenv(keyID), SecretAccessKey: getenv(secret), Region: "auto",
 		Client: &http.Client{
 			Timeout: 5 * time.Minute,
 			// A redirect would send a signed request somewhere else.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
+	}, nil
+}
+
+// rawKey is the key of the raw form, or nil when none is set.
+func rawKey(getenv func(string) string) ([]byte, error) {
+	if getenv(envRawKey) == "" {
+		return nil, nil
 	}
+	key, err := archive.ParseKey(getenv(envRawKey))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", envRawKey, err)
+	}
+	return key, nil
 }
 
 func missingEnv(getenv func(string) string, names ...string) error {
@@ -70,14 +95,18 @@ func archiveStores(getenv func(string) string) (raw, public archive.Store, err e
 	default:
 		return nil, nil, fmt.Errorf("%s is neither true nor false", envArchiveEnabled)
 	}
-	if err := missingEnv(getenv, envArchiveAccount, envRawBucket, envRawKeyID, envRawSecret, envPublicBucket, envPublicKeyID, envPublicSecretKey); err != nil {
+	if err := missingEnv(getenv, envArchiveAccount, envRawKey, envRawKeyID, envRawSecret, envPublicKeyID, envPublicSecretKey); err != nil {
 		return nil, nil, fmt.Errorf("%s is true, but %w", envArchiveEnabled, err)
 	}
-	if getenv(envRawBucket) == getenv(envPublicBucket) {
-		return nil, nil, errors.New("the raw and the public bucket are one: the raw form would be public")
+	r, err := r2Store(getenv, rawBucket, envRawKeyID, envRawSecret)
+	if err != nil {
+		return nil, nil, err
 	}
-	return r2Store(getenv, envRawBucket, envRawKeyID, envRawSecret),
-		r2Store(getenv, envPublicBucket, envPublicKeyID, envPublicSecretKey), nil
+	p, err := r2Store(getenv, publicBucket, envPublicKeyID, envPublicSecretKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, p, nil
 }
 
 // runArchive stores the inputs of the publication that publish just made, in both forms
@@ -111,6 +140,11 @@ func archiveRun(ctx context.Context, getenv func(string) string, w io.Writer, re
 		}
 	}
 
+	// Required for R2 (above); a dry run encrypts when it is given one.
+	key, err := rawKey(getenv)
+	if err != nil {
+		return err
+	}
 	var row feed.HistoryRow
 	if err := readJSON(rowPath, &row); err != nil {
 		return err
@@ -140,6 +174,11 @@ func archiveRun(ctx context.Context, getenv func(string) string, w io.Writer, re
 	raw, err := archive.Encode(archive.Raw{ArchiveVersion: archive.Version, Form: archive.FormRaw, Run: run, Registry: json.RawMessage(registryJSON), Readings: json.RawMessage(readingsJSON)})
 	if err != nil {
 		return err
+	}
+	if key != nil {
+		if raw, err = archive.Seal(key, raw); err != nil {
+			return err
+		}
 	}
 	redacted, err := archive.Encode(archive.Redact(run, feed.Build(entries, ov, readings)))
 	if err != nil {

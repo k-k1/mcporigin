@@ -44,8 +44,52 @@ type Options struct {
 	Rules   Rules
 	// Since and Until bound the runs by their generatedAt, both inclusive; zero is no bound.
 	Since, Until time.Time
-	// Previous is an earlier series, or nil.
-	Previous *Series
+	// Previous is an earlier series, or nil. A run it has a row for has to be in the archive still,
+	// unless AllowMissing: an index that lost entries must not shorten the series unnoticed.
+	Previous     *Series
+	AllowMissing bool
+	// Required is a run that has to be in the archive (the one just archived), or nil.
+	Required *Run
+	// RawKey opens the objects of the raw form.
+	RawKey []byte
+}
+
+type rowKey struct {
+	Source      string `json:"source"`
+	RunID       string `json:"runId"`
+	GeneratedAt string `json:"generatedAt"`
+}
+
+func (o *Options) inRange(t time.Time) bool {
+	return (o.Since.IsZero() || !t.Before(o.Since)) && (o.Until.IsZero() || !t.After(o.Until))
+}
+
+// checkNothingLost holds the index to what is known to have been archived.
+func (o *Options) checkNothingLost(idx *Index) error {
+	listed := map[rowID]bool{}
+	for _, e := range idx.Runs {
+		listed[rowID{e.GeneratedAt, e.RunID}] = true
+	}
+	if r := o.Required; r != nil && !listed[rowID{r.GeneratedAt, r.RunID}] {
+		return fmt.Errorf("the archive does not list the run of %s", r.GeneratedAt)
+	}
+	if o.Previous == nil || o.AllowMissing {
+		return nil
+	}
+	for _, raw := range o.Previous.Rows {
+		var r rowKey
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return fmt.Errorf("earlier series: %w", err)
+		}
+		t, err := time.Parse(time.RFC3339, r.GeneratedAt)
+		if err != nil {
+			return fmt.Errorf("earlier series: generatedAt %q is not a date and time", r.GeneratedAt)
+		}
+		if o.inRange(t) && !listed[rowID{r.GeneratedAt, r.RunID}] {
+			return fmt.Errorf("the archive no longer lists the run of %s, which the earlier series has", r.GeneratedAt)
+		}
+	}
+	return nil
 }
 
 // ErrNoRuns is returned when the archive has no run in the range: a series has at least one row.
@@ -64,14 +108,13 @@ func Rejudge(ctx context.Context, s Reader, o Options) (*Series, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	if err := o.checkNothingLost(idx); err != nil {
+		return nil, 0, err
+	}
 	have := map[rowID]json.RawMessage{}
 	if p := o.Previous; p != nil && p.Rules == o.Rules && p.Inputs == idx.Form && p.HistoryVersion == feed.HistoryVersion {
 		for _, raw := range p.Rows {
-			var r struct {
-				Source      string `json:"source"`
-				RunID       string `json:"runId"`
-				GeneratedAt string `json:"generatedAt"`
-			}
+			var r rowKey
 			if json.Unmarshal(raw, &r) == nil && r.Source == feed.HistorySourceRejudge {
 				have[rowID{r.GeneratedAt, r.RunID}] = raw
 			}
@@ -87,7 +130,7 @@ func Rejudge(ctx context.Context, s Reader, o Options) (*Series, int, error) {
 		if err != nil {
 			return nil, 0, fmt.Errorf("index: generatedAt %q is not a date and time", e.GeneratedAt)
 		}
-		if !o.Since.IsZero() && t.Before(o.Since) || !o.Until.IsZero() && t.After(o.Until) {
+		if !o.inRange(t) {
 			continue
 		}
 		runs = append(runs, run{e, t})
@@ -115,7 +158,7 @@ func Rejudge(ctx context.Context, s Reader, o Options) (*Series, int, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, 0, err
 		}
-		row, err := judgeRun(ctx, s, idx.Form, r.e, m, o.Rules)
+		row, err := judgeRun(ctx, s, idx.Form, r.e, m, o.Rules, o.RawKey)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -127,7 +170,7 @@ func Rejudge(ctx context.Context, s Reader, o Options) (*Series, int, error) {
 
 // judgeRun counts one run's inputs. The row has no shortlist: the prominence list it is selected
 // with is not part of the archive.
-func judgeRun(ctx context.Context, s Reader, form string, e Entry, m *memo, rules Rules) (json.RawMessage, error) {
+func judgeRun(ctx context.Context, s Reader, form string, e Entry, m *memo, rules Rules, key []byte) (json.RawMessage, error) {
 	b, err := fetch(ctx, s, e)
 	if err != nil {
 		return nil, err
@@ -135,6 +178,9 @@ func judgeRun(ctx context.Context, s Reader, form string, e Entry, m *memo, rule
 	var servers []feed.Server
 	switch form {
 	case FormRaw:
+		if b, err = open(key, b); err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Path, err)
+		}
 		var raw Raw
 		if err := decode(b, &raw); err != nil {
 			return nil, fmt.Errorf("%s: %w", e.Path, err)

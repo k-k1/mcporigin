@@ -8,6 +8,10 @@ on:
       max:
         description: "Most remotes to read"
         default: "12000"
+      allow_missing:
+        description: "history-current.json: accept archived runs that were removed on purpose"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -85,30 +89,38 @@ jobs:
           path: public/v0/history.json
           retention-days: 90
 
-      # The inputs of this run, raw to a private bucket and redacted to a public one (SPEC.md,
-      # Archive). Off until the repository variable ARCHIVE_ENABLED is "true" (README, Archive): the
-      # command then says so and does nothing. Once it is, a missing secret or a failed upload fails
-      # the run, before the deploy, so that nothing is published whose inputs are not kept. Only the
-      # default branch, as the deploy: no other code gets the secrets or writes to the archive.
+      # The inputs of this run, raw (encrypted) to a private bucket and redacted to a public one
+      # (SPEC.md, Archive). Off until the repository variable ARCHIVE_ENABLED is "true" (README,
+      # Archive); this step then only says so, and has no secrets.
+      - name: Archive is off
+        if: vars.ARCHIVE_ENABLED != 'true'
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
+        run: ./mcporigin archive
+
+      # Once on, a missing secret or a failed upload fails the run, before the deploy, so that nothing
+      # is published whose inputs are not kept. Only the default branch, as the deploy: no other code
+      # gets the secrets or writes to the archive. The bucket names are in the program.
       - name: Archive the inputs
         if: >-
+          vars.ARCHIVE_ENABLED == 'true' &&
           github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
           ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ARCHIVE_RAW_BUCKET: mcporigin-archive-raw
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
           ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
           ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
-          ARCHIVE_PUBLIC_BUCKET: mcporigin-archive-public
           ARCHIVE_PUBLIC_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_PUBLIC_ACCESS_KEY_ID }}
           ARCHIVE_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_PUBLIC_SECRET_ACCESS_KEY }}
         run: ./mcporigin archive
 
       # The series recomputed under today's rules (SPEC.md, History: current rules). Rows of the
       # published one are kept while the rules are the same, so a usual run judges its own inputs
-      # only. It is derived data: a failure is shown and the rest is still published, without it.
+      # only. A failure does not stop the publication: the next step keeps the published file.
       - name: Rejudge the archive
+        id: rejudge
         if: >-
           vars.ARCHIVE_ENABLED == 'true' &&
           github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
@@ -117,12 +129,27 @@ jobs:
         timeout-minutes: 25
         env:
           ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ARCHIVE_RAW_BUCKET: mcporigin-archive-raw
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
           ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
           ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+          ALLOW_MISSING: ${{ inputs.allow_missing }}
         run: |
-          ./mcporigin rejudge --reuse https://mcporigin.dev/v0/history-current.json --out public/v0/history-current.json ||
-            { echo "::error::history-current.json was not made; this deploy has none."; exit 1; }
+          ./mcporigin rejudge --reuse https://mcporigin.dev/v0/history-current.json \
+            --require-row data/history-row.json --allow-missing="${ALLOW_MISSING:-false}" \
+            --out public/v0/history-current.json
+      # Without this a failed recount would drop the file, and the next run, finding none, would
+      # accept an archive that lost runs. When the published one cannot be read either, nothing is
+      # deployed, and it stays live.
+      - name: Keep the published recomputed series
+        if: steps.rejudge.outcome == 'failure'
+        run: |
+          echo "::error::history-current.json was not recomputed; the published one is kept (README, Archive)."
+          code=$(curl -sS -o data/history-current.published.json -w '%{http_code}' "https://mcporigin.dev/v0/history-current.json?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          case "$code" in
+            200) cp data/history-current.published.json public/v0/history-current.json ;;
+            404) echo "None is published." ;;
+            *) echo "::error::cannot read the published history-current.json (HTTP $code)"; exit 1 ;;
+          esac
 
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.

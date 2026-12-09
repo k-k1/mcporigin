@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -151,16 +153,6 @@ func TestPublicFormHoldsOnlyWhatTheFeedDoes(t *testing.T) {
 			t.Errorf("the public form holds %q", s)
 		}
 	}
-	// Every query value is "…".
-	for _, part := range strings.Split(string(all), "?")[1:] {
-		q, _, _ := strings.Cut(part, `"`)
-		for _, item := range strings.Split(strings.ReplaceAll(q, `&`, "&"), "&") {
-			if k, v, ok := strings.Cut(item, "="); ok && !strings.HasPrefix(v, feed.Ellipsis) {
-				t.Errorf("query value of %q is %q", k, v)
-			}
-		}
-	}
-
 	// And every string in it is one of the feed's.
 	byURL := map[string]*reading.Reading{}
 	for i := range readings {
@@ -178,6 +170,40 @@ func TestPublicFormHoldsOnlyWhatTheFeedDoes(t *testing.T) {
 	obj, _ := public.Get(context.Background(), "runs/20261205T031700Z.json.gz")
 	if err := json.Unmarshal(gunzip(t, obj), &p); err != nil {
 		t.Fatal(err)
+	}
+	// Every query item of every URL, decoded, is "…" or "key=…", with nothing after it.
+	var red Redacted
+	obj, _ = public.Get(context.Background(), "runs/20261205T031700Z.json.gz")
+	if err := decode(obj, &red); err != nil {
+		t.Fatal(err)
+	}
+	queries := 0
+	for _, s := range red.Servers {
+		urls := []string{s.WebsiteURL}
+		for _, r := range s.Remotes {
+			urls = append(urls, r.URL)
+			if r.Auth != nil {
+				urls = append(urls, r.Auth.Issuer)
+			}
+		}
+		for _, u := range urls {
+			if strings.Contains(u, "#") {
+				t.Errorf("%q has a fragment", u)
+			}
+			_, query, ok := strings.Cut(u, "?")
+			if !ok {
+				continue
+			}
+			for _, item := range strings.Split(query, "&") {
+				queries++
+				if _, v, kv := strings.Cut(item, "="); item != feed.Ellipsis && !(kv && v == feed.Ellipsis) {
+					t.Errorf("%q: query item %q", u, item)
+				}
+			}
+		}
+	}
+	if queries == 0 {
+		t.Error("no query was checked")
 	}
 	stringsOf(f, inFeed)
 	stringsOf(p.(map[string]any)["servers"], inPublic)
@@ -320,7 +346,7 @@ func TestArchiveRefuses(t *testing.T) {
 		t.Error("the object was written before the refusal")
 	}
 	// An object that is not the one the index lists.
-	if err := raw.Put(ctx, "runs/20261205T031700Z.json.gz", []byte("tampered"), "", ""); err != nil {
+	if err := raw.Put(ctx, "runs/20261205T031700Z.json.gz", []byte("tampered"), PutOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Rejudge(ctx, raw, options(t)); err == nil || !strings.Contains(err.Error(), "does not match") {
@@ -367,16 +393,185 @@ func TestS3Errors(t *testing.T) {
 		t.Errorf("no such bucket: %v", err)
 	}
 	status, body, calls = 403, "<Error><Code>InvalidAccessKeyId</Code><AWSAccessKeyId>KEYID</AWSAccessKeyId></Error>", 0
-	err := s.Put(ctx, "k", []byte("x"), "text/plain", "no-cache")
+	err := s.Put(ctx, "k", []byte("x"), PutOptions{ContentType: "text/plain", CacheControl: "no-cache"})
 	if err == nil || calls != 1 || strings.Contains(err.Error(), "KEYID") || !strings.Contains(err.Error(), "InvalidAccessKeyId") {
 		t.Errorf("refused: %v after %d", err, calls)
 	}
+	for _, code := range []int{412, 409} {
+		status, body = code, ""
+		if err := s.Put(ctx, "k", nil, PutOptions{IfNoneMatch: true}); !errors.Is(err, ErrPrecondition) {
+			t.Errorf("%d: %v", code, err)
+		}
+	}
 	status, body, calls = 503, "", 0
-	if err := s.Put(ctx, "k", nil, "", ""); err == nil || calls != attempts {
+	if err := s.Put(ctx, "k", nil, PutOptions{}); err == nil || calls != attempts {
 		t.Errorf("unavailable: %v after %d", err, calls)
 	}
 	server.Close()
 	if _, err := s.Get(ctx, "k"); err == nil || strings.Contains(err.Error(), "127.0.0.1:") && strings.Contains(err.Error(), "http://") {
 		t.Errorf("down: %v", err)
 	}
+}
+
+var testKey = bytes.Repeat([]byte{7}, KeySize)
+
+func TestSealedRawForm(t *testing.T) {
+	ctx := context.Background()
+	entries, _ := inputs()
+	regJSON, _ := json.Marshal(entries)
+	run := Run{GeneratedAt: "2026-12-05T03:17:00Z", RunID: "05", SpecVersion: "0.1-draft"}
+	object, err := Encode(Raw{ArchiveVersion: Version, Form: FormRaw, Run: run, Registry: regJSON, Readings: json.RawMessage("[]")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := Seal(testKey, object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Not a gzip stream any more, and one object has one stored form.
+	if _, err := gzip.NewReader(bytes.NewReader(sealed)); err == nil || bytes.Contains(sealed, object[10:40]) {
+		t.Error("the sealed object is readable")
+	}
+	if again, _ := Seal(testKey, object); !bytes.Equal(again, sealed) {
+		t.Error("sealing is not deterministic")
+	}
+	raw := Dir(t.TempDir())
+	if err := Add(ctx, raw, FormRaw, run, sealed); err != nil {
+		t.Fatal(err)
+	}
+	o := options(t)
+	if _, _, err := Rejudge(ctx, raw, o); err == nil || !strings.Contains(err.Error(), "key") {
+		t.Errorf("without the key: %v", err)
+	}
+	o.RawKey = bytes.Repeat([]byte{8}, KeySize)
+	if _, _, err := Rejudge(ctx, raw, o); err == nil {
+		t.Error("another key opened it")
+	}
+	o.RawKey = testKey
+	if series, _, _ := rejudged(t, raw, o); len(series.Rows) != 1 {
+		t.Errorf("%d rows", len(series.Rows))
+	}
+	for _, bad := range []string{"", "short", "AAAA", strings.Repeat("A", 100)} {
+		if _, err := ParseKey(bad); err == nil {
+			t.Errorf("key %q passed", bad)
+		}
+	}
+}
+
+// racing is a store whose index another writer changes just before the first write of it.
+type racing struct {
+	Dir
+	other func()
+}
+
+func (r *racing) Put(ctx context.Context, key string, body []byte, o PutOptions) error {
+	if key == IndexKey && r.other != nil {
+		other := r.other
+		r.other = nil
+		other()
+	}
+	return r.Dir.Put(ctx, key, body, o)
+}
+
+func TestAddIsOneRunOneSetOfInputs(t *testing.T) {
+	ctx := context.Background()
+	store := Dir(t.TempDir())
+	run := func(day, id string) Run {
+		return Run{GeneratedAt: "2026-12-" + day + "T03:17:00Z", RunID: id, SpecVersion: "s"}
+	}
+	list := func() []string {
+		idx, err := ReadIndex(ctx, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, e := range idx.Runs {
+			ids = append(ids, e.RunID)
+		}
+		return ids
+	}
+	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	// Another attempt of the run, with the Registry read again: nothing is written.
+	if err := Add(ctx, store, FormRaw, run("06", "1"), []byte("second")); err == nil || !strings.Contains(err.Error(), "start a new run") {
+		t.Errorf("another attempt: %v", err)
+	}
+	if _, err := store.Get(ctx, "runs/20261206T031700Z.json.gz"); !errors.Is(err, ErrNotFound) {
+		t.Error("the refused attempt left an object")
+	}
+	// The same object again completes what is missing, here the object itself.
+	if err := os.Remove(filepath.Join(string(store), "runs", "20261205T031700Z.json.gz")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := store.Get(ctx, "runs/20261205T031700Z.json.gz"); err != nil || string(b) != "first" {
+		t.Errorf("not restored: %q %v", b, err)
+	}
+	// An object that no index lists (the index write failed) is never replaced.
+	if err := store.Put(ctx, "runs/20261207T031700Z.json.gz", []byte("orphan"), PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Add(ctx, store, FormRaw, run("07", "3"), []byte("other")); err == nil {
+		t.Error("an unlisted object was taken over")
+	}
+	if b, _ := store.Get(ctx, "runs/20261207T031700Z.json.gz"); string(b) != "orphan" {
+		t.Errorf("replaced by %q", b)
+	}
+	// Another writer's run is kept.
+	r := &racing{Dir: store, other: func() {
+		if err := Add(ctx, store, FormRaw, run("08", "4"), []byte("theirs")); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if err := Add(ctx, r, FormRaw, run("09", "5"), []byte("ours")); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); !slices.Equal(got, []string{"1", "4", "5"}) {
+		t.Errorf("listed %v", got)
+	}
+}
+
+func TestRejudgeNoticesLostRuns(t *testing.T) {
+	ctx := context.Background()
+	raw, _ := twoRuns(t)
+	o := options(t)
+	series, _, _ := rejudged(t, raw, o)
+
+	// The index loses the first run.
+	idx, err := ReadIndex(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx.Runs = idx.Runs[1:]
+	b, _ := json.Marshal(idx)
+	if err := raw.Put(ctx, IndexKey, b, PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Rules){"same rules": func(*Rules) {}, "new rules": func(r *Rules) { r.Code = "new" }} {
+		lost := o
+		lost.Previous = series
+		change(&lost.Rules)
+		if _, _, err := Rejudge(ctx, raw, lost); err == nil || !strings.Contains(err.Error(), "no longer lists") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A range that leaves the lost run out, or saying that it is gone on purpose.
+	ranged := o
+	ranged.Previous = series
+	ranged.Since = time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	rejudged(t, raw, ranged)
+	allowed := o
+	allowed.Previous, allowed.AllowMissing = series, true
+	rejudged(t, raw, allowed)
+	// The run just archived has to be there.
+	required := o
+	required.Required = &Run{GeneratedAt: "2026-12-07T03:17:00Z", RunID: "07"}
+	if _, _, err := Rejudge(ctx, raw, required); err == nil {
+		t.Error("a missing required run passed")
+	}
+	required.Required = &Run{GeneratedAt: "2026-12-06T03:17:00Z", RunID: "06"}
+	rejudged(t, raw, required)
 }

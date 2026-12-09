@@ -857,9 +857,11 @@ Its rows have `source` `rejudge`, the run's own `runId` and `generatedAt`, the c
 is not archived) and no `overlayCommit` (`rules.overlaySha256` says which overlay). The same inputs,
 code and overlay give the same rows. So a run of the workflow keeps the published file's rows while
 `rules` and `inputs` are the same and judges only what it lacks, and judges everything again when
-any of them differs. It is derived: it may be replaced whole, is not held to the file published
-before, and a run that cannot make it publishes without it. A run that was archived and then failed
-to deploy has a row here and none in `history.json`.
+any of them differs. It is derived, so its values may change from one publication to the next. Its
+runs may not go missing: every run the published file has a row for, and the run just archived, must
+be listed by the archive, else the series is not made. A run of the workflow that cannot make it
+keeps the published file; removing runs on purpose has to be said (`--allow-missing`). A run that was
+archived and then failed to deploy has a row here and none in `history.json`.
 
 `mcporigin rejudge` reads the private raw form by default; `--from` names a directory or the public
 form (`https://archive.mcporigin.dev`), and `--since` and `--until` bound the runs by their
@@ -885,7 +887,7 @@ Registry list as `sync` wrote it and the readings it was judged with. The overla
 
 | Form | Where | What |
 |---|---|---|
-| `raw` | A **private** bucket. | The two input files exactly as used. They hold what the Registry holds, URLs with tokens in them included, and the readings' unredacted URLs and error texts. Never published. |
+| `raw` | A **private** bucket, encrypted. | The two input files exactly as used. They hold what the Registry holds, URLs with tokens in them included, and the readings' unredacted URLs and error texts. Never published. |
 | `redacted` | A public bucket of its own, `https://archive.mcporigin.dev`, dedicated to the public domain (CC0-1.0). | Of each server in the feed, what the feed says of its inputs, and nothing else. |
 
 The redacted form is made from the feed's own objects, after Redaction, so it holds nothing that
@@ -897,10 +899,21 @@ being its `generatedAt` as `20261209T031700Z`. `index.json` is `{archiveVersion,
 `archiveVersion` 1 and `form` `raw` or `redacted` (the public one adds `license` and `source`), and
 `runs` oldest first, each `{generatedAt, runId, specVersion, overlayCommit, path, sha256, size}`:
 `sha256` and `size` are of the object's bytes as stored (gzipped). `runId` and `overlayCommit` are
-absent when unknown. An object is written before the index lists it and is not overwritten with
-other content. A reader checks both figures.
+absent when unknown. A reader checks both figures. An object is created and never replaced (a
+conditional write), read back, and only then listed; the index is written only over the content that
+was read. A `runId` has one object: another attempt of a workflow run reads the Registry again, so it
+is refused and a new run has to be started. Where an attempt stored the raw form and failed before
+the public one, that run stays in the raw form only.
 
-A run's object, gunzipped, is JSON with `archiveVersion`, `form` and `run` (`{generatedAt, runId,
+**Encryption.** Every object of the raw bucket is encrypted, so that a bucket made public by mistake
+serves none of it: the eight bytes `MCPORAW1`, a 12-byte nonce, then AES-256-GCM of the gzipped JSON
+with those eight bytes as additional data. The key is the repository's secret; the nonce is the first
+12 bytes of HMAC-SHA-256, under the key, of `mcporigin raw nonce`, a zero byte and the gzipped JSON.
+`sha256` and `size` are of the encrypted bytes. The raw index is not encrypted: it holds only what the
+public one does, and the encrypted objects' figures. Objects and index there are written with
+`Cache-Control: private, no-store`.
+
+A run's object, gunzipped (the raw one decrypted first), is JSON with `archiveVersion`, `form` and `run` (`{generatedAt, runId,
 specVersion, overlayCommit}`), and:
 
 - `raw`: `registry`, the array `sync` wrote, and `readings`, the array of readings.

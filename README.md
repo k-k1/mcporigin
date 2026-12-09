@@ -209,20 +209,28 @@ Each run can keep its inputs (`SPEC.md`, Archive). It does not until the reposit
 4. Create two R2 API tokens (R2, Manage API tokens), each with **Object Read & Write** and applied
    to **one** bucket: one for `mcporigin-archive-raw`, one for `mcporigin-archive-public`. Each gives
    an Access Key ID and a Secret Access Key.
-5. Save them as repository secrets: `ARCHIVE_RAW_ACCESS_KEY_ID`, `ARCHIVE_RAW_SECRET_ACCESS_KEY`,
+5. Make the key the raw form is encrypted with, `openssl rand -base64 32`, and **keep a copy
+   somewhere safe**: a repository secret cannot be read back, and without the key the raw archive
+   cannot be read. Save it as the repository secret `ARCHIVE_RAW_KEY`.
+6. Save the tokens as repository secrets: `ARCHIVE_RAW_ACCESS_KEY_ID`, `ARCHIVE_RAW_SECRET_ACCESS_KEY`,
    `ARCHIVE_PUBLIC_ACCESS_KEY_ID`, `ARCHIVE_PUBLIC_SECRET_ACCESS_KEY`. (The endpoint is made from the
    existing `CLOUDFLARE_ACCOUNT_ID`. `PAGES_DEPLOY_TOKEN` is not used here.)
-6. Set the repository **variable** (not a secret) `ARCHIVE_ENABLED` to `true`.
-7. Run the workflow, then check that `https://archive.mcporigin.dev/index.json` lists the run, that
+7. Set the repository **variable** (not a secret) `ARCHIVE_ENABLED` to `true`.
+8. Run the workflow, then check that `https://archive.mcporigin.dev/index.json` lists the run, that
    `https://mcporigin.dev/v0/history-current.json` has its row, and that the raw bucket has no
    public access.
 
-From then on a missing secret or a failed upload fails the run before the deploy. To stop archiving,
+The program names the two buckets itself. From then on a missing secret or a failed upload fails the
+run before the deploy; **do not re-run** such a run (a re-run whose inputs are already stored is
+refused), start a new one. To stop archiving,
 set the variable to `false`; `history-current.json` is then not published.
 
 A rule or overlay change makes the next run judge the whole archive again, about 2 to 3 seconds a
-run; the step is cut off after 25 minutes, and the deploy then has no `history-current.json`. If the
-archive outgrows that, raise the step's `timeout-minutes`.
+run; the step is cut off after 25 minutes. When the recount fails, for that or any other reason, the
+run publishes the previous `history-current.json` again and shows an error. If the archive outgrows
+the time, raise the step's `timeout-minutes`. A recount also fails when a run the published file has
+is no longer in the archive; after removing runs on purpose, start the workflow with
+`allow_missing`.
 
 Should something be found in the public bucket that must not be there, delete the objects and their
 entries in its `index.json`.
@@ -237,8 +245,9 @@ go run ./cmd/mcporigin rejudge --from /tmp/archive/raw --out /tmp/history-curren
 go run ./cmd/mcporigin rejudge --from https://archive.mcporigin.dev --since 2026-12-10
 ```
 
-`rejudge --from r2`, the default, needs `ARCHIVE_R2_ACCOUNT_ID`, `ARCHIVE_RAW_BUCKET`,
-`ARCHIVE_RAW_ACCESS_KEY_ID` and `ARCHIVE_RAW_SECRET_ACCESS_KEY` in the environment.
+`rejudge --from r2`, the default, needs `ARCHIVE_R2_ACCOUNT_ID`, `ARCHIVE_RAW_KEY`,
+`ARCHIVE_RAW_ACCESS_KEY_ID` and `ARCHIVE_RAW_SECRET_ACCESS_KEY` in the environment. A dry run
+encrypts the raw form only when `ARCHIVE_RAW_KEY` is set.
 
 ## Contributing an organisation
 

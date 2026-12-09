@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,41 +34,65 @@ func archiveFiles(t *testing.T) (reg, readings, row string) {
 
 const overlayFile = "../../overlay/organisations.json"
 
-// bucketServer is the two buckets, kept in memory; status, when set, answers every request.
+// bucketServer is the two buckets, kept in memory, with conditional writes; status, when set,
+// answers every request. requests counts every request, refused ones too.
 type bucketServer struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	status  int
+	mu       sync.Mutex
+	objects  map[string][]byte
+	caching  map[string]string
+	status   int
+	requests int
 }
+
+func newBuckets() *bucketServer {
+	return &bucketServer{objects: map[string][]byte{}, caching: map[string]string{}}
+}
+
+func etag(b []byte) string { return fmt.Sprintf(`"%x"`, sha256.Sum256(b)) }
 
 func (b *bucketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.requests++
+	have := b.objects[r.URL.Path]
 	switch {
 	case b.status != 0:
 		w.WriteHeader(b.status)
 	case !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential="+strings.Split(r.URL.Path, "/")[1]+"-id/"):
 		w.WriteHeader(http.StatusForbidden)
 	case r.Method == http.MethodPut:
+		if r.Header.Get("If-None-Match") == "*" && have != nil || r.Header.Get("If-Match") != "" && (have == nil || r.Header.Get("If-Match") != etag(have)) {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
 		b.objects[r.URL.Path], _ = io.ReadAll(r.Body)
-	case b.objects[r.URL.Path] == nil:
+		b.caching[r.URL.Path] = r.Header.Get("Cache-Control")
+	case have == nil:
 		w.WriteHeader(http.StatusNotFound)
 	default:
-		w.Write(b.objects[r.URL.Path])
+		w.Header().Set("ETag", etag(have))
+		w.Write(have)
 	}
 }
 
+const (
+	rawPath = "/mcporigin-archive-raw/"
+	pubPath = "/mcporigin-archive-public/"
+)
+
+var testRawKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+
 func fullEnv() map[string]string {
 	return map[string]string{
-		"ARCHIVE_ENABLED": "true", "ARCHIVE_R2_ACCOUNT_ID": "acct",
-		"ARCHIVE_RAW_BUCKET": "raw", "ARCHIVE_RAW_ACCESS_KEY_ID": "raw-id", "ARCHIVE_RAW_SECRET_ACCESS_KEY": "RAWSECRETVALUE",
-		"ARCHIVE_PUBLIC_BUCKET": "pub", "ARCHIVE_PUBLIC_ACCESS_KEY_ID": "pub-id", "ARCHIVE_PUBLIC_SECRET_ACCESS_KEY": "PUBSECRETVALUE",
+		"ARCHIVE_ENABLED": "true", "ARCHIVE_R2_ACCOUNT_ID": strings.Repeat("0a", 16), "ARCHIVE_RAW_KEY": testRawKey,
+		"ARCHIVE_RAW_ACCESS_KEY_ID": "mcporigin-archive-raw-id", "ARCHIVE_RAW_SECRET_ACCESS_KEY": "RAWSECRETVALUE",
+		"ARCHIVE_PUBLIC_ACCESS_KEY_ID": "mcporigin-archive-public-id", "ARCHIVE_PUBLIC_SECRET_ACCESS_KEY": "PUBSECRETVALUE",
 	}
 }
 
 func TestArchiveGating(t *testing.T) {
 	reg, readings, row := archiveFiles(t)
-	buckets := &bucketServer{objects: map[string][]byte{}}
+	buckets := newBuckets()
 	server := httptest.NewServer(buckets)
 	defer server.Close()
 	defer func(f func(string) string) { archiveEndpoint = f }(archiveEndpoint)
@@ -78,7 +105,7 @@ func TestArchiveGating(t *testing.T) {
 		if err != nil {
 			said += err.Error()
 		}
-		for _, secret := range []string{"RAWSECRETVALUE", "PUBSECRETVALUE", "raw-id", "pub-id"} {
+		for _, secret := range []string{"RAWSECRETVALUE", "PUBSECRETVALUE", "-archive-raw-id", "-archive-public-id", testRawKey} {
 			if strings.Contains(said, secret) {
 				t.Errorf("printed %q: %s", secret, said)
 			}
@@ -113,15 +140,34 @@ func TestArchiveGating(t *testing.T) {
 	if _, err := run(env); err == nil {
 		t.Error("ARCHIVE_ENABLED=yes passed")
 	}
+	// An account id that would change where the requests go, and a key that is none.
+	for name, bad := range map[string][]string{
+		"ARCHIVE_R2_ACCOUNT_ID": {"https://evil.example", "evil.example/", "0123456789abcdef0123456789abcdef.evil.example", "evil.example#", strings.Repeat("0A", 16)},
+		"ARCHIVE_RAW_KEY":       {"not base64!", base64.StdEncoding.EncodeToString([]byte("too short"))},
+	} {
+		for _, v := range bad {
+			env = fullEnv()
+			env[name] = v
+			if _, err := run(env); err == nil || strings.Contains(err.Error(), v) {
+				t.Errorf("%s=%q: %v", name, v, err)
+			}
+			if name == "ARCHIVE_R2_ACCOUNT_ID" {
+				if _, err := rejudgeSource(func(k string) string { return env[k] }, "r2"); err == nil {
+					t.Errorf("rejudge took %s=%q", name, v)
+				}
+			}
+		}
+	}
+	if buckets.requests != 0 {
+		t.Fatalf("something was sent: %d requests", buckets.requests)
+	}
+	// The tokens the wrong way round: refused, and nothing is stored anywhere.
 	env = fullEnv()
-	env["ARCHIVE_PUBLIC_BUCKET"] = "raw"
-	if _, err := run(env); err == nil {
-		t.Error("one bucket for both forms passed")
+	env["ARCHIVE_RAW_ACCESS_KEY_ID"], env["ARCHIVE_PUBLIC_ACCESS_KEY_ID"] = env["ARCHIVE_PUBLIC_ACCESS_KEY_ID"], env["ARCHIVE_RAW_ACCESS_KEY_ID"]
+	if _, err := run(env); err == nil || len(buckets.objects) != 0 {
+		t.Errorf("swapped tokens: %v, %d objects", err, len(buckets.objects))
 	}
-	if len(buckets.objects) != 0 {
-		t.Fatalf("something was sent: %d objects", len(buckets.objects))
-	}
-	// A failed upload fails: refused credentials.
+	// A failed upload fails.
 	env = fullEnv()
 	env["ARCHIVE_PUBLIC_ACCESS_KEY_ID"] = "wrong"
 	if _, err := run(env); err == nil {
@@ -137,10 +183,26 @@ func TestArchiveGating(t *testing.T) {
 	if _, err := run(fullEnv()); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"/raw/index.json", "/raw/runs/20261209T031700Z.json.gz", "/pub/index.json", "/pub/runs/20261209T031700Z.json.gz"} {
+	object := "runs/20261209T031700Z.json.gz"
+	for _, key := range []string{rawPath + "index.json", rawPath + object, pubPath + "index.json", pubPath + object} {
 		if buckets.objects[key] == nil {
-			t.Errorf("no %s", key)
+			t.Fatalf("no %s", key)
 		}
+	}
+	// What the raw bucket holds is encrypted and must not be cached.
+	if !bytes.HasPrefix(buckets.objects[rawPath+object], []byte("MCPORAW1")) {
+		t.Error("the raw object is not sealed")
+	}
+	for _, key := range []string{rawPath + "index.json", rawPath + object} {
+		if buckets.caching[key] != "private, no-store" {
+			t.Errorf("%s: Cache-Control %q", key, buckets.caching[key])
+		}
+	}
+	// And rejudge reads it back from there.
+	env = fullEnv()
+	out := filepath.Join(t.TempDir(), "current.json")
+	if err := rejudge(context.Background(), func(k string) string { return env[k] }, io.Discard, rejudgeArgs{from: "r2", overlay: overlayFile, requireRow: row, out: out}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -155,7 +217,8 @@ func TestArchiveDryRunAndRejudge(t *testing.T) {
 	for _, form := range []string{"raw", "public"} {
 		out.Reset()
 		file := filepath.Join(dir, form+".json")
-		if err := rejudge(context.Background(), getenv, &out, filepath.Join(dir, form), overlayFile, "", "", "", file); err != nil {
+		a := rejudgeArgs{from: filepath.Join(dir, form), overlay: overlayFile, out: file}
+		if err := rejudge(context.Background(), getenv, &out, a); err != nil {
 			t.Fatal(err)
 		}
 		first, err := os.ReadFile(file)
@@ -166,7 +229,8 @@ func TestArchiveDryRunAndRejudge(t *testing.T) {
 			t.Errorf("%s: %s", form, out.String())
 		}
 		out.Reset()
-		if err := rejudge(context.Background(), getenv, &out, filepath.Join(dir, form), overlayFile, "", "2026-12-09", file, file); err != nil {
+		a.until, a.reuse = "2026-12-09", file
+		if err := rejudge(context.Background(), getenv, &out, a); err != nil {
 			t.Fatal(err)
 		}
 		again, _ := os.ReadFile(file)
@@ -175,8 +239,24 @@ func TestArchiveDryRunAndRejudge(t *testing.T) {
 		}
 	}
 	// The default source is the private bucket, which needs its credentials.
-	err := rejudge(context.Background(), getenv, &out, "r2", overlayFile, "", "", "", filepath.Join(dir, "no.json"))
+	err := rejudge(context.Background(), getenv, &out, rejudgeArgs{from: "r2", overlay: overlayFile, out: filepath.Join(dir, "no.json")})
 	if err == nil || !strings.Contains(err.Error(), "ARCHIVE_RAW_SECRET_ACCESS_KEY") {
 		t.Errorf("r2 without credentials: %v", err)
+	}
+}
+
+// Only an absent earlier series is none: one that cannot be read would switch off the check for lost
+// runs.
+func TestPreviousSeries(t *testing.T) {
+	dir := t.TempDir()
+	if s, err := previousSeries(context.Background(), filepath.Join(dir, "none.json")); s != nil || err != nil {
+		t.Errorf("absent: %v %v", s, err)
+	}
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte("<html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := previousSeries(context.Background(), bad); err == nil {
+		t.Error("an unreadable series passed")
 	}
 }
