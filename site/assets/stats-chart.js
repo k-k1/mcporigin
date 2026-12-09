@@ -6,6 +6,8 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const DAY = 86400000;
+
 const fact = (r, letter, result) => r.active?.facts?.[letter]?.[result];
 
 export const GROUPS = {
@@ -40,12 +42,25 @@ export function parseHistory(data, source = "run") {
 
 /** registryRows are the rows of the registry's counts, which reach back to its first day: the
  * backfill, then the appended rows. The recovered rows were judged by old rules, which the backfill
- * of the same days is not, and would show as steps the Registry never took. */
-export function registryRows(rows, earlier) {
+ * of the same days is not, and would show as steps the Registry never took.
+ *
+ * The backfill is made by the rules of its last row's specVersion (SPEC.md, History: backfill) and
+ * reaches the day before the newest appended row. Appended rows judged by older rules are left out
+ * where the backfill has their days, and the appended ones begin with the first that has its rules,
+ * so that the chart has no step where only the rules changed. As published, nothing is left out.
+ * Where no appended row has them, or the backfill stops short, the appended rows begin where they
+ * did, and the change of specVersion is marked. */
+export function registryRows(rows, earlier, asPublished = false) {
   const appended = rows.filter((r) => !r.recovered);
   if (!earlier.length) return rows;
-  const start = appended[0]?.time ?? Infinity;
-  return [...earlier.filter((r) => r.time < start), ...appended];
+  const last = earlier.at(-1);
+  let start = appended[0]?.time ?? Infinity;
+  if (!asPublished) {
+    const same = appended.find((r) => r.spec === last.spec);
+    // The backfill has a row for each day before the newest appended row's, so it has this one's.
+    if (same && last.time + DAY > start) start = Math.min(same.time, last.time + DAY);
+  }
+  return [...earlier.filter((r) => r.time < start), ...appended.filter((r) => r.time >= start)];
 }
 
 /** currentRows is the series under today's rules (SPEC.md, History: current rules): the recomputed

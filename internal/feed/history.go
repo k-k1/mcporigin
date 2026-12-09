@@ -47,6 +47,9 @@ type HistoryRow struct {
 	GeneratedAt   string `json:"generatedAt"`
 	SpecVersion   string `json:"specVersion"`
 	OverlayCommit string `json:"overlayCommit,omitempty"`
+	// OverlaySHA256 is the overlay's own hash, in a backfilled row, which a check of the file against
+	// the overlay of today reads (SPEC.md, History: backfill).
+	OverlaySHA256 string `json:"overlaySha256,omitempty"`
 	// StatusAssumed, in a backfilled row, is how many servers had their status assumed.
 	StatusAssumed *int           `json:"statusAssumed,omitempty"`
 	Servers       map[string]int `json:"servers"`

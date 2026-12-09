@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -25,7 +26,12 @@ func runBackfill(args []string) error {
 	commit := fs.String("commit", "", "git commit of the overlay")
 	before := fs.String("before", "", "rows are made for times before this one (RFC 3339)")
 	out := fs.String("out", "history/backfill.json", "output file")
+	check := fs.Bool("check", false, "only check that --out was made by today's rules and overlay, and exit 1 if not")
 	_ = fs.Parse(args)
+
+	if *check {
+		return checkBackfill(*out, *ovPath)
+	}
 
 	end, err := time.Parse(time.RFC3339, *before)
 	if err != nil {
@@ -77,4 +83,38 @@ func runBackfill(args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "backfill: %d rows, %d bytes\n", len(h.Rows), len(encoded))
 	return writeFile(*out, encoded)
+}
+
+// checkBackfill fails when the series in path was not made by this program's specVersion and the
+// overlay in ovPath: the committed backfill is published as it is (SPEC.md, History: backfill), so
+// a change of rules has to come with it made again.
+func checkBackfill(path, ovPath string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("backfill: %w", err)
+	}
+	h, err := feed.ParseHistory(b)
+	if err != nil {
+		return fmt.Errorf("backfill: %s: %w", path, err)
+	}
+	ob, err := os.ReadFile(ovPath)
+	if err != nil {
+		return fmt.Errorf("backfill: %w", err)
+	}
+	sum := sha256.Sum256(ob)
+	want := hex.EncodeToString(sum[:])
+	if len(h.Rows) == 0 {
+		return fmt.Errorf("backfill: %s has no row", path)
+	}
+	for i, raw := range h.Rows {
+		var row feed.HistoryRow
+		if err := json.Unmarshal(raw, &row); err != nil {
+			return fmt.Errorf("backfill: row %d: %w", i, err)
+		}
+		if row.SpecVersion != feed.SpecVersion || row.OverlaySHA256 != want {
+			return fmt.Errorf("backfill: row %d (%s) is of spec %s and overlay %.12s, the rules are spec %s and overlay %.12s: make %s again (README, History)",
+				i, row.GeneratedAt, row.SpecVersion, row.OverlaySHA256, feed.SpecVersion, want, path)
+		}
+	}
+	return nil
 }

@@ -88,7 +88,7 @@ func Backfill(info Info, versions []registry.Version, ov *overlay.Overlay, times
 		}
 		info.GeneratedAt = t.UTC().Format(time.RFC3339)
 		row := Summarize(info, servers, nil)
-		row.Source, row.StatusAssumed = HistorySourceBackfill, &assumed
+		row.Source, row.StatusAssumed, row.OverlaySHA256 = HistorySourceBackfill, &assumed, info.Overlay.SHA256
 		a := row.Active
 		a.Tiers, a.UnconfirmedBy, a.Auth, a.OAuth, a.Read, a.NotRead = nil, nil, nil, nil, nil, nil
 		delete(a.Facts, "R")

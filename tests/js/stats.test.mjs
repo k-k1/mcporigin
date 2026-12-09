@@ -85,6 +85,24 @@ test("the registry's counts take the backfill over the recovered days", () => {
   assert.equal(registryRows(rows, []).length, 3);
 });
 
+test("the registry's counts leave out appended rows of older rules where the backfill has the day", () => {
+  const rows = parseHistory(series(5, (i) => (i < 2 ? "0.14-draft" : "0.22-draft")));
+  // The backfill's days run to the one before the newest row's, under the rules of its last row.
+  const earlier = Array.from({ length: 5 }, (_, i) => ({ time: rows[0].time - DAY + i * DAY, spec: "0.22-draft" }));
+  const cut = registryRows(rows, earlier);
+  assert.equal(cut.length, 3 + 3); // three backfilled days, then the appended rows from the first of today's rules
+  assert.ok(cut.every((r) => r.spec === "0.22-draft"));
+  assert.deepEqual(specChanges(registryRows(rows, earlier)), []);
+  // As published nothing is left out, and the change is marked.
+  assert.equal(registryRows(rows, earlier, true).length, 1 + 5);
+  assert.deepEqual(specChanges(registryRows(rows, earlier, true)).map((c) => c.to), ["0.14-draft", "0.22-draft"]);
+  // Backfill of other rules, or one that stops short: the appended rows begin where they did, marked.
+  const old = earlier.map((r) => ({ ...r, spec: "0.16-draft" }));
+  assert.deepEqual(registryRows(rows, old).map((r) => r.time), [...old.filter((r) => r.time < rows[0].time), ...rows].map((r) => r.time));
+  assert.deepEqual(specChanges(registryRows(rows, old)).map((c) => c.to), ["0.14-draft", "0.22-draft"]);
+  assert.equal(registryRows(rows, earlier.slice(0, 1)).length, 1 + 5);
+});
+
 test("today's rules take the recomputed rows, and the published ones where there are none", () => {
   const published = parseHistory(series(5, (i) => (i < 1 ? "0.14-draft" : "0.16-draft")));
   const data = series(3, () => "0.17-draft");

@@ -45,7 +45,7 @@
 
   <section aria-labelledby="registry">
     <h2 id="registry">Registry entries</h2>
-    <p>Counts that need no reading. The days before the series began were put together afterwards, one a day, from the publication date the Registry keeps for each version (<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>), and are counted by today's rules. Their statuses are partly assumed, and what has since been removed altogether is not there.</p>
+    <p>Counts that need no reading. The days before the series began were put together afterwards, one a day, from the publication date the Registry keeps for each version (<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>), and are made again whenever the specVersion or the overlay changes, so they follow the rules of the rows after them (specVersion and overlay are in each row of the file). Their statuses are partly assumed, and what has since been removed altogether is not there. Appended rows judged by older rules are left out of these charts where the backfill has their days ("As published" shows them). If the rules have changed since the backfill was made, a line marks where its specVersion differs.</p>
     <div data-chart="registry"></div>
   </section>
 

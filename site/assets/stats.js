@@ -97,8 +97,8 @@ async function extra(path, source) {
 }
 
 // render draws the series and returns what takes the drawing down again.
-function render(rows, earlier) {
-  const long = registryRows(rows, earlier);
+function render(rows, earlier, asPublished) {
+  const long = registryRows(rows, earlier, asPublished);
   const panels = [];
   for (const target of document.querySelectorAll("[data-chart]")) {
     const group = target.getAttribute("data-chart");
@@ -142,17 +142,18 @@ async function main() {
     }
     const [earlier, current] = await Promise.all([extra("/v0/history-backfill.json", "backfill"), extra("/v0/history-current.json", "rejudge")]);
     let stop;
-    const show = (rows) => {
+    const show = (rows, asPublished = false) => {
       stop?.();
       status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
-      stop = render(rows, earlier);
+      stop = render(rows, earlier, asPublished);
     };
     // With a recomputed series the page shows it, and the reader can go back to what was published.
     const choice = document.getElementById("series-choice");
-    const chosen = () => (choice.querySelector("input:checked").value === "published" ? published : currentRows(published, current));
+    const asPublished = () => choice.querySelector("input:checked").value === "published";
+    const chosen = () => (asPublished() ? published : currentRows(published, current));
     if (current.length) {
       choice.hidden = false;
-      choice.addEventListener("change", () => show(chosen()));
+      choice.addEventListener("change", () => show(chosen(), asPublished()));
       show(chosen());
     } else {
       show(published);
