@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 
+	"github.com/k-k1/mcporigin/internal/feed"
 	"github.com/k-k1/mcporigin/internal/judge"
 	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/reading"
@@ -83,7 +84,7 @@ func runJudge(args []string) error {
 				sum.Unconfirmed[r.UnconfirmedBy]++
 			}
 			if r.Tier == judge.TierFirstParty && r.Facts.O.Result == judge.Pass {
-				sum.Organisations[r.RelativeTo] = append(sum.Organisations[r.RelativeTo], e.Name+" "+rem.URL)
+				sum.Organisations[r.RelativeTo] = append(sum.Organisations[r.RelativeTo], e.Name+" "+feed.RedactURL(rem.URL))
 			}
 			if len(r.Reasons) > 0 {
 				sum.Reasons[r.Tier+": "+reasonKind(r.Reasons[0])]++

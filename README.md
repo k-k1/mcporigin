@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.16-draft`. The feed and the website are live at
+> Status: **early**, specification `0.17-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -78,6 +78,10 @@ published files of those runs (`mcporigin history --from`); a run adds the ones 
 published beside the series as `v0/history-backfill.json`. It is made by hand: `mcporigin versions`
 (every version, unredacted, never to be committed), then `mcporigin backfill --before <start of the
 day of the first appended row> --commit <overlay commit>`.
+
+`mcporigin archive` keeps a run's inputs, raw in a private bucket and redacted in a public one, and
+`mcporigin rejudge` counts the archived runs again under the current rules, which a run publishes as
+`v0/history-current.json` (see Archive below and `SPEC.md`).
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -191,6 +195,50 @@ module tested with node's own runner (no dependencies): `node --test tests/js/*.
 runs the same tests when `node` is installed and otherwise skips them, which a plain `go test ./...`
 hides: check with `go test -v -run TestSnippetsJS ./cmd/mcporigin` (a `SKIP` line means the JS tests did
 not run). The daily workflow runs them directly.
+
+## Archive
+
+Each run can keep its inputs (`SPEC.md`, Archive). It does not until the repository variable
+`ARCHIVE_ENABLED` is `true`; before that the run only says so. Setup, once, by the owner:
+
+1. In the Cloudflare account of `CLOUDFLARE_ACCOUNT_ID`, under R2, create two buckets:
+   `mcporigin-archive-raw` and `mcporigin-archive-public`.
+2. Leave `mcporigin-archive-raw` private: **no** custom domain and **no** `r2.dev` public URL, ever.
+3. On `mcporigin-archive-public` only, add the custom domain `archive.mcporigin.dev` (bucket,
+   Settings, Custom Domains). Keep its `r2.dev` URL off.
+4. Create two R2 API tokens (R2, Manage API tokens), each with **Object Read & Write** and applied
+   to **one** bucket: one for `mcporigin-archive-raw`, one for `mcporigin-archive-public`. Each gives
+   an Access Key ID and a Secret Access Key.
+5. Save them as repository secrets: `ARCHIVE_RAW_ACCESS_KEY_ID`, `ARCHIVE_RAW_SECRET_ACCESS_KEY`,
+   `ARCHIVE_PUBLIC_ACCESS_KEY_ID`, `ARCHIVE_PUBLIC_SECRET_ACCESS_KEY`. (The endpoint is made from the
+   existing `CLOUDFLARE_ACCOUNT_ID`. `PAGES_DEPLOY_TOKEN` is not used here.)
+6. Set the repository **variable** (not a secret) `ARCHIVE_ENABLED` to `true`.
+7. Run the workflow, then check that `https://archive.mcporigin.dev/index.json` lists the run, that
+   `https://mcporigin.dev/v0/history-current.json` has its row, and that the raw bucket has no
+   public access.
+
+From then on a missing secret or a failed upload fails the run before the deploy. To stop archiving,
+set the variable to `false`; `history-current.json` is then not published.
+
+A rule or overlay change makes the next run judge the whole archive again, about 2 to 3 seconds a
+run; the step is cut off after 25 minutes, and the deploy then has no `history-current.json`. If the
+archive outgrows that, raise the step's `timeout-minutes`.
+
+Should something be found in the public bucket that must not be there, delete the objects and their
+entries in its `index.json`.
+
+By hand:
+
+```sh
+# A dry run into a local directory, from the files a run left in data/:
+go run ./cmd/mcporigin archive --dir /tmp/archive
+go run ./cmd/mcporigin rejudge --from /tmp/archive/raw --out /tmp/history-current.json
+# Anyone, from the public form (which cannot reflect changes of the redaction rules):
+go run ./cmd/mcporigin rejudge --from https://archive.mcporigin.dev --since 2026-12-10
+```
+
+`rejudge --from r2`, the default, needs `ARCHIVE_R2_ACCOUNT_ID`, `ARCHIVE_RAW_BUCKET`,
+`ARCHIVE_RAW_ACCESS_KEY_ID` and `ARCHIVE_RAW_SECRET_ACCESS_KEY` in the environment.
 
 ## Contributing an organisation
 

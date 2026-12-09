@@ -20,7 +20,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.16-draft"
+const SpecVersion = "0.17-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -167,31 +167,44 @@ type OutcomeError struct {
 // Build judges every streamable-http remote of every entry and returns the entries that have one,
 // in the order given. Readings are keyed by the raw remote URL, as read stores them.
 func Build(entries []registry.Entry, ov *overlay.Overlay, readings map[string]*reading.Reading) []Server {
+	return BuildWith(entries, ov, func(e, i int) *reading.Reading { return readings[entries[e].Remotes[i].URL] })
+}
+
+// BuildWith is Build with the reading of each remote given by its place: of(e, i) is the reading of
+// entries[e].Remotes[i], or nil. The redacted form of the archive keeps readings by place, because
+// two remotes can have one URL once redacted (SPEC.md, Archive).
+func BuildWith(entries []registry.Entry, ov *overlay.Overlay, of func(e, i int) *reading.Reading) []Server {
 	var out []Server
 	read := judge.ReadURLs(entries)
-	for _, e := range entries {
-		s := Server{
-			Server: ServerJSON{
-				Name: e.Name, Version: e.Version, Title: RedactText(e.Title), Description: RedactText(e.Description),
-				WebsiteURL: RedactURL(e.WebsiteURL), Remotes: []RemoteJSON{},
-			},
-			Meta: ServerMeta{
-				Official: Official{Status: e.Status, UpdatedAt: e.UpdatedAt, IsLatest: true},
-				Origin:   Origin{SchemaVersion: SchemaVersion, Name: e.Name, Version: e.Version},
-			},
-		}
-		for i, rem := range e.Remotes {
-			s.Server.Remotes = append(s.Server.Remotes, RemoteJSON{Type: rem.Type, URL: RedactURL(rem.URL)})
-			if rem.Type != "streamable-http" {
-				continue
-			}
-			s.Meta.Origin.Remotes = append(s.Meta.Origin.Remotes, judgeRemote(e, i, rem, ov, readings[rem.URL], read))
-		}
-		if len(s.Meta.Origin.Remotes) > 0 {
+	for ei, e := range entries {
+		if s, ok := BuildEntry(e, ov, func(i int) *reading.Reading { return of(ei, i) }, read); ok {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// BuildEntry judges one entry of a list whose read set is read; of(i) is the reading of its remote
+// i. It says false for an entry that is not published: one without a streamable-http remote.
+func BuildEntry(e registry.Entry, ov *overlay.Overlay, of func(i int) *reading.Reading, read judge.ReadSet) (Server, bool) {
+	s := Server{
+		Server: ServerJSON{
+			Name: e.Name, Version: e.Version, Title: RedactText(e.Title), Description: RedactText(e.Description),
+			WebsiteURL: RedactURL(e.WebsiteURL), Remotes: []RemoteJSON{},
+		},
+		Meta: ServerMeta{
+			Official: Official{Status: e.Status, UpdatedAt: e.UpdatedAt, IsLatest: true},
+			Origin:   Origin{SchemaVersion: SchemaVersion, Name: e.Name, Version: e.Version},
+		},
+	}
+	for i, rem := range e.Remotes {
+		s.Server.Remotes = append(s.Server.Remotes, RemoteJSON{Type: rem.Type, URL: RedactURL(rem.URL)})
+		if rem.Type != "streamable-http" {
+			continue
+		}
+		s.Meta.Origin.Remotes = append(s.Meta.Origin.Remotes, judgeRemote(e, i, rem, ov, of(i), read))
+	}
+	return s, len(s.Meta.Origin.Remotes) > 0
 }
 
 func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.Overlay, rd *reading.Reading, read judge.ReadSet) RemoteOrigin {

@@ -1,7 +1,8 @@
 // Command mcporigin builds mcporigin's data: sync lists the Registry, read takes the unauthenticated
 // readings, judge computes the facts and tiers of SPEC.md, prominence downloads the ranking the
 // shortlist is selected with, publish writes the feed, history
-// adds this run's aggregates to the published series, site
+// adds this run's aggregates to the published series, archive stores the run's inputs, rejudge
+// recomputes the series from them, site
 // combines the feed with the website into the directory the host deploys.
 package main
 
@@ -47,6 +48,10 @@ func main() {
 		err = runHistory(ctx, os.Args[2:])
 	case "backfill":
 		err = runBackfill(os.Args[2:])
+	case "archive":
+		err = runArchive(ctx, os.Args[2:])
+	case "rejudge":
+		err = runRejudge(ctx, os.Args[2:])
 	case "site":
 		err = runSite(os.Args[2:])
 	default:
@@ -59,7 +64,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|versions|read|judge|prominence|publish|history|backfill|site [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|versions|read|judge|prominence|publish|history|backfill|archive|rejudge|site [flags]")
 	os.Exit(2)
 }
 

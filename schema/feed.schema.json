@@ -1540,7 +1540,7 @@
       "required": ["source", "generatedAt", "specVersion", "servers", "remotes", "active"],
       "properties": {
         "source": {
-          "description": "How the row was made: \"run\", by the run that published what it counts. Other values may be added.",
+          "description": "How the row was made: \"run\", by the run that published what it counts; \"backfill\" and \"rejudge\" are made afterwards, in files of their own. Other values may be added.",
           "type": "string",
           "minLength": 1
         },

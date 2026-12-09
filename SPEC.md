@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.16-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.17-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -511,6 +511,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/shortlist.json` | The remotes worth showing first (`$defs/shortlist`, see Shortlist): `{info, prominence, servers}`, each server with `name`, `version`, `title`, `websiteUrl` and its listed remotes, each as in the catalog with `listedBy`: `{"organisation": "<id>"}` or `{"prominence": {"source", "domain", "top"}}`. Absent when there is no usable prominence list. |
 | `/v0/history.json` | One row of aggregates for each run (`$defs/history`, see History). Not written by `publish`: it is carried on from the one published before. |
 | `/v0/history-backfill.json` | Rows for the time before that series (`$defs/history`, see History: backfill). |
+| `/v0/history-current.json` | The runs whose inputs are archived, counted again under the current rules (`$defs/history`, see History: current rules). Absent while no run is archived. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -784,7 +785,7 @@ domain, and no rank or bucket of a prominence list.
 
 | Field | What |
 |---|---|
-| `source` | How the row was made. `run`: by the run that published what it counts, the only kind there is now. Others may be added, and a client ignores or sets apart a kind it does not know. |
+| `source` | How the row was made. `run`: by the run that published what it counts, the only kind in `history.json`. `backfill` (History: backfill) and `rejudge` (History: current rules) are in files of their own. Others may be added, and a client ignores or sets apart a kind it does not know. |
 | `runId` | The workflow run that made a `run` row. Absent when it was not made by a workflow. |
 | `recovered` | `true` on a `run` row counted later, from the published files that its run kept. Absent otherwise. |
 | `generatedAt`, `specVersion` | The publication's, as in its info. |
@@ -841,10 +842,82 @@ itself; when the host cannot say which that is, or it cannot be read, nothing is
 with `Cache-Control: no-store`, and a run ends only when the new series is what is served. Each run
 also keeps the series as a workflow artifact, from which it can be restored.
 
+**Current rules.** `/v0/history-current.json` is a series of its own: one row for each run whose
+inputs are archived (Archive), counted again by `mcporigin rejudge` under one set of rules, so that
+a step in it comes from the Registry and the readings, not from a change of rules. It has the
+fields of a series and two more:
+
+| Field | What |
+|---|---|
+| `inputs` | The form of the archive it was judged from: `raw` or `redacted`. The published file is judged from `raw`. |
+| `rules` | `specVersion`, `overlaySha256` (as the publication info's overlay `sha256`) and `code`, the SHA-256 of the program that judged. |
+
+Its rows have `source` `rejudge`, the run's own `runId` and `generatedAt`, the current
+`specVersion`, and the counts as a `run` row has them. They have no `shortlist` (the prominence list
+is not archived) and no `overlayCommit` (`rules.overlaySha256` says which overlay). The same inputs,
+code and overlay give the same rows. So a run of the workflow keeps the published file's rows while
+`rules` and `inputs` are the same and judges only what it lacks, and judges everything again when
+any of them differs. It is derived: it may be replaced whole, is not held to the file published
+before, and a run that cannot make it publishes without it. A run that was archived and then failed
+to deploy has a row here and none in `history.json`.
+
+`mcporigin rejudge` reads the private raw form by default; `--from` names a directory or the public
+form (`https://archive.mcporigin.dev`), and `--since` and `--until` bound the runs by their
+`generatedAt`. From the redacted form the rows **cannot reflect a change of the redaction rules**
+(what they removed is not there), and can differ from the raw form's where redaction removed
+something a rule looks at.
+
+The statistics page shows this series where it can: the recomputed rows, with the published rows of
+the runs before the first of them (and of any after the last), and a choice to see the series as
+published. Spec changes are marked in both, so where published rows give way to recomputed ones is
+marked when their versions differ.
+
 A run is not a day: a run started by hand adds a row too, and a failed run leaves a gap. The series
 starts with the first run that wrote it; earlier publications were not kept, and the measurements in
 this document are not part of it. Fields may be added to later rows, and a client ignores those it
 does not know; `historyVersion` changes when a field is removed or changes meaning.
+
+### Archive
+
+Each run keeps its inputs, so that the series can be counted again when the rules change: the
+Registry list as `sync` wrote it and the readings it was judged with. The overlay is not part of it
+(it is in the repository), nor is the prominence list. There are two forms, in two buckets:
+
+| Form | Where | What |
+|---|---|---|
+| `raw` | A **private** bucket. | The two input files exactly as used. They hold what the Registry holds, URLs with tokens in them included, and the readings' unredacted URLs and error texts. Never published. |
+| `redacted` | A public bucket of its own, `https://archive.mcporigin.dev`, dedicated to the public domain (CC0-1.0). | Of each server in the feed, what the feed says of its inputs, and nothing else. |
+
+The redacted form is made from the feed's own objects, after Redaction, so it holds nothing that
+the publication of that run does not. It is redacted by the rules of the run's `specVersion` and not
+rewritten when they change.
+
+**Layout**, the same in both buckets: `index.json`, and `runs/<time>.json.gz` for each run, `<time>`
+being its `generatedAt` as `20261209T031700Z`. `index.json` is `{archiveVersion, form, runs}`, with
+`archiveVersion` 1 and `form` `raw` or `redacted` (the public one adds `license` and `source`), and
+`runs` oldest first, each `{generatedAt, runId, specVersion, overlayCommit, path, sha256, size}`:
+`sha256` and `size` are of the object's bytes as stored (gzipped). `runId` and `overlayCommit` are
+absent when unknown. An object is written before the index lists it and is not overwritten with
+other content. A reader checks both figures.
+
+A run's object, gunzipped, is JSON with `archiveVersion`, `form` and `run` (`{generatedAt, runId,
+specVersion, overlayCommit}`), and:
+
+- `raw`: `registry`, the array `sync` wrote, and `readings`, the array of readings.
+- `redacted`: `license`, `source` and `servers`, every server of the publication, in its order, as
+  `{name, version, title, description, websiteUrl, status, updatedAt, remotes}`. Each remote of
+  `remotes`, all of the Registry's in their order, is `{type, url}`, and for a judged remote that had
+  a reading `readAt`, `auth` and `reading` as on a page (A remote). `variable` is `true` where the
+  Registry's URL has a variable that redaction took out of `url` (one in a query), which the feed
+  says in the details of H or R.
+
+`archiveVersion` changes when a field is removed or changes meaning.
+
+A run of the workflow archives only on the default branch and only while the repository variable
+`ARCHIVE_ENABLED` is `true`; until then it says that it does not. While it is `true`, a missing
+credential or a failed upload fails the run before the deploy, so that nothing is published whose
+inputs are not kept, and the workflow artifact no longer holds the unredacted inputs. Nothing is
+removed by age.
 
 ### Versions
 
@@ -887,6 +960,9 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Adding the archive and `/v0/history-current.json` (spec `0.17-draft`) added files and the value
+`rejudge` of a row's `source`, and changed no fact or tier, so `schemaVersion` stays 3.
 
 Adding `/v0/history-backfill.json` (spec `0.16-draft`) added a file and the optional row field
 `statusAssumed`, and changed no fact or tier, so `schemaVersion` stays 3.

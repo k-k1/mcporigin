@@ -48,6 +48,16 @@ export function registryRows(rows, earlier) {
   return [...earlier.filter((r) => r.time < start), ...appended];
 }
 
+/** currentRows is the series under today's rules (SPEC.md, History: current rules): the recomputed
+ * rows, and the published ones where there is none, before the archive began or after its last.
+ * Where one gives way to the other the specVersion differs, so it is marked like any change. */
+export function currentRows(published, current) {
+  if (!current.length) return published;
+  const first = current[0].time;
+  const last = current.at(-1).time;
+  return [...published.filter((r) => r.time < first), ...current, ...published.filter((r) => r.time > last)];
+}
+
 /** valuesOf is one series of a group; null where a row does not have it, which is not zero. */
 export function valuesOf(rows, group, key) {
   return rows.map((r) => {

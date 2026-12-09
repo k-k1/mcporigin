@@ -33,6 +33,12 @@
   <h1>Statistics over time</h1>
   <p class="lede">Each publication adds one point: counts of the remotes of servers the Registry lists as <code>active</code>. The numbers are in <a href="/v0/history.json"><code>/v0/history.json</code></a> (CC0-1.0).</p>
   <p>Each panel has its own scale, starting at zero: compare the shape of the lines, and the numbers, not their heights. A dashed vertical line marks a new version of the specification, where a step can come from the changed rules and not from the Registry.</p>
+  <fieldset id="series-choice" class="series-choice" hidden>
+    <legend>Series</legend>
+    <label><input type="radio" name="series" value="current" checked> Today's rules</label>
+    <label><input type="radio" name="series" value="published"> As published</label>
+    <p class="muted">Today's rules: the runs whose inputs were archived, judged again (<a href="/v0/history-current.json"><code>/v0/history-current.json</code></a>). Runs from before the archive cannot be judged again and are shown as published.</p>
+  </fieldset>
   <p id="stats-status" class="muted" aria-live="polite"></p>
   <ul id="spec-changes" class="muted spec-changes"></ul>
   <noscript><p>The charts need JavaScript; the numbers are in <a href="/v0/history.json"><code>/v0/history.json</code></a>.</p></noscript>

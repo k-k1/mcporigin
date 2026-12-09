@@ -33,6 +33,12 @@
   <h1>判定結果の推移</h1>
   <p class="lede">公開のたびに 1 点が増えます。数えているのは、Registry が <code>active</code> としているサーバーのリモートです。数値は <a href="/v0/history.json"><code>/v0/history.json</code></a>（CC0-1.0）にあります。</p>
   <p>グラフごとに縦軸の目盛りが異なります（いずれも 0 から）。高さではなく、線の形と数値を比べてください。縦の破線は仕様のバージョンが変わった時点です。そこでの段差は、Registry ではなく判定ルールの変更が原因のことがあります。</p>
+  <fieldset id="series-choice" class="series-choice" hidden>
+    <legend>表示する系列</legend>
+    <label><input type="radio" name="series" value="current" checked> 今の判定ルール</label>
+    <label><input type="radio" name="series" value="published"> 公開した当時のまま</label>
+    <p class="muted">今の判定ルール: 入力を保存してある回を判定し直した値です（<a href="/v0/history-current.json"><code>/v0/history-current.json</code></a>）。保存を始める前の回は判定し直せないため、公開した当時の値を表示します。</p>
+  </fieldset>
   <p id="stats-status" class="muted" aria-live="polite"></p>
   <ul id="spec-changes" class="muted spec-changes"></ul>
   <noscript><p>グラフの表示には JavaScript が必要です。数値は <a href="/v0/history.json"><code>/v0/history.json</code></a> にあります。</p></noscript>

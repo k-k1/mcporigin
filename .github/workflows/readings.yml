@@ -19,7 +19,8 @@ concurrency:
 jobs:
   readings:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The rejudge step recomputes the whole archive when the rules change, which takes minutes.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -31,7 +32,8 @@ jobs:
           node-version: 22
       - run: go test ./...
       - run: node --test tests/js/*.test.mjs
-      - run: go build -o mcporigin ./cmd/mcporigin
+      # Reproducible: rejudge tells a change of the code by the program's own hash.
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
 
       # The readings are the state: rebuilding them from nothing takes days of daily runs.
       # A re-run keeps run_id, so the key names the attempt: an existing entry cannot be saved over.
@@ -82,6 +84,46 @@ jobs:
           name: history-${{ github.run_attempt }}
           path: public/v0/history.json
           retention-days: 90
+
+      # The inputs of this run, raw to a private bucket and redacted to a public one (SPEC.md,
+      # Archive). Off until the repository variable ARCHIVE_ENABLED is "true" (README, Archive): the
+      # command then says so and does nothing. Once it is, a missing secret or a failed upload fails
+      # the run, before the deploy, so that nothing is published whose inputs are not kept. Only the
+      # default branch, as the deploy: no other code gets the secrets or writes to the archive.
+      - name: Archive the inputs
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_BUCKET: mcporigin-archive-raw
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+          ARCHIVE_PUBLIC_BUCKET: mcporigin-archive-public
+          ARCHIVE_PUBLIC_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_PUBLIC_ACCESS_KEY_ID }}
+          ARCHIVE_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_PUBLIC_SECRET_ACCESS_KEY }}
+        run: ./mcporigin archive
+
+      # The series recomputed under today's rules (SPEC.md, History: current rules). Rows of the
+      # published one are kept while the rules are the same, so a usual run judges its own inputs
+      # only. It is derived data: a failure is shown and the rest is still published, without it.
+      - name: Rejudge the archive
+        if: >-
+          vars.ARCHIVE_ENABLED == 'true' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_BUCKET: mcporigin-archive-raw
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+        run: |
+          ./mcporigin rejudge --reuse https://mcporigin.dev/v0/history-current.json --out public/v0/history-current.json ||
+            { echo "::error::history-current.json was not made; this deploy has none."; exit 1; }
+
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
@@ -94,6 +136,8 @@ jobs:
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -113,7 +157,11 @@ jobs:
               p = json.load(open("public/v0/shortlist.json"))["prominence"]
               print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
           PY
-          gzip -k data/registry.json data/origin.json data/readings.json
+          # These hold the Registry's URLs unredacted, and anyone signed in can download an
+          # artifact: once the private archive keeps the inputs, the artifact has none of them.
+          if [ "$ARCHIVE_ENABLED" != "true" ]; then
+            gzip -k data/registry.json data/origin.json data/readings.json
+          fi
           tar -czf data/public.tar.gz public
           tar -czf data/dist.tar.gz dist
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
