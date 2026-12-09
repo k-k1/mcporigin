@@ -3,7 +3,7 @@
 import { h, formatTime, tierLabel } from "./common.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
-import { GROUPS, drawPanel, nearest, parseHistory, registryRows, specChanges, valuesOf } from "./stats-chart.js";
+import { GROUPS, currentRows, drawPanel, nearest, parseHistory, registryRows, specChanges, valuesOf } from "./stats-chart.js";
 
 const T = strings();
 const S = T.stats;
@@ -85,16 +85,18 @@ function table(group, rows, caption) {
       h("table", {}, h("caption", { class: "visually-hidden", text: caption }), h("thead", {}, head), h("tbody", {}, body))));
 }
 
-// backfilled is the days before the series, or none: the page stands without them.
-async function backfilled() {
+// extra is the rows of one kind from a series beside the main one, or none: the page stands without
+// them.
+async function extra(path, source) {
   try {
-    const res = await fetch("/v0/history-backfill.json", { headers: { Accept: "application/json" } });
-    return res.ok ? parseHistory(await res.json(), "backfill") : [];
+    const res = await fetch(path, { headers: { Accept: "application/json" } });
+    return res.ok ? parseHistory(await res.json(), source) : [];
   } catch {
     return [];
   }
 }
 
+// render draws the series and returns what takes the drawing down again.
 function render(rows, earlier) {
   const long = registryRows(rows, earlier);
   const panels = [];
@@ -108,11 +110,19 @@ function render(rows, earlier) {
   }
   const resize = () => panels.forEach((p) => p.draw());
   resize();
-  if (globalThis.ResizeObserver) new ResizeObserver(resize).observe(document.getElementById("main"));
-  else addEventListener("resize", resize);
+  let stop;
+  if (globalThis.ResizeObserver) {
+    const observer = new ResizeObserver(resize);
+    observer.observe(document.getElementById("main"));
+    stop = () => observer.disconnect();
+  } else {
+    addEventListener("resize", resize);
+    stop = () => removeEventListener("resize", resize);
+  }
 
   const changes = specChanges(rows); // not the step from the backfill, which was judged later
   document.getElementById("spec-changes").replaceChildren(...changes.map((c) => h("li", { text: S.specChange(formatTime(c.at), c.from, c.to) })));
+  return stop;
 }
 
 async function main() {
@@ -125,13 +135,28 @@ async function main() {
       return;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows = parseHistory(await res.json());
-    if (!rows.length) {
+    const published = parseHistory(await res.json());
+    if (!published.length) {
       status.textContent = S.none;
       return;
     }
-    status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
-    render(rows, await backfilled());
+    const [earlier, current] = await Promise.all([extra("/v0/history-backfill.json", "backfill"), extra("/v0/history-current.json", "rejudge")]);
+    let stop;
+    const show = (rows) => {
+      stop?.();
+      status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
+      stop = render(rows, earlier);
+    };
+    // With a recomputed series the page shows it, and the reader can go back to what was published.
+    const choice = document.getElementById("series-choice");
+    const chosen = () => (choice.querySelector("input:checked").value === "published" ? published : currentRows(published, current));
+    if (current.length) {
+      choice.hidden = false;
+      choice.addEventListener("change", () => show(chosen()));
+      show(chosen());
+    } else {
+      show(published);
+    }
   } catch (e) {
     status.textContent = S.couldNotLoad(e.message);
   }

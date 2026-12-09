@@ -29,6 +29,13 @@ const otherStatus = "other"
 // another way get another value.
 const HistorySourceRun = "run"
 
+// HistorySourceRejudge marks a row recomputed from the archived inputs of a run under the rules of
+// a later time (SPEC.md, History: current rules).
+const HistorySourceRejudge = "rejudge"
+
+// CurrentFile is where the recomputed series is published, a series of its own.
+const CurrentFile = "v0/history-current.json"
+
 // HistoryRow is the aggregates of one publication (SPEC.md, History). It holds counts only: no
 // server, host or domain, and nothing derived from a prominence list's ranks.
 type HistoryRow struct {

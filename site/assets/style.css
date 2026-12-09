@@ -389,6 +389,10 @@ code.nowrap, code .nowrap { white-space: nowrap; }
 .stats-page > p { max-width: 46rem; }
 .spec-changes { padding-left: 1.25rem; font-size: 0.9rem; }
 .spec-changes:empty { display: none; }
+.series-choice { border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.9rem; max-width: 46rem; }
+.series-choice legend { font-weight: 600; padding-inline: 0.3rem; }
+.series-choice label { display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem; margin-right: 1.25rem; }
+.series-choice p { font-size: 0.9rem; margin-block: 0.5rem 0; }
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 0.75rem; }
 .chart-panel { margin: 0; min-width: 0; padding: 0.6rem 0.75rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
 .chart-panel h3 { margin: 0; font-size: 0.95rem; }

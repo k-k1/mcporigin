@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.18-draft`. The feed and the website are live at
+> Status: **early**, specification `0.19-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -78,6 +78,10 @@ published files of those runs (`mcporigin history --from`); a run adds the ones 
 published beside the series as `v0/history-backfill.json`. It is made by hand: `mcporigin versions`
 (every version, unredacted, never to be committed), then `mcporigin backfill --before <start of the
 day of the first appended row> --commit <overlay commit>`.
+
+`mcporigin archive` keeps a run's inputs, raw in a private bucket and redacted in a public one, and
+`mcporigin rejudge` counts the archived runs again under the current rules, which a run publishes as
+`v0/history-current.json` (see Archive below and `SPEC.md`).
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -191,6 +195,66 @@ module tested with node's own runner (no dependencies): `node --test tests/js/*.
 runs the same tests when `node` is installed and otherwise skips them, which a plain `go test ./...`
 hides: check with `go test -v -run TestSnippetsJS ./cmd/mcporigin` (a `SKIP` line means the JS tests did
 not run). The daily workflow runs them directly.
+
+## Archive
+
+Each run can keep its inputs (`SPEC.md`, Archive). It does not until the repository variable
+`ARCHIVE_ENABLED` is `true`; before that the run only says so. Setup, once, by the owner:
+
+1. In the Cloudflare account of `CLOUDFLARE_ACCOUNT_ID`, under R2, create two buckets:
+   `mcporigin-archive-raw` and `mcporigin-archive-public`.
+2. Leave `mcporigin-archive-raw` private: **no** custom domain and **no** `r2.dev` public URL, ever.
+3. On `mcporigin-archive-public` only, add the custom domain `archive.mcporigin.dev` (bucket,
+   Settings, Custom Domains). Keep its `r2.dev` URL off.
+4. Create two R2 API tokens (R2, Manage API tokens), each with **Object Read & Write** and applied
+   to **one** bucket: one for `mcporigin-archive-raw`, one for `mcporigin-archive-public`. Each gives
+   an Access Key ID and a Secret Access Key.
+5. Make the key the raw form is encrypted with, `openssl rand -base64 32`, and **keep a copy
+   somewhere safe**: a repository secret cannot be read back, and without the key the raw archive
+   cannot be read. Save it as the repository secret `ARCHIVE_RAW_KEY`.
+6. Save the tokens as repository secrets: `ARCHIVE_RAW_ACCESS_KEY_ID`, `ARCHIVE_RAW_SECRET_ACCESS_KEY`,
+   `ARCHIVE_PUBLIC_ACCESS_KEY_ID`, `ARCHIVE_PUBLIC_SECRET_ACCESS_KEY`. (The endpoint is made from the
+   existing `CLOUDFLARE_ACCOUNT_ID`. `PAGES_DEPLOY_TOKEN` is not used here.)
+7. Set the repository **variable** (not a secret) `ARCHIVE_ENABLED` to `true`.
+8. Run the workflow, then check that `https://archive.mcporigin.dev/index.json` lists the run, that
+   `https://mcporigin.dev/v0/history-current.json` has its row, and that the raw bucket has no
+   public access.
+
+**The R2 tokens and `ARCHIVE_RAW_KEY` are not alike.** A token only grants access: replace it
+whenever you like (make a new one, update its two secrets, revoke the old one). The key is what the
+stored data is encrypted with: **never change it**. A run with another key is refused and nothing is
+written; put the old key back. Nothing re-encrypts an archive, so a lost key means starting a new one:
+empty the raw bucket, set a new key and start the workflow with `allow_missing` (the recomputed
+series then begins again).
+
+The program names the two buckets itself. From then on a missing secret or a failed upload fails the
+run before the deploy; **do not re-run** such a run (a re-run whose inputs are already stored is
+refused), start a new one. To stop archiving,
+set the variable to `false`; `history-current.json` is then not published.
+
+A rule or overlay change makes the next run judge the whole archive again, about 2 to 3 seconds a
+run; the step is cut off after 25 minutes. When the recount fails, for that or any other reason, the
+run publishes the previous `history-current.json` again and shows an error. If the archive outgrows
+the time, raise the step's `timeout-minutes`. A recount also fails when a run the published file has
+is no longer in the archive; after removing runs on purpose, start the workflow with
+`allow_missing`.
+
+Should something be found in the public bucket that must not be there, delete the objects and their
+entries in its `index.json`.
+
+By hand:
+
+```sh
+# A dry run into a local directory, from the files a run left in data/:
+go run ./cmd/mcporigin archive --dir /tmp/archive
+go run ./cmd/mcporigin rejudge --from /tmp/archive/raw --out /tmp/history-current.json
+# Anyone, from the public form (which cannot reflect changes of the redaction rules):
+go run ./cmd/mcporigin rejudge --from https://archive.mcporigin.dev --since 2026-12-10
+```
+
+`rejudge --from r2`, the default, needs `ARCHIVE_R2_ACCOUNT_ID`, `ARCHIVE_RAW_KEY`,
+`ARCHIVE_RAW_ACCESS_KEY_ID` and `ARCHIVE_RAW_SECRET_ACCESS_KEY` in the environment. A dry run
+encrypts the raw form only when `ARCHIVE_RAW_KEY` is set.
 
 ## Contributing an organisation
 
