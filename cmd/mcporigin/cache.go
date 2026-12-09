@@ -78,6 +78,21 @@ func cacheSeal(getenv func(string) string, w io.Writer, args []string) error {
 	if err := writeAtomic(*out, sealed); err != nil {
 		return err
 	}
+	// Said only now, when the key was checked and the file was written whole: the workflow saves the
+	// cache on this alone, not on a file being there (the restore leaves one).
+	if f := getenv("GITHUB_OUTPUT"); f != "" {
+		o, err := os.OpenFile(f, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			return err
+		}
+		if _, err := o.WriteString("sealed=true\n"); err != nil {
+			o.Close()
+			return err
+		}
+		if err := o.Close(); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintf(w, "cache: %d bytes of readings sealed\n", len(b))
 	return nil
 }
@@ -108,8 +123,6 @@ func cacheOpen(getenv func(string) string, w io.Writer, args []string) error {
 	if err != nil {
 		return warn("%s cannot be read: %v", *in, err)
 	}
-	// Whatever happens next, what the cache restored is not left to be saved again.
-	defer os.Remove(*in)
 	key, err := rawKey(getenv)
 	if err != nil {
 		return warn("%v: the cached readings are not used", err)

@@ -1080,10 +1080,16 @@ public, and so are its workflow artifacts (anyone signed in can download them) a
   `history.json`) or what is derived from it after Redaction (`summary.json`, the candidate and
   review lists). A test of the workflow fails when an artifact path names a raw file.
 - The cache of the readings is saved only by a run that has the key, which is a run of the default
-  branch on a schedule or by hand. A run without it (a fork's, another branch's) saves none. An
-  entry that cannot be opened (not encrypted, another key, damaged) is reported and not used, and
-  the run goes on as with no cache: its readings are those of the Registry's entries, taken again on
-  the schedule of Readings, with the same limits per host.
+  branch (compared exactly, by a step that has no secret) started on a schedule or by hand, and
+  only after its own seal succeeded: a file the restore left is not saved again. A run without the
+  key (a fork's, another branch's, a branch whose name differs only in case) saves none. An entry
+  that cannot be opened (not encrypted, another key, damaged) is reported and not used, and the
+  run starts with no readings: they are taken again on the schedule of Readings, with the same
+  limits per host.
+- One exception, once: while no sealed entry exists, a run that has the key restores the readings
+  of the cache the workflow kept before, which held them in the clear, checks them, and saves them
+  sealed. It never saves one in the clear. Once a sealed entry is saved, the owner deletes the
+  former ones (README, Archive).
 
 ### Versions
 

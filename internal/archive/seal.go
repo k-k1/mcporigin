@@ -52,7 +52,8 @@ func gcm(key []byte) (cipher.AEAD, error) {
 }
 
 // Seal encrypts a raw object. The nonce is derived from the key and the content, so that one object
-// has one stored form, which a store can compare, and two objects never share a nonce.
+// has one stored form, which a store can compare. The nonce is an HMAC cut to 96 bits, so two
+// different objects share one only with negligible probability, not never.
 func Seal(key, object []byte) ([]byte, error) {
 	aead, err := gcm(key)
 	if err != nil {

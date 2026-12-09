@@ -233,6 +233,15 @@ key (a fork, or before the archive is set up) no readings are cached, and every 
 from nothing, so set `ARCHIVE_RAW_KEY` for the daily run to keep its schedule. A changed key only
 makes the next run say that the cached readings cannot be opened and start without them.
 
+**Moving to the sealed cache.** The first run of the default branch that has the key after this
+change restores the former, unsealed cache once (`readings-*`) and saves the readings sealed
+(`sealed-readings-*`). Check that run's "Save readings" step, then, as the owner, delete the former
+entries, which hold the readings in the clear: `gh cache list --key readings-` and
+`gh cache delete <id>` for each whose key starts with `readings-` (not `sealed-readings-`). The
+workflow cannot do it (`contents: read`). Until then they expire after 7 days unused, and a run
+without the key never restores them. Start a **new** run after the change is merged: a re-run of an
+older run uses that run's own commit and workflow, which saves the readings in the clear again.
+
 The program names the two buckets itself. From then on a missing secret or a failed upload fails the
 run before the deploy; **do not re-run** such a run (a re-run whose inputs are already stored is
 refused), start a new one. To stop archiving,

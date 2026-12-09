@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const cacheReadings = `[{"url":"https://a.example.com/mcp?token=QUERYSECRET","readAt":"2026-12-09T03:17:00Z"}]`
+const cacheReadings = `[{"url":"https://a.example.com/mcp?token=QUERYSECRET","at":"2026-12-09T03:17:00Z"}]`
 
 func cacheEnv(key string) func(string) string {
 	return func(k string) string {
@@ -55,9 +55,42 @@ func TestCacheRoundTripKeepsNoURLInTheClear(t *testing.T) {
 	if err != nil || string(got) != cacheReadings {
 		t.Fatalf("restored %q, %v", got, err)
 	}
-	// What was restored is not saved again by a run that has no key for it.
-	if _, err := os.Stat(sealed); err == nil {
-		t.Fatal("the sealed file was left")
+}
+
+// The workflow saves on the step's output alone: it is written when the file was, and not by open,
+// by a seal that failed, or by a run with no key.
+func TestCacheSealSaysSealedOnlyWhenItWas(t *testing.T) {
+	dir, readings, sealed := cachePaths(t)
+	output := filepath.Join(dir, "output")
+	env := func(key string) func(string) string {
+		return func(k string) string {
+			if k == "GITHUB_OUTPUT" {
+				return output
+			}
+			return cacheEnv(key)(k)
+		}
+	}
+	args := []string{"-in", readings, "-out", sealed}
+	os.WriteFile(readings, []byte(cacheReadings), 0o644)
+	if err := cacheSeal(env(""), &bytes.Buffer{}, args); err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheSeal(env("bad"), &bytes.Buffer{}, args); err == nil {
+		t.Fatal("a bad key was accepted")
+	}
+	os.WriteFile(readings, []byte("nope"), 0o644)
+	if err := cacheSeal(env(testKey(1)), &bytes.Buffer{}, args); err == nil {
+		t.Fatal("bad readings were sealed")
+	}
+	os.WriteFile(readings, []byte(cacheReadings), 0o644)
+	if err := cacheSeal(env(testKey(1)), &bytes.Buffer{}, args); err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheOpen(env(testKey(1)), &bytes.Buffer{}, []string{"-in", sealed, "-out", filepath.Join(dir, "other")}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(output); string(b) != "sealed=true\n" {
+		t.Fatalf("output %q: want one line, from the last seal", b)
 	}
 }
 
@@ -143,9 +176,17 @@ func TestCacheOpenWithTheWrongOrNoKey(t *testing.T) {
 func TestCacheOpenKeepsReadingsThatAreThere(t *testing.T) {
 	_, readings, sealed := cachePaths(t)
 	os.WriteFile(readings, []byte(cacheReadings), 0o644)
-	cacheSeal(cacheEnv(testKey(1)), &bytes.Buffer{}, []string{"-in", readings, "-out", sealed})
+	if err := cacheSeal(cacheEnv(testKey(1)), &bytes.Buffer{}, []string{"-in", readings, "-out", sealed}); err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(readings, []byte("[]"), 0o644)
-	cacheOpen(cacheEnv(testKey(1)), &bytes.Buffer{}, []string{"-in", sealed, "-out", readings})
+	var out bytes.Buffer
+	if err := cacheOpen(cacheEnv(testKey(1)), &out, []string{"-in", sealed, "-out", readings}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "already") {
+		t.Fatalf("open did not say it kept the file: %q", out.String())
+	}
 	if b, _ := os.ReadFile(readings); string(b) != "[]" {
 		t.Fatalf("replaced: %s", b)
 	}
@@ -158,7 +199,9 @@ func TestCacheCheckAdoptsOrDropsTheFormerCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(readings, []byte(cacheReadings), 0o644)
-	cacheCheck(&out, []string{"-file", readings})
+	if err := cacheCheck(&out, []string{"-file", readings}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(readings); err != nil {
 		t.Fatal("a good former cache was dropped")
 	}
