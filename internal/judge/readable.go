@@ -7,6 +7,8 @@ import (
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
+const urlHasVariable = "the URL has a variable"
+
 // NotReadable says why read never selects the remote rem of entry e (SPEC.md, Readings), and is ""
 // when it does. It is the one statement of that rule: read picks by it and Judge decides by it
 // whether a later reading could still come.
@@ -17,7 +19,7 @@ func NotReadable(e registry.Entry, rem registry.Remote) string {
 	case rem.Type != "streamable-http":
 		return "not streamable-http"
 	case strings.Contains(rem.URL, "{"):
-		return "the URL has a variable"
+		return urlHasVariable
 	}
 	if u, err := url.Parse(rem.URL); err != nil || u.Scheme != "https" || u.Hostname() == "" {
 		return "the URL is not https with a host"

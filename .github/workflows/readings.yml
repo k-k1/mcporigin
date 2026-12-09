@@ -8,6 +8,10 @@ on:
       max:
         description: "Most remotes to read"
         default: "12000"
+      allow_missing:
+        description: "history-current.json: accept archived runs that were removed on purpose"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +23,8 @@ concurrency:
 jobs:
   readings:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The rejudge step recomputes the whole archive when the rules change, which takes minutes.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -31,7 +36,8 @@ jobs:
           node-version: 22
       - run: go test ./...
       - run: node --test tests/js/*.test.mjs
-      - run: go build -o mcporigin ./cmd/mcporigin
+      # Reproducible: rejudge tells a change of the code by the program's own hash.
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
 
       # The readings are the state: rebuilding them from nothing takes days of daily runs.
       # A re-run keeps run_id, so the key names the attempt: an existing entry cannot be saved over.
@@ -46,7 +52,10 @@ jobs:
           restore-keys: readings-
 
       - run: ./mcporigin sync
-      - run: ./mcporigin read --max "${{ inputs.max || '12000' }}" --budget 20m
+      # An input reaches the shell as a variable, never as part of the script.
+      - env:
+          MAX: ${{ inputs.max || '12000' }}
+        run: ./mcporigin read --max "$MAX" --budget 20m
       - run: ./mcporigin judge
 
       # The prominence list the shortlist and the overlay candidates are selected with (SPEC.md,
@@ -82,6 +91,65 @@ jobs:
           name: history-${{ github.run_attempt }}
           path: public/v0/history.json
           retention-days: 90
+
+      # The inputs of this run, raw (encrypted) to a private bucket and redacted to a public one
+      # (SPEC.md, Archive). Off until the repository variable ARCHIVE_ENABLED is "true" (README,
+      # Archive); this step then only says so, and has no secrets.
+      - name: Archive is off
+        if: vars.ARCHIVE_ENABLED != 'true'
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
+        run: ./mcporigin archive
+
+      # Once on, a missing secret or a failed upload fails the run, before the deploy, so that nothing
+      # is published whose inputs are not kept. Only the default branch, as the deploy: no other code
+      # gets the secrets or writes to the archive. The bucket names are in the program.
+      - name: Archive the inputs
+        if: >-
+          vars.ARCHIVE_ENABLED == 'true' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+          ARCHIVE_PUBLIC_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_PUBLIC_ACCESS_KEY_ID }}
+          ARCHIVE_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_PUBLIC_SECRET_ACCESS_KEY }}
+        run: ./mcporigin archive
+
+      # The series recomputed under today's rules (SPEC.md, History: current rules). Rows of the
+      # published one are kept while the rules are the same, so a usual run judges its own inputs
+      # only. A failure does not stop the publication: the next step keeps the published file.
+      - name: Rejudge the archive
+        id: rejudge
+        if: >-
+          vars.ARCHIVE_ENABLED == 'true' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+          ALLOW_MISSING: ${{ inputs.allow_missing }}
+        run: |
+          ./mcporigin rejudge --reuse https://mcporigin.dev/v0/history-current.json \
+            --require-row data/history-row.json --allow-missing="${ALLOW_MISSING:-false}" \
+            --out public/v0/history-current.json
+      # Without this a failed recount would drop the file, and the next run, finding none, would
+      # accept an archive that lost runs. When the published one cannot be read either, nothing is
+      # deployed, and it stays live.
+      - name: Keep the published recomputed series
+        if: steps.rejudge.outcome == 'failure'
+        timeout-minutes: 5
+        run: |
+          echo "::error::history-current.json was not recomputed; the published one is kept (README, Archive)."
+          ./mcporigin rejudge --keep https://mcporigin.dev/v0/history-current.json --out public/v0/history-current.json
+
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
@@ -94,6 +162,8 @@ jobs:
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
+        env:
+          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -113,7 +183,11 @@ jobs:
               p = json.load(open("public/v0/shortlist.json"))["prominence"]
               print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
           PY
-          gzip -k data/registry.json data/origin.json data/readings.json
+          # These hold the Registry's URLs unredacted, and anyone signed in can download an
+          # artifact: once the private archive keeps the inputs, the artifact has none of them.
+          if [ "$ARCHIVE_ENABLED" != "true" ]; then
+            gzip -k data/registry.json data/origin.json data/readings.json
+          fi
           tar -czf data/public.tar.gz public
           tar -czf data/dist.tar.gz dist
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2

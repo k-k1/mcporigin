@@ -2,7 +2,7 @@
 // `node --test tests/js/*.test.mjs`; no DOM is needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUPS, HEIGHT, drawPanel, layout, nearest, parseHistory, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
+import { GROUPS, HEIGHT, currentRows, drawPanel, layout, nearest, parseHistory, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
 
 const DAY = 86400000;
@@ -83,6 +83,20 @@ test("the registry's counts take the backfill over the recovered days", () => {
   const earlier = [{ time: rows[0].time - DAY }, { time: rows[0].time + 1 }];
   assert.deepEqual(registryRows(rows, earlier).map((r) => r.time), [earlier[0].time, earlier[1].time, rows[1].time, rows[2].time]);
   assert.equal(registryRows(rows, []).length, 3);
+});
+
+test("today's rules take the recomputed rows, and the published ones where there are none", () => {
+  const published = parseHistory(series(5, (i) => (i < 1 ? "0.14-draft" : "0.16-draft")));
+  const data = series(3, () => "0.17-draft");
+  data.rows.forEach((r, i) => {
+    r.source = "rejudge";
+    r.generatedAt = published[i + 1].at;
+  });
+  assert.equal(parseHistory(data).length, 0);
+  const rows = currentRows(published, parseHistory(data, "rejudge"));
+  assert.deepEqual(rows.map((r) => r.spec), ["0.14-draft", "0.17-draft", "0.17-draft", "0.17-draft", "0.16-draft"]);
+  assert.deepEqual(specChanges(rows).map((c) => c.index), [1, 4]);
+  assert.equal(currentRows(published, []), published);
 });
 
 test("every group has a label for every key in both languages", () => {

@@ -28,6 +28,13 @@ const (
 	NA      = "n/a"
 )
 
+// Details of H and R that say a URL has a variable. The redacted form of the archive reads them
+// (SPEC.md, Archive).
+const (
+	DetailHostVariable = "variable in host"
+	DetailURLVariable  = "not read: " + urlHasVariable
+)
+
 // Tiers, in the order SPEC.md tries them.
 const (
 	TierWarning     = "warning"
@@ -312,7 +319,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 
 	switch {
 	case hostVar:
-		f.H = Fact{Result: Unknown, Detail: "variable in host"}
+		f.H = Fact{Result: Unknown, Detail: DetailHostVariable}
 	case host == "":
 		f.H = Fact{Result: Fail, Detail: "no host"}
 	case https && onIPName:
