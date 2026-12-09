@@ -37,10 +37,15 @@ func (s *S3) GetVersion(ctx context.Context, key string) ([]byte, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	if h.Get("ETag") == "" {
+	etag := h.Get("ETag")
+	if etag == "" {
 		return nil, "", errors.New("GET: no ETag")
 	}
-	return b, h.Get("ETag"), nil
+	// If-Match compares strongly, so a weak ETag never matches: R2 names a compressed answer so.
+	if strings.HasPrefix(etag, "W/") {
+		return nil, "", errors.New("GET: the ETag is weak, so If-Match could never match it")
+	}
+	return b, etag, nil
 }
 
 func (s *S3) Put(ctx context.Context, key string, body []byte, o PutOptions) error {
@@ -62,6 +67,9 @@ func (s *S3) send(ctx context.Context, method, key string, body []byte, header m
 		if err != nil {
 			return nil, err
 		}
+		// Without this Go asks for gzip, and R2 then answers with a weak ETag, which If-Match refuses
+		// (R2 docs, Conditional operations: "If-Match uses strong comparison"). Signed with the rest.
+		req.Header.Set("Accept-Encoding", "identity")
 		for k, v := range header {
 			req.Header.Set(k, v)
 		}
