@@ -196,7 +196,15 @@ Server and API by Cotlet") already failed C by that organisation's brand term an
 
 Readings, the read schedule and every other fact are unchanged: the entry is an input to C only.
 Measured on the feed of 2026-12-08T21:28:29Z (spec `0.16-draft`, 61,248 servers) by this
-specification's code, with `dev.cotlet` and `io.usefulapi` listed: @MEASURED@
+specification's code, with `dev.cotlet` and `io.usefulapi` listed: 2,870 remotes change tier, from `first-party` (695) or `unconfirmed` (2,175)
+to `third-party`: `first-party` 29,642 to 28,947, `unconfirmed` 29,765 to 27,590, `third-party` 566 to
+3,436, `warning` 2,795 unchanged (Cotlet's 974 and usefulapi's 1,896). C fails on 594 remotes
+before, `term` or `websiteUrl`, and on 3,484 after: those, still the same remotes, and 2,890 with `match`
+`integrator`, of which 20 are the two namespaces' deleted servers, still `warning`. The 20 that already failed
+C (6 of Cotlet's and 14 of usefulapi's, for an organisation's brand term) keep `term`; the 2 remotes of
+`dev.cotlet/cotlet` stay `first-party`. No remote of an overlay organisation changes: judged on a
+synchronised Registry without readings (61,456 servers, 63,001 remotes) by the code before and after,
+the only facts that differ are the integrators' C, and no remote with an organisation in any fact changes tier.
 
 ## Facts
 
