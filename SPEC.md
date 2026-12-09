@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.17-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.18-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -150,6 +150,54 @@ Rejudged on the registry and readings of run 47964639854 (2026-12-08, 62,091 rem
 `api.typeform.eu` (`unconfirmed`, its host outside the namespace), which O now binds. The AI Search
 instances did not change tier.
 
+## Integrators
+
+Some namespaces publish hundreds of servers whose purpose is to operate **other companies'
+services**, each named after the service and not after the publisher: `dev.cotlet/123formbuilder`
+("123FormBuilder MCP Server and API by Cotlet", `https://cotlet.dev/mcp/v1/123formbuilder/connect`)
+and `io.usefulapi/15five` ("15Five MCP by usefulapi", `https://15five.usefulapi.io/mcp`). N, H and R
+pass, because the publisher does run the server, so each was `first-party` relative to its own
+domain; C caught the wrapped service only where that service is an overlay organisation. For a
+client looking for "the 15Five server", a `first-party` label on someone else's wrapper misleads.
+It is the same reasoning as for an unofficial wrapper of a service the overlay lists (issue #94): the
+claim comes from outside. A namespace that publishes many servers of its **own** products
+(`software.brainiac`, `app.apick`, `com.a2awire`) stays `first-party`.
+
+The overlay lists such a namespace under `integrators`, with dated evidence: the title pattern, the
+operator's own page, and how many of its servers are named after other services. A maintainer adds
+it; nothing is added automatically (Shortlist, Namespace review). An entry has:
+
+- `namespace`: its reverse-DNS namespace, in lower case; the namespaces below it are covered too
+  (`dev.cotlet.eu`). Its domain must be a registrable domain (never a public suffix: `io.github`,
+  `app.vercel`; never a GitHub account's `io.github.<account>`), of no organisation and no shared
+  platform, and no other entry's namespace may contain or be contained by it. The overlay is refused
+  otherwise.
+- `own`: the server names (the part after the `/`) that name the integrator itself, such as
+  `dev.cotlet/cotlet`. The title and the brand terms decide nothing here: every wrapper's title says
+  "by Cotlet".
+
+A server whose namespace is an integrator's, as written in any case, **fails C** (`match`
+`integrator`, with `integrator`, the entry's id) unless an organisation's claim above found it first,
+which stays as it was. The tier follows from Tiers: `third-party`, or `warning` when L, R, S
+`deleted` or the URL's scheme or host say so.
+
+*The exception fails toward third-party.* A server is excepted only when its namespace is written
+exactly as the entry lists it, in lower case and not a namespace below it, and the part after the
+`/` equals one of `own` byte for byte. Anything else keeps the integrator: another case
+(`dev.cotlet/Cotlet`), a separator (`cot-let`, `cot_let`, `cot.let`), an extra word (`cotlet-mcp`),
+a character that looks alike (`cotIet`, `c0tlet`, a Cyrillic `о`), an invisible or combining
+character, a compatibility form (fullwidth `ｃ`), white space, a second `/`, a title. Nothing is
+folded or normalised, because a fold lets a name through that is not the one listed; a name that is
+Cotlet's own and differs from the entry is third-party until a maintainer lists it.
+
+An integrator's server named for an overlay organisation (`dev.cotlet/notion`, titled "Notion MCP
+Server and API by Cotlet") already failed C by that organisation's brand term and still reports
+`term`: no organisation's remote changes tier because an integrator is listed.
+
+Readings, the read schedule and every other fact are unchanged: the entry is an input to C only.
+Measured on the feed of 2026-12-08T21:28:29Z (spec `0.16-draft`, 61,248 servers) by this
+specification's code, with `dev.cotlet` and `io.usefulapi` listed: @MEASURED@
+
 ## Facts
 
 Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed from.
@@ -160,7 +208,7 @@ Each fact is `pass`, `fail`, `unknown` or `n/a`, with the values it was computed
 | **H** host | The URL scheme is `https`, the host is not an IP literal (Definitions: a name on an IP wildcard platform is one), and the host is within D. Containment does not cross the line between an organisation and its customers (Definitions): when the host or D is a customer's name on an organisation's domain and the two have different registrable domains, it `fail`s. So `com.typeform` does not bind `acme.typeform.com`, and `com.typeform.eu`, a customer's name there, does not bind Typeform's `api.eu.typeform.com`, while `com.typeform.acme` binds `acme.typeform.com` and the names below it. `n/a` when the URL is `https` to a host name but the namespace has no D (an `io.github.*` account): there is nothing to compare with. `unknown` when the host contains a variable (a variable only in the path leaves H as the URL's host decides). A URL with no host is a `fail`. |
 | **R** issuer | The issuer's host has the same registrable domain as the remote's host; or both registrable domains belong to one overlay organisation; or the issuer is a delegated identity provider in the overlay. `n/a` only when the remote answered 2xx without a token and publishes no PRM; a remote that was not read or reached, or whose host is not known, leaves R `unknown`, and so does any reading from which no valid issuer could be selected and which does not meet the `n/a` condition (a 404 without a challenge, say), whatever the HTTP status. A delegated identity provider matches by containment (the issuer's host is within one of its domains), because providers such as Supabase give each customer a subdomain of a public suffix. A fail means none of the three matched: the token comes from a domain that neither the registrable domain, the overlay's organisations nor its identity providers tie to the server. That is the shape of a server that collects tokens for a service it is not; it is also the shape of an operator that uses another domain for its login and is not in the overlay. R does not judge who operates either. |
 | **O** organisation | The namespace, the remote's registrable domain and the issuer's registrable domain all belong to one overlay organisation; a remote with no issuer (R `n/a`) passes when its namespace and host belong to one. `n/a` when none of the three belongs to any overlay organisation: most servers have nothing to do with one, and that is not a bad sign. `fail` when some belong to an organisation and the others do not, or to different organisations (an organisation's namespace on another host, or another party's server whose tokens come from an organisation). `unknown` when namespace and host belong to one organisation and R is `unknown`, whatever the reason the issuer is not known. An `io.github.*` namespace belongs to an organisation only when the overlay lists it under `github`. |
-| **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains that is not a user's page there. A *user's page* is a URL on a host the organisation lists under `userContent`, below that entry's `path` (`/` when absent), whose next segment is not one of its `own`: `github.com/<account>/...`, `gitlab.com/<namespace>/...`, `huggingface.co/spaces/<account>/...`. The host alone, the path alone (`huggingface.co/spaces`), the organisation's `own` pages (its accounts and the platform's routes: `github.com/features`, `github.com/orgs/...`, `gitlab.com/users/...`, `huggingface.co/spaces/huggingface/...`), other paths (`huggingface.co/docs`) and other hosts (`docs.github.com`) are the organisation's. A route in `own` stays the organisation's even where a publisher has a listing below it (`github.com/marketplace/...`, `/apps/...`, `/mcp/...`). Dot segments are resolved first, a leading `www.` is the same host, and paths and segments compare ignoring the case of ASCII letters only. A URL a browser would divide differently (a backslash or `%5C`, `%2F`, an empty segment, a space at the end of the path) is not a user's page. The overlay is refused when a rule's host is not the organisation's (a customer's name on a shared platform is not) or two paths of a host contain one another. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). |
+| **C** brand claim | `fail` (a claim from outside) when what the entry says it *is* names an organisation whose domains do not include the remote's registrable domain: a brand term in the server part of the name (after `/`) or in `title`, as a whole word, case-insensitive; or a `websiteUrl` on one of the organisation's domains that is not a user's page there. A *user's page* is a URL on a host the organisation lists under `userContent`, below that entry's `path` (`/` when absent), whose next segment is not one of its `own`: `github.com/<account>/...`, `gitlab.com/<namespace>/...`, `huggingface.co/spaces/<account>/...`. The host alone, the path alone (`huggingface.co/spaces`), the organisation's `own` pages (its accounts and the platform's routes: `github.com/features`, `github.com/orgs/...`, `gitlab.com/users/...`, `huggingface.co/spaces/huggingface/...`), other paths (`huggingface.co/docs`) and other hosts (`docs.github.com`) are the organisation's. A route in `own` stays the organisation's even where a publisher has a listing below it (`github.com/marketplace/...`, `/apps/...`, `/mcp/...`). Dot segments are resolved first, a leading `www.` is the same host, and paths and segments compare ignoring the case of ASCII letters only. A URL a browser would divide differently (a backslash or `%5C`, `%2F`, an empty segment, a space at the end of the path) is not a user's page. The overlay is refused when a rule's host is not the organisation's (a customer's name on a shared platform is not) or two paths of a host contain one another. A term marked `commonWord` (such as "Linear") is matched in the server part of the name only. The namespace is not searched (it is a domain, which H and L judge: `app.vercel.x` names its host platform), nor the description (a vendor's own server names the services it works with). After the organisations, a server of an *integrator* fails C by that alone (Integrators), with `match` `integrator`. |
 | **L** look-alike | `fail` when the namespace domain's or the host's registrable domain is not an organisation's but imitates one of its brand terms. The domain's label (the registrable domain without its public suffix; an IDN decoded) is compared with each brand term written as a label (`GitHub` as `github`), both as *skeletons*: lower case, accents dropped, characters that render alike folded (`0` as `o`; `1`, `i` and `l` as one letter; Cyrillic and Greek letters as the Latin ones they look like), `rn` as `m` and `vv` as `w`. The label is split into parts at everything but letters, `0` and `1`, and a *candidate* is one part or up to three neighbouring parts joined (`git--hub` gives `github`); a candidate's skeleton is taken after joining (`figr-na` looks like `figma`). It fails on the first of, term by term: **brandTerm**, one part written exactly as the term (`notion-mcp`, `stripe-payments`, `github.locker`, `stripe.net`); **confusable**, a candidate whose skeleton is the term's but which is written otherwise (`g00gle`, `str1pe-pay`, `git--hub`, `githu-b-login`), or one that starts or ends with the term's skeleton without containing the term as written (`str1pepay`), for a term of five letters or more; **brandTerm**, a candidate that starts or ends with the term as written (`githubcard`, `mcpgoogle`), for a term of five letters or more; **editDistance**, an edit distance of 1 between the label's and the term's skeletons, for a term of six letters or more (`gogle`). A `commonWord` term takes part in the first two only: an ordinary word is one edit from other ordinary words and starts many names (`stride`, `stripecheckup`), but as a whole part or disguised it names the brand. For a `commonWord` term, a candidate that only starts or ends with the skeleton must also do so with `i` and `l` kept apart: `str1pepay` fails, `deepinquiry` does not for `DeepL`, because ordinary words differ by those two letters. Only a character that passes for both (`1`, the Cyrillic palochka `ӏ`) stands for either; Cyrillic `і`, Greek `ι` and dotless `ı` are an `i`, `ł` is an `l`. A whole candidate is still compared with the two folded (`deepi-login` fails). Terms shorter than four letters are not compared. An IDN fails only by these comparisons, reported as `idn`. Brand terms are compared, not the organisation's other domain labels, which include generic names such as `compute` (`compute.googleapis.com`). Calibrated on the full Registry; see Calibration. |
 | **S** status | The Registry status is `active`. `deprecated` and `deleted` are reported as such (a `fail`): any other non-empty status is a `fail`. An entry with an empty status is `unknown`. |
 
@@ -469,11 +517,11 @@ subdomain counts as many, and so do unrelated publishers who share one host (a g
 count alone is not evidence.
 
 *Namespace review.* A platform that publishes other people's servers under its own namespace is
-treated as one only once it is listed (Definitions, Path account), so every run also writes, outside
+treated as one only once it is listed (Definitions, Path account), and so is an integrator (Integrators), so every run also writes, outside
 the feed, `namespace-review.json`: each namespace that is not `io.github.*` and has at least **20**
 `active` servers, the most servers first. It is not a list of candidates for anything: one operator
 that makes many servers of its own is `first-party` relative to itself, rightly, and looks much the
-same here. Each item has
+same here (`namedAfterOthers` tells the two apart only as far as a name can). Each item has
 
 | Field | What |
 |---|---|
@@ -483,6 +531,7 @@ same here. Each item has
 | `hosts`, `topHosts` | The number of distinct hosts, and up to five with the most remotes, as `{host, remotes}`. A host with a variable is not counted. |
 | `firstSegments` | The number of distinct first path segments. Many on one host can be one path per publisher, or one per product. |
 | `accountPaths` | Per-user path shapes (the path divided at the slashes as written, each segment then percent-decoded), as `{marker, remotes, accounts, sample}`: `marker` is `@` for a segment `@<account>`, else `/s/`, `/u/`, `/user/`, `/users/`, `/account/`, `/accounts/`, `/t/`, `/tenant/`, `/tenants/`, `/org/`, `/orgs/`, `/workspace/` or `/workspaces/` followed by a further segment; a remote counts under the first one in its path. `accounts` is the number of distinct values after it, ignoring case, and `sample` one URL, redacted as in the feed (redacted ids count as one account). Empty when no remote has one. |
+| `namedAfterOthers` | Whether its servers are named after other services than the publisher, as `{servers, byOperator, sample}`: `servers` counts those whose server part and title, with letters and digits only and in lower case, do not contain the label of the namespace's registrable domain (`cotlet` for `dev.cotlet`), after a closing "by <label>" is taken off the title; `byOperator` counts the titles that end in "by <label>" (`15Five MCP by usefulapi`), the form of a wrapper that credits its operator; `sample` is the first of the former by name, as `name: title`. A namespace with all or most of its servers in either count is a candidate for `integrators` (Integrators), not more: a publisher's product need not carry its name (`com.a2awire/agent-inbox`), and the count says nothing about whose service it is. |
 
 The daily run shows the first 30 in its step summary and keeps the file in its artifact. It changes
 no tier or fact and adds nothing to the overlay: a person reads it, and lists a platform only with
@@ -796,7 +845,7 @@ interface), and the values it was computed from, when they exist:
 | H | `host`, `namespaceDomain` |
 | R | `issuer` (redacted), `issuerDomain`, `hostDomain`; on a pass `match`: `sameDomain`, `organisation` (with `organisation`), or `identityProvider` (with `identityProvider`, an overlay id) |
 | O | `hostDomain`, `issuerDomain`; `organisation`, the one involved, unless the result is `n/a` |
-| C | `hostDomain`; on a fail `organisation` and `match`: `term` (with `term`) or `websiteUrl` (with `websiteDomain`) |
+| C | `hostDomain`; on a fail `match`: `term` (with `organisation` and `term`), `websiteUrl` (with `organisation` and `websiteDomain`) or `integrator` (with `integrator`, an overlay integrator's id) |
 | L | on a fail `domain`, `match` (`idn`, `confusable`, `editDistance` or `brandTerm`), `organisation` and `term`, the brand term imitated |
 | S | `status` |
 
@@ -957,6 +1006,12 @@ Making platform accounts `unconfirmed` (spec `0.13-draft`) added the value `plat
 `unconfirmedBy` and changed values: such remotes have no `relativeTo` any more. No field changed, so
 `schemaVersion` stays 3. A client that checks `unconfirmedBy` against a closed list needs the new
 value.
+
+Listing integrators (spec `0.18-draft`) added the value `integrator` to C's `match` and its field
+`integrator`, and the field `namedAfterOthers` to the namespace review, outside the feed. It changed
+values: a remote of an integrator's namespace is `third-party` (or `warning`) instead of `first-party`
+or `unconfirmed`, and has no `relativeTo`. `schemaVersion` stays 3. A client that checks C's `match`
+against a closed list needs the new value.
 
 Counting accounts named in the path (spec `0.17-draft`) changed values, not fields: such remotes
 are `unconfirmed` (`platform-account`) and have no `relativeTo`. `schemaVersion` stays 3.

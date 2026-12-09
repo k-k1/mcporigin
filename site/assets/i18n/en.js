@@ -116,6 +116,7 @@ export default {
     host: "host",
     hostDomain: "host domain",
     identityProvider: "identity provider",
+    integrator: "integrator",
     issuer: "issuer",
     issuerDomain: "issuer domain",
     match: "match",

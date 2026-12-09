@@ -38,8 +38,61 @@ func TestNamespaceReviews(t *testing.T) {
 			{Marker: "@", Remotes: n, Accounts: 3, Sample: "https://api.example.com/@User0/s/mcp"},
 			{Marker: "/u/", Remotes: 1, Accounts: 1, Sample: "https://b.example.com/u/42/mcp"},
 		},
+		// None of them carries "example" in its name; the sample is the first by name.
+		NamedAfterOthers: NamedAfterOthers{Servers: n + 2, Sample: "com.example/extra: "},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+// A namespace whose servers are named after other services is suggested (SPEC.md, Integrators): by
+// the share that leaves its own label out of the server part and the title, and by the titles that
+// credit it ("X by <operator>"), which carry the label themselves.
+func TestNamespaceReviewNamedAfterOthers(t *testing.T) {
+	ov := loadOverlay(t)
+	var es []registry.Entry
+	add := func(name, title string) {
+		e := platformEntry(name, "active", "https://h.example/mcp")
+		e.Title = title
+		es = append(es, e)
+	}
+	for i := range NamespaceMinServers {
+		add(fmt.Sprintf("dev.cotlet/svc%d", i), fmt.Sprintf("Service %d MCP Server and API by Cotlet", i))
+		add(fmt.Sprintf("com.mine/a%d", i), fmt.Sprintf("Mine Accounts %d", i))
+		// A product of its own that does not carry the label, and "by" in the middle.
+		add(fmt.Sprintf("io.usefulapi/x%d", i), fmt.Sprintf("X by usefulapi %d", i))
+	}
+	add("dev.cotlet/cotlet", "Cotlet")
+	add("dev.cotlet/Cot-Let-mcp", "")
+	// One word credited to another label is not the operator.
+	add("com.mine/other", "Thing by Someone")
+	by := map[string]NamedAfterOthers{}
+	for _, r := range NamespaceReviews(Build(es, ov, nil)) {
+		by[r.Namespace] = r.NamedAfterOthers
+	}
+	n := NamespaceMinServers
+	for ns, want := range map[string]NamedAfterOthers{
+		// The title's "by Cotlet" does not count as the server carrying the label, and the servers
+		// that do carry it in their name ("cotlet", "Cot-Let-mcp") are not named after others.
+		"dev.cotlet": {Servers: n, ByOperator: n, Sample: "dev.cotlet/svc0: Service 0 MCP Server and API by Cotlet"},
+		"com.mine":   {Servers: 1, Sample: "com.mine/other: Thing by Someone"},
+		// "by usefulapi" sits mid-title: no operator credit, and the label is in the title.
+		"io.usefulapi": {},
+	} {
+		if got := by[ns]; got != want {
+			t.Errorf("%s: got %+v, want %+v", ns, got, want)
+		}
+	}
+}
+
+func TestOwnLabel(t *testing.T) {
+	for ns, want := range map[string]string{
+		"dev.cotlet": "cotlet", "com.figma.mcp": "figma", "uk.co.example": "example", "io.usefulapi": "usefulapi",
+		"com.a2a-wire": "a2awire", "com": "", "": "",
+	} {
+		if got := ownLabel(ns); got != want {
+			t.Errorf("ownLabel(%q) = %q, want %q", ns, got, want)
+		}
 	}
 }

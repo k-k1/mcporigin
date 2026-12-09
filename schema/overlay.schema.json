@@ -61,6 +61,32 @@
         }
       }
     },
+    "integrators": {
+      "description": "Namespaces that a maintainer has confirmed publish servers for other people's services, each named after the service (\"15Five MCP by usefulapi\"). C fails for a remote of such a namespace (SPEC.md, Integrators), so the tier is third-party, unless the server names the integrator itself (own). An entry needs evidence: the title pattern, the operator's own page, how many of its servers are named after other services. Never a public suffix; the loader checks that the namespace is a registrable domain's, of no organisation and no shared platform (internal/overlay).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "namespace", "evidence"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 },
+          "namespace": {
+            "description": "The reverse-DNS namespace, lower case (dev.cotlet). The namespaces below it are covered too. Never an io.github one.",
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
+            "not": { "pattern": "^io\\.github\\." }
+          },
+          "own": {
+            "description": "Server names (the part of the name after the \"/\") that name the integrator itself and keep the usual rules, in exactly the namespace listed. Each is matched byte for byte: another case, a separator, a look-alike letter or an extra word is another name (SPEC.md, Integrators).",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" }
+          },
+          "evidence": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    },
     "delegatedIdentityProviders": {
       "description": "Identity providers that issue tokens on a vendor's behalf. An entry needs a measured vendor that uses it.",
       "type": "array",

@@ -1011,5 +1011,44 @@
         }
       ]
     }
+  ],
+  "integrators": [
+    {
+      "id": "cotlet",
+      "name": "Cotlet",
+      "namespace": "dev.cotlet",
+      "own": [
+        "cotlet"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "490 of the 491 active servers of dev.cotlet in the feed of 2026-12-08T21:28:29Z are titled \"<service> MCP Server and API by Cotlet\" and named after the service (123formbuilder, absorb-lms, accelo, ...); the one named after the publisher is dev.cotlet/cotlet, titled \"Cotlet\".",
+          "url": "https://mcporigin.dev/v0/catalog/0.json"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Cotlet's own page for one of them says \"123FormBuilder MCP server · unofficial, by Cotlet\" and \"Unofficial, not affiliated with 123FormBuilder\"; cotlet.dev sells a cloud browser signed in to the customer's apps.",
+          "url": "https://cotlet.dev/integrations/123formbuilder-api-mcp-server"
+        }
+      ]
+    },
+    {
+      "id": "usefulapi",
+      "name": "UsefulAPI",
+      "namespace": "io.usefulapi",
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "All 1,910 active servers of io.usefulapi in the feed of 2026-12-08T21:28:29Z are titled \"<service> MCP by usefulapi\" and named after the service (15five, 17track, 1crm, ...); none is named after the publisher.",
+          "url": "https://mcporigin.dev/v0/catalog/0.json"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "UsefulAPI's own page for one of them says \"Independent service by UsefulAPI. Not affiliated with or endorsed by 15Five.\"; its home page lists 1,912 hosted MCP servers for business tools.",
+          "url": "https://usefulapi.io/15five/"
+        }
+      ]
+    }
   ]
 }

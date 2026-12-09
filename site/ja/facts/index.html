@@ -155,7 +155,7 @@
     <h2><span class="fact-letter">C</span> ブランドの名乗り</h2>
     <dl class="fact-lines">
       <div><dt>確かめること</dt><dd>ある組織の製品だと名乗りながら、別のドメインで動いていないか。</dd></div>
-      <div><dt>見るもの</dt><dd>Registry のエントリでのサーバーの名乗り方です。サーバー名の <code>/</code> より後ろ、タイトル（Linear のように一般的な単語でもあるブランド名は除く）、ウェブサイトを、オーバーレイのブランド名やドメインと突き合わせます。説明文と名前空間は見ません。ホストが不明でも、名乗りが fail になることはあります。</dd></div>
+      <div><dt>見るもの</dt><dd>Registry のエントリでのサーバーの名乗り方です。サーバー名の <code>/</code> より後ろ、タイトル（Linear のように一般的な単語でもあるブランド名は除く）、ウェブサイトを、オーバーレイのブランド名やドメインと突き合わせます。説明文と名前空間は見ません。ホストが不明でも、名乗りが fail になることはあります。<em>連携事業者</em>（他社のサービスの名を付けたサーバーを多数公開している名前空間として、オーバーレイに載っているもの。<code>15Five MCP by usefulapi</code> など）のサーバーも fail です。ただし、オーバーレイが事業者自身のものとして挙げている名前（<code>dev.cotlet/cotlet</code>）は除きます。この名前は書かれたとおりに一致を見るので、大文字小文字、区切り、見た目の似た文字が違えば、事業者のサーバーのままです。</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">
@@ -163,7 +163,7 @@
       <thead><tr><th scope="col">結果</th><th scope="col">意味</th><th scope="col">カタログの例</th></tr></thead>
       <tbody>
         <tr data-result="pass"><th scope="row"><span class="result result-pass"><span aria-hidden="true">✓</span> pass</span></th><td>外部からの名乗りは見つかりませんでした。エントリがオーバーレイの組織のブランドを含んでいないか、リモートがその組織自身のドメインで動いています。</td><td><a href="/ja/server/?name=com.notion%2Fmcp"><code>com.notion/mcp</code></a></td></tr>
-        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>サーバー名の / より後ろかタイトルに、組織のブランド名が独立した単語として出てくる、またはウェブサイトがその組織のドメインにあるのに、リモートはその組織のものではないドメインで動いています。警告の条件（類似ドメインのホストなど）に先に当てはまらなければ、分類はサードパーティです。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a>（Google を名乗り、<code>datatoll.app</code> で動いている）<br><a href="/ja/server/?name=app.cookiesforai%2Fmcp"><code>app.cookiesforai/mcp</code></a>（ウェブサイトは <code>github.com</code>、動いているのは <code>cookiesforai.app</code>）</td></tr>
+        <tr data-result="fail"><th scope="row"><span class="result result-fail"><span aria-hidden="true">✗</span> fail</span></th><td>サーバー名の / より後ろかタイトルに、組織のブランド名が独立した単語として出てくる、またはウェブサイトがその組織のドメインにあるのに、リモートはその組織のものではないドメインで動いています。または、連携事業者のサーバー、つまりその名前空間の持ち主が運営する、他社サービスの非公式なラッパーです。警告の条件（類似ドメインのホストなど）に先に当てはまらなければ、分類はサードパーティです。</td><td><a href="/ja/server/?name=app.datatoll%2Fgoogle-patents"><code>app.datatoll/google-patents</code></a>（Google を名乗り、<code>datatoll.app</code> で動いている）<br><a href="/ja/server/?name=app.cookiesforai%2Fmcp"><code>app.cookiesforai/mcp</code></a>（ウェブサイトは <code>github.com</code>、動いているのは <code>cookiesforai.app</code>）<br><a href="/ja/server/?name=io.usefulapi%2F15five"><code>io.usefulapi/15five</code></a>（連携事業者 <code>usefulapi</code>。15Five のラッパーで、<code>usefulapi.io</code> で動いている）</td></tr>
         <tr data-result="n/a"><th scope="row"><span class="result result-na"><span aria-hidden="true">–</span> n/a</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
         <tr data-result="unknown"><th scope="row"><span class="result result-unknown"><span aria-hidden="true">?</span> unknown</span></th><td>使いません。</td><td><span class="muted">例なし: 2026-12-06 時点の公開データに、この結果のリモートはありません。</span></td></tr>
       </tbody>

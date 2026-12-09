@@ -86,10 +86,25 @@ const (
 	KindPathAccount = "pathAccount"
 )
 
+// Integrator is a namespace that a maintainer has confirmed publishes servers for other people's
+// services, each named after the service and not after the publisher ("15Five MCP by usefulapi").
+// The servers run where the namespace says, so N and H pass, but they are an outside party's
+// wrappers of someone else's service: C fails for them (SPEC.md, C). Namespace is its reverse-DNS
+// namespace, covering the namespaces below it. Own are the server names, the part after the "/",
+// that name the integrator itself and keep the usual rules; each is matched exactly as written.
+type Integrator struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Namespace string     `json:"namespace"`
+	Own       []string   `json:"own,omitempty"`
+	Evidence  []Evidence `json:"evidence"`
+}
+
 type Overlay struct {
 	Organisations              []Organisation     `json:"organisations"`
 	DelegatedIdentityProviders []IdentityProvider `json:"delegatedIdentityProviders"`
 	SharedPlatforms            []SharedPlatform   `json:"sharedPlatforms,omitempty"`
+	Integrators                []Integrator       `json:"integrators,omitempty"`
 
 	byDomain map[string]*Organisation
 	byGitHub map[string]*Organisation
@@ -134,6 +149,9 @@ func (o *Overlay) index() error {
 		}
 	}
 	if err := o.indexPlatforms(); err != nil {
+		return err
+	}
+	if err := o.checkIntegrators(); err != nil {
 		return err
 	}
 	for i := range o.Organisations {
@@ -296,12 +314,89 @@ func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
 	return nil
 }
 
+// integratorNamespace is a lower-case reverse-DNS namespace.
+var integratorNamespace = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// integratorOwn is a server name as the Registry writes one: no separator that is read two ways.
+var integratorOwn = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// checkIntegrators refuses an entry that could make another party's servers third-party or never
+// apply: a namespace whose domain is not a registrable domain (a public suffix, which is other
+// people's: io.github, app.vercel), is an organisation's or a shared platform's, or is listed twice
+// or within another entry.
+func (o *Overlay) checkIntegrators() error {
+	for i := range o.Integrators {
+		g := &o.Integrators[i]
+		for _, prev := range o.Integrators[:i] {
+			if prev.ID == g.ID {
+				return fmt.Errorf("integrator id %s is listed twice", g.ID)
+			}
+			if nsWithin(g.Namespace, prev.Namespace) || nsWithin(prev.Namespace, g.Namespace) {
+				return fmt.Errorf("integrators %s and %s list one namespace within the other", prev.ID, g.ID)
+			}
+		}
+		d := namespaceDomain(g.Namespace)
+		if !integratorNamespace.MatchString(g.Namespace) || strings.HasPrefix(g.Namespace, "io.github.") {
+			return fmt.Errorf("integrator %s: namespace %q is not a lower-case reverse-DNS namespace", g.ID, g.Namespace)
+		}
+		if r, err := publicsuffix.EffectiveTLDPlusOne(d); err != nil || r != d {
+			return fmt.Errorf("integrator %s: namespace %q is not a registrable domain (a public suffix is other people's)", g.ID, g.Namespace)
+		}
+		if o.byDomain[d] != nil {
+			return fmt.Errorf("integrator %s: %s is organisation %s's domain", g.ID, d, o.byDomain[d].ID)
+		}
+		if p, _ := o.SharedPlatform(d); p != nil {
+			return fmt.Errorf("integrator %s: %s is within shared platform %s", g.ID, d, p.ID)
+		}
+		for _, p := range o.pathHost {
+			if within(d, namespaceDomain(p.Namespace)) || within(namespaceDomain(p.Namespace), d) {
+				return fmt.Errorf("integrator %s: namespace %s overlaps shared platform %s", g.ID, g.Namespace, p.ID)
+			}
+		}
+		for _, own := range g.Own {
+			if !integratorOwn.MatchString(own) {
+				return fmt.Errorf("integrator %s: own %q is not a server name written plainly", g.ID, own)
+			}
+		}
+	}
+	return nil
+}
+
+// Integrator returns the integrator whose servers the Registry entry called name is, or nil:
+// a name in the integrator's namespace or one below it, as written in any case. The exception is
+// narrower than the rule, so that a doubt falls on the side of third-party: a server named after the
+// integrator itself is excepted only in the namespace exactly as listed, and only when the part
+// after the "/" is, byte for byte, one of Own. A different case, a separator ("cot-let"), another
+// letter that looks alike ("cоtlet" with a Cyrillic "о", "cotIet") or an extra word ("cotlet-mcp") is
+// another name, so is the title, which says "by Cotlet" on every server it wraps.
+func (o *Overlay) Integrator(name string) *Integrator {
+	if o == nil {
+		return nil
+	}
+	ns, server, _ := strings.Cut(name, "/")
+	lower := strings.ToLower(ns)
+	for i := range o.Integrators {
+		g := &o.Integrators[i]
+		if !nsWithin(lower, g.Namespace) {
+			continue
+		}
+		if ns == g.Namespace && slices.Contains(g.Own, server) {
+			return nil
+		}
+		return g
+	}
+	return nil
+}
+
 // namespaceDomain reads a reverse-DNS namespace backwards: "ai.smithery" gives "smithery.ai".
 func namespaceDomain(ns string) string {
 	labels := strings.Split(ns, ".")
 	slices.Reverse(labels)
 	return strings.Join(labels, ".")
 }
+
+// nsWithin reports whether namespace ns is namespace parent or below it ("dev.cotlet.x" in "dev.cotlet").
+func nsWithin(ns, parent string) bool { return ns == parent || strings.HasPrefix(ns, parent+".") }
 
 func within(host, d string) bool { return host == d || strings.HasSuffix(host, "."+d) }
 

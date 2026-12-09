@@ -168,12 +168,14 @@ jobs:
           clean = lambda s: str(s).replace("|", " ")
           print(f"\n<details><summary>Namespace review: {len(rows)} namespaces with many servers</summary>\n")
           print(f"The first {len(first)} by servers; all of them are in namespace-review.json in the artifact.\n")
-          print("| namespace | servers | tiers | hosts | top hosts | account paths |\n|---|---|---|---|---|---|")
+          print("| namespace | servers | tiers | hosts | top hosts | account paths | named after others |\n|---|---|---|---|---|---|---|")
           for r in first:
               tiers = ", ".join(f"{k} {v}" for k, v in sorted(r["tiers"].items()))
               hosts = ", ".join(f"{h['host']} {h['remotes']}" for h in r["topHosts"][:3])
               paths = ", ".join(f"{p['marker']} {p['remotes']} ({p['accounts']} accounts)" for p in r["accountPaths"]) or "none"
-              print(f"| {clean(r['namespace'])} | {r['servers']} | {tiers} | {r['hosts']} | {clean(hosts)} | {clean(paths)} |")
+              n = r.get("namedAfterOthers", {})
+              named = f"{n.get('servers', 0)} ({n.get('byOperator', 0)} by operator)"
+              print(f"| {clean(r['namespace'])} | {r['servers']} | {tiers} | {r['hosts']} | {clean(hosts)} | {clean(paths)} | {named} |")
           print("\n</details>")
           PY
 
