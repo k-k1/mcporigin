@@ -163,12 +163,19 @@ func checkExplicitPrefix(b []byte) error {
 				return fmt.Errorf("shared platform %s: %q is not a prefix written as a non-empty string", string(p["id"]), k)
 			}
 		}
+		// The kind as the struct decoder reads it: a JSON string, escapes and field name case included.
+		var kind string
+		for k, v := range p {
+			if strings.EqualFold(k, "kind") {
+				_ = json.Unmarshal(v, &kind)
+			}
+		}
 		for k, v := range p {
 			var b bool
 			if strings.EqualFold(k, "exact") && (k != "exact" || json.Unmarshal(v, &b) != nil || string(v) == "null") {
 				return fmt.Errorf("shared platform %s: %q is not exact written as true or false", string(p["id"]), k)
 			}
-			if k == "exact" && string(p["kind"]) != `"`+KindPathAccount+`"` {
+			if k == "exact" && kind != KindPathAccount {
 				return fmt.Errorf("shared platform %s: exact is for kind %q", string(p["id"]), KindPathAccount)
 			}
 		}

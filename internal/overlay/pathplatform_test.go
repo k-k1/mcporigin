@@ -151,7 +151,7 @@ func TestPathAccountPrefix(t *testing.T) {
 	}
 	const h = "https://mcp.platform.jp"
 	for u, want := range map[string]bool{
-		// Own accounts, plainly: with and without a further path and a final slash.
+		// Own accounts, plainly: with a further path, and with a final slash.
 		h + "/s/own": false, h + "/s/own/": false, h + "/s/own/mcp": false, h + "/s/Own-2/mcp/": false, h + "/s/own/a/b.c": false,
 		// Another account, another prefix, none, or the account where the prefix is.
 		h + "/s/alice/mcp": true, h + "/s/owner/mcp": true, h + "/s/own-2/mcp": true, h + "/s/Own/mcp": true,
@@ -223,6 +223,9 @@ func TestPathPlatformJSON(t *testing.T) {
 		{base, true},
 		{base + `,"own":["@a"]`, true},
 		{base + `,"exact":true,"own":["a"]`, true},
+		{`"kind":"path\u0041ccount","namespace":"ai.platform","host":"server.platform.ai","exact":true`, true},
+		{`"kind":"ipWildcard","domains":["platform.ai"],"exact":true`, false},
+		{`"kind":"ipW\u0069ldcard","domains":["platform.ai"],"exact":true`, false},
 		{base + `,"exact":false`, true},
 		{base + `,"exact":null`, false},
 		{base + `,"exact":"true"`, false},
@@ -302,7 +305,7 @@ func TestPathAccountListing(t *testing.T) {
 	}
 	const h, a = "https://mcp.platform.com", "https://platform.com/mcp"
 	for u, want := range map[string]bool{
-		// Own: the listing, with and without a further path and a final slash, and the root gateway.
+		// Own: the listing, with a final slash or without, and the root gateway.
 		h + "/mine": false, h + "/mine/": false, h: false, h + "/": false,
 		a + "/mine": false, a + "/mine/": false, a: false, a + "/": false,
 		// Exact: nothing below the own listing is its own, at either host.

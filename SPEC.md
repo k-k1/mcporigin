@@ -448,9 +448,9 @@ The overlay lists JoJ as a `pathAccount` platform: the listing slug is the accou
 rest: a host-level platform (a `sharedPlatforms` entry with `domains`) cannot tell JoJ's own listing
 from a customer's, since both are `mcp.jojapi.com`, and would also change the registrable domain and
 with it H, O, C and L; the path form changes only whether the namespace binds the remote. What it
-added to the form is that `own` may be a plain segment, without `@` (a listing's slug), `/`, the
-server that names no account (the root, or the prefix alone), and `exact`, which keeps nothing below
-an own listing: the documentation names one path, `/{api-slug}`, so `mcp.jojapi.com/joj-image-search/x`
+added to the form is that `own` may be a plain segment, without `@` (a listing's slug), or `/`, the
+server that names no account (the root, or the prefix alone); and the entry has a field of its own,
+`exact`, which keeps nothing below an own listing: the documentation names one path, `/{api-slug}`, so `mcp.jojapi.com/joj-image-search/x`
 is not JoJ's (Smithery's and Yomitasu's entries do not set it, and keep what is below their accounts). Two entries cover the two hosts (`jojapi`, with `own` `/` and
 `joj-image-search`, and `jojapi-alias`, host `jojapi.com`, prefix `mcp`, the same `own`); no Registry
 entry uses the alias, which is listed so that one would not be `first-party` by its host alone, and
@@ -1283,8 +1283,8 @@ or `unconfirmed`, and has no `relativeTo`. `schemaVersion` stays 3. A client tha
 against a closed list needs the new value.
 
 Listing a platform whose first segment names a listing (spec `0.22-draft`, which follows `0.21-draft`)
-allowed an `own` item of a `pathAccount` entry to be a plain segment without `@` or `/` (the root, or the
-prefix alone), and added the optional entry field `exact`, in the overlay, outside the feed. It changed
+allowed an `own` item of a `pathAccount` entry to be a plain segment without `@`, or `/` (the root, or the
+prefix alone), and added the optional entry field `exact` (a field of the entry, not an `own` item), in the overlay, outside the feed. It changed
 values: the 42 remotes of `com.jojapi` that are not its own and do not fail C are `unconfirmed`
 (`platform-account`) instead of `first-party`, and have no `relativeTo`; the 5 that fail C stay
 `third-party`. `schemaVersion` stays 3.
