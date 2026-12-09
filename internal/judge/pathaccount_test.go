@@ -159,3 +159,84 @@ func TestPathAccountPrefix(t *testing.T) {
 		}
 	}
 }
+
+// JoJ API (issue #100), as the repository's overlay lists it: mcp.jojapi.com/<listing-slug>, also at
+// jojapi.com/mcp/<listing-slug>. The slug names an API, which another publisher may own, so a listing
+// is a platform account's unless it is JoJ's own or the root gateway; a listing that fails C stays
+// third-party, and the other facts are the same as anywhere.
+func TestPathAccountListing(t *testing.T) {
+	ov, err := overlay.Load("../../overlay/organisations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host, alias = "https://mcp.jojapi.com", "https://jojapi.com/mcp"
+	for _, c := range []struct {
+		what, name, status, title, url string
+		rd                             *reading.Reading
+		tier, why, relativeTo          string
+	}{
+		{"another publisher's API", "com.jojapi/similarweb", "active", "", host + "/similarweb", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"another publisher's API, unread", "com.jojapi/similarweb", "active", "", host + "/similarweb", nil, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"a listing that no longer exists", "com.jojapi/gpt-5", "active", "", host + "/gpt-5", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"a listing with a final slash", "com.jojapi/similarweb", "active", "", host + "/similarweb/", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"the slug x", "com.jojapi/x-twitter", "active", "", host + "/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"an issuer on the platform", "com.jojapi/similarweb", "active", "", host + "/similarweb", oauth("https://auth.jojapi.com"), TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"deprecated", "com.jojapi/similarweb", "deprecated", "", host + "/similarweb", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"the alias", "com.jojapi/similarweb", "active", "", alias + "/similarweb", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"the alias, unread", "com.jojapi/similarweb", "active", "", alias + "/similarweb", nil, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"the alias, www", "com.jojapi/joj-image-search", "active", "", "https://www.jojapi.com/mcp/joj-image-search", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"a namespace below", "com.jojapi.mcp/similarweb", "active", "", host + "/similarweb", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+
+		// JoJ's own listing and its discovery gateway, written plainly, at either host.
+		{"own listing", "com.jojapi/joj-image-search", "active", "", host + "/joj-image-search", open, TierFirstParty, "", "jojapi.com"},
+		{"own listing, final slash", "com.jojapi/joj-image-search", "active", "", host + "/joj-image-search/", open, TierFirstParty, "", "jojapi.com"},
+		{"own listing, unread", "com.jojapi/joj-image-search", "active", "", host + "/joj-image-search", nil, TierUnconfirmed, UnconfirmedNotRead, ""},
+		{"own listing at the alias", "com.jojapi/joj-image-search", "active", "", alias + "/joj-image-search", open, TierFirstParty, "", "jojapi.com"},
+		{"root gateway", "com.jojapi/marketplace", "active", "", host, open, TierFirstParty, "", "jojapi.com"},
+		{"root gateway, slash", "com.jojapi/marketplace", "active", "", host + "/", open, TierFirstParty, "", "jojapi.com"},
+		{"root gateway at the alias", "com.jojapi/marketplace", "active", "", alias, open, TierFirstParty, "", "jojapi.com"},
+		{"root gateway at the alias, slash", "com.jojapi/marketplace", "active", "", alias + "/", open, TierFirstParty, "", "jojapi.com"},
+
+		// What is not an account's, and the other facts, as anywhere.
+		{"the platform's other host", "com.jojapi/x", "active", "", "https://docs.jojapi.com/x", open, TierFirstParty, "", "jojapi.com"},
+		{"another namespace", "com.example/x", "active", "", host + "/similarweb", open, TierUnconfirmed, UnconfirmedHost, ""},
+		{"another issuer", "com.jojapi/similarweb", "active", "", host + "/similarweb", oauth("https://login.example.com"), TierWarning, "", ""},
+		{"deleted", "com.jojapi/similarweb", "deleted", "", host + "/similarweb", open, TierWarning, "", ""},
+		{"http", "com.jojapi/joj-image-search", "active", "", "http://mcp.jojapi.com/joj-image-search", open, TierWarning, "", ""},
+		// A listing that fails C stays third-party, which is decided before the platform account.
+		{"another brand's name", "com.jojapi/spotify", "active", "Notion MCP", host + "/spotify", open, TierThirdParty, "", ""},
+		{"another brand's name, own listing's slug", "com.jojapi/joj-image-search", "active", "Notion MCP", host + "/joj-image-search", open, TierThirdParty, "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Title: c.title, Status: c.status}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
+		if got.Tier != c.tier || got.UnconfirmedBy != c.why || got.RelativeTo != c.relativeTo {
+			t.Errorf("%s: %s by %q relative to %q, want %s %q %q; facts %+v", c.what, got.Tier, got.UnconfirmedBy, got.RelativeTo, c.tier, c.why, c.relativeTo, got.Facts)
+		}
+	}
+
+	// Anything but the plain own URL is a platform account's, with R n/a and with R pass: another
+	// spelling of the slug, the host or the prefix, dot segments, separators, escapes, and what follows.
+	for _, u := range []string{
+		host + "/Joj-image-search", host + "/JOJ-IMAGE-SEARCH", host + "/joj-image-search-2", host + "/joj-image-searc", host + "/joj-image-search.evil",
+		host + "/%6aoj-image-search", host + "/joj%2Dimage-search", host + "/joj-image-search%2f..%2fsimilarweb", host + `/joj-image-search\..\similarweb`,
+		host + "/x/joj-image-search", host + "/joj-image-search/../similarweb", host + "/similarweb/../joj-image-search", host + "/./joj-image-search",
+		host + "/joj-image-search/..", host + "/joj-image-search/%2e%2E/similarweb", host + "//joj-image-search", host + "/joj-image-search//",
+		host + "/joj-image-search/x y", host + "/joj-image-search/{x}", host + "/joj-image-search?a=1", host + "/joj-image-search?", host + "/joj-image-search#a",
+		host + "/?/joj-image-search", host + "?", host + "#", host + "//", host + "/..", host + "/.", host + "/%2e",
+		"https://login@mcp.jojapi.com/joj-image-search", "https://mcp.jojapi.com:443/joj-image-search", "https://mcp.jojapi.com:/joj-image-search",
+		"https://mcp.jojapi.com:443", "https://MCP.JoJAPI.com/joj-image-search", "https://mcp.jojapi.com./joj-image-search", "https://mcp.jojapi.com./",
+		"https://www.mcp.jojapi.com/joj-image-search", "https://www.mcp.jojapi.com", "https://xn--cp-yoa.jojapi.com/joj-image-search",
+		"https://jojapi.com/joj-image-search", "https://jojapi.com", "https://jojapi.com/", "https://www.jojapi.com/mcp", "https://www.jojapi.com/mcp/joj-image-search",
+		"https://jojapi.com/MCP/joj-image-search", "https://jojapi.com/mcp%2fjoj-image-search", "https://jojapi.com/mcp/mcp/joj-image-search",
+		"https://jojapi.com/mcp/../joj-image-search", "https://jojapi.com/./mcp/joj-image-search", "https://jojapi.com/mcp/./joj-image-search",
+		"https://jojapi.com/mcp//joj-image-search", "https://jojapi.com/mcp//", "https://jojapi.com/mcp?", "https://jojapi.com/mcp#a", "https://jojapi.com/mcp/..",
+		"https://login@jojapi.com/mcp", "https://login@jojapi.com/mcp/joj-image-search", "https://jojapi.com:443/mcp", "https://jojapi.com:443/mcp/joj-image-search",
+		"https://jojapi.com./mcp", "https://JoJAPI.com/mcp", "https://jojapi.com/mcpx/joj-image-search", "https://jojapi.com/mcp/Joj-image-search",
+	} {
+		for _, rd := range []*reading.Reading{open, oauth("https://auth.jojapi.com")} {
+			got := Judge(registry.Entry{Name: "com.jojapi/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, rd, nil)
+			if got.Tier != TierUnconfirmed || got.UnconfirmedBy != UnconfirmedPlatform || got.RelativeTo != "" || got.Facts.H.Result != Pass {
+				t.Errorf("%q: %s by %q relative to %q; facts %+v", u, got.Tier, got.UnconfirmedBy, got.RelativeTo, got.Facts)
+			}
+		}
+	}
+}

@@ -1048,6 +1048,73 @@
           "url": "https://www.yomitasu.jp/sites/yomitasu-jp/"
         }
       ]
+    },
+    {
+      "id": "jojapi",
+      "name": "JoJ API marketplace",
+      "kind": "pathAccount",
+      "namespace": "com.jojapi",
+      "host": "mcp.jojapi.com",
+      "own": [
+        "/",
+        "joj-image-search"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "JoJ API's documentation: \"Every API on the JoJ API marketplace is also an MCP server.\" One specific API is served at https://mcp.jojapi.com/{api-slug}, where the slug is the last segment of the API's marketplace URL (jojapi.com/hub/api/web-search is web-search). The marketplace discovery server is https://mcp.jojapi.com itself, and the path-based aliases https://jojapi.com/mcp and https://jojapi.com/mcp/{api-slug} serve the same servers.",
+          "url": "https://docs.jojapi.com/consumers/mcp"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "JoJ API's documentation on creating an API: providers onboard by accepting the provider terms, with no application or waiting period; the slug is generated from the API's name and identifies the API; API names must describe what the API does, not who made it, and the publisher is shown in a \"by ...\" byline linking to the publisher's profile. Public listing is reviewed by JoJ for quality, documentation, legal standing and pricing, not for who the publisher is; only an organisation that proves control of its domain gets the verified publisher tick.",
+          "url": "https://docs.jojapi.com/studio/creating-new-api"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Read 2026-12-09 from the 49 com.jojapi servers of the archive run of 2026-12-09T06:42:56Z (run 48245293350): every remote is https://mcp.jojapi.com/<slug>, except marketplace, which is https://mcp.jojapi.com. Their listing pages (jojapi.com/hub/api/<slug>, the Registry entry's websiteUrl) show \"Published by\" for 46: 45 name an account other than JoJ's, 23 different ones (endpointry 16, scrapeunblockerapis 4, osint-forge 3, nulleye 2, free-apis 2, and 18 accounts with one each, among them individuals such as 001, which publishes the slug x that the Registry names x-twitter); one, joj-image-search, names JoJ API (account jojapi, a verified publisher). Three could not be read: gpt-5 and gpt-4o-ksdwzw answer 404 at their listing pages, and marketplace has none (its website is the marketplace's home page). The slug names an API, so these servers are other publishers' APIs on JoJ's gateway, and what the Registry entry says of who made one is not JoJ's confirmation of it.",
+          "url": "https://jojapi.com/hub/api/ahrefs"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Own listing: joj-image-search (\"Image Search\") is published by the account jojapi, whose profile is \"JoJ API\", a verified publisher, with the website jojapi.com and the links of JoJ API's own X, GitHub and LinkedIn accounts and its documentation and status pages. The slug is fixed when the API is created and cannot be changed. The account has six APIs; the Registry lists only this one, so only this slug is own, and a missing own slug only leaves a listing unconfirmed.",
+          "url": "https://jojapi.com/hub/user/jojapi"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Own root gateway: https://mcp.jojapi.com, the marketplace discovery server (tools search_apis, get_api, get_endpoint and call_endpoint over the whole catalog), is the operator's product. Its home page gives it as the connector for the marketplace itself (claude mcp add --transport http jojapi https://mcp.jojapi.com), and the Registry entry com.jojapi/marketplace names jojapi.com as its website.",
+          "url": "https://jojapi.com/"
+        }
+      ]
+    },
+    {
+      "id": "jojapi-alias",
+      "name": "JoJ API marketplace (path alias)",
+      "kind": "pathAccount",
+      "namespace": "com.jojapi",
+      "host": "jojapi.com",
+      "prefix": "mcp",
+      "own": [
+        "/",
+        "joj-image-search"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "JoJ API's documentation: \"Every API on the JoJ API marketplace is also an MCP server.\" One specific API is served at https://mcp.jojapi.com/{api-slug}, where the slug is the last segment of the API's marketplace URL (jojapi.com/hub/api/web-search is web-search). The marketplace discovery server is https://mcp.jojapi.com itself, and the path-based aliases https://jojapi.com/mcp and https://jojapi.com/mcp/{api-slug} serve the same servers.",
+          "url": "https://docs.jojapi.com/consumers/mcp"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Own listing: joj-image-search (\"Image Search\") is published by the account jojapi, whose profile is \"JoJ API\", a verified publisher, with the website jojapi.com and the links of JoJ API's own X, GitHub and LinkedIn accounts and its documentation and status pages. The slug is fixed when the API is created and cannot be changed. The account has six APIs; the Registry lists only this one, so only this slug is own, and a missing own slug only leaves a listing unconfirmed.",
+          "url": "https://jojapi.com/hub/user/jojapi"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "The same servers are served at the operator's main host under /mcp: https://jojapi.com/mcp is the discovery server and https://jojapi.com/mcp/{api-slug} one API. No Registry entry uses the alias today; it is listed so that one that did would not be first-party by its host alone. Own: the same listing and root gateway as at mcp.jojapi.com.",
+          "url": "https://docs.jojapi.com/consumers/mcp"
+        }
+      ]
     }
   ],
   "integrators": [

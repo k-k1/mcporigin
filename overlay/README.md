@@ -135,6 +135,14 @@ segment but follows a fixed one (`mcp.yomitasu.jp/s/<account>/mcp`), add that se
 and write `own` without the `@` (`yomitasu-jp`). The first segment is then exactly the prefix and the
 second an own account, or the URL is an account's.
 
+Where the first segment names a **listing** (`mcp.jojapi.com/<api-slug>`: the slug names an API that
+any publisher can own, and the publisher is known only from the listing page), list the platform's
+own listings as plain segments in `own` (`joj-image-search`), and the platform's own server that names
+no account as `/` (the root: `https://mcp.jojapi.com`; with a `prefix`, the prefix alone). A host
+that serves the same servers under a path (`jojapi.com/mcp/<slug>`) is a second entry, with that path
+as its `prefix`. Everything else on the host is `unconfirmed`, so a listing whose page is gone, or
+whose publisher you could not read, needs nothing.
+
 Each daily run lists the namespaces with many servers (`namespace-review.json`, `SPEC.md`, Shortlist,
 Namespace review). The list is not evidence. One operator that makes many servers of its own (an API
 wrapper per service) runs them all and stays as it is. What it needs:
