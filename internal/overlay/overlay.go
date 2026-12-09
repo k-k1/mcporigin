@@ -314,35 +314,31 @@ func (o *Overlay) PathAccount(d, host, raw string) bool {
 	if o == nil {
 		return false
 	}
-	for _, p := range o.pathPlatforms(host) {
-		if within(d, namespaceDomain(p.Namespace)) {
-			return !ownURL(p, raw)
+	account := false
+	for _, p := range o.pathHost {
+		// The namespace first: an entry that does not cover d must not hide one that does.
+		if !within(d, namespaceDomain(p.Namespace)) || !isPlatformHost(p, host) {
+			continue
 		}
+		// Only the entry that lists the host as written can find an own account there.
+		if ownURL(p, raw) {
+			return false
+		}
+		account = true
 	}
-	return false
+	return account
 }
 
-// pathPlatforms returns the KindPathAccount platforms whose host this is: the listed one, the same
+// isPlatformHost reports whether host is a KindPathAccount platform's: the listed one, the same
 // behind "www.", or any internationalised name within the platform's namespace domain, which could
 // pass for the listed host. Other ASCII names there are not the platform's host.
-func (o *Overlay) pathPlatforms(host string) []*SharedPlatform {
-	if p := o.pathHost[host]; p != nil {
-		return []*SharedPlatform{p}
-	}
+func isPlatformHost(p *SharedPlatform, host string) bool {
 	bare := host
-	for strings.HasPrefix(bare, "www.") {
+	for bare != p.Host && strings.HasPrefix(bare, "www.") {
 		bare = strings.TrimPrefix(bare, "www.")
 	}
-	if p := o.pathHost[bare]; p != nil {
-		return []*SharedPlatform{p}
-	}
-	var ps []*SharedPlatform
-	for _, p := range o.pathHost {
-		if left, ok := strings.CutSuffix(host, "."+namespaceDomain(p.Namespace)); ok && internationalised(left) {
-			ps = append(ps, p)
-		}
-	}
-	return ps
+	left, ok := strings.CutSuffix(host, "."+namespaceDomain(p.Namespace))
+	return bare == p.Host || ok && internationalised(left)
 }
 
 func internationalised(labels string) bool {

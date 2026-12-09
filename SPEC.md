@@ -76,7 +76,10 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
   the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
   for `host`); other ASCII names there are not. A path without an `@` segment, or none, is an account
-  too: its absence does not make a server the platform's.
+  too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
+  platform host this is applies, whatever other entries list: one that does not cover D hides none.
+  The remote is a path account when any applies, unless it is plainly an `own` account of the one
+  that lists its host as written.
 
   An `own` account is what keeps such a remote bound, so the URL is read as written and nothing is
   normalised (unlike `userContent`, C, where a looser reading only withholds a claim): `https://`,

@@ -78,3 +78,39 @@ func TestPathPlatformEntries(t *testing.T) {
 		}
 	}
 }
+
+// Two entries whose hosts are variants of one another: the one whose namespace does not cover the
+// entry's does not hide the one that does, and only the entry listing the host finds an own account.
+func TestPathAccountOverlappingEntries(t *testing.T) {
+	o := &Overlay{SharedPlatforms: []SharedPlatform{
+		{ID: "a", Kind: KindPathAccount, Namespace: "ai.platform", Host: "server.platform.ai", Own: []string{"@a"}},
+		{ID: "b", Kind: KindPathAccount, Namespace: "ai.platform.server.www", Host: "www.server.platform.ai", Own: []string{"@b"}},
+		{ID: "c", Kind: KindPathAccount, Namespace: "ai.platform.xn--erver-wjf", Host: "xn--erver-wjf.platform.ai", Own: []string{"@c"}},
+	}}
+	if err := o.index(); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		d, host, account string
+		want             bool
+	}{
+		{"platform.ai", "www.server.platform.ai", "@alice", true},
+		{"platform.ai", "www.server.platform.ai", "@a", true},
+		{"platform.ai", "www.server.platform.ai", "@b", true},
+		{"platform.ai", "xn--erver-wjf.platform.ai", "@alice", true},
+		{"platform.ai", "xn--erver-wjf.platform.ai", "@c", true},
+		{"platform.ai", "server.platform.ai", "@a", false},
+		{"www.server.platform.ai", "www.server.platform.ai", "@alice", true},
+		{"www.server.platform.ai", "www.server.platform.ai", "@b", false},
+		{"xn--erver-wjf.platform.ai", "xn--erver-wjf.platform.ai", "@c", false},
+		{"platform.ai", "mcp.platform.ai", "@alice", false},
+	} {
+		// Many times: the entries are kept in a map, whose order must not matter.
+		for range 20 {
+			if got := o.PathAccount(c.d, c.host, "https://"+c.host+"/"+c.account+"/x"); got != c.want {
+				t.Errorf("%s on %s under %s: %v, want %v", c.account, c.host, c.d, got, c.want)
+				break
+			}
+		}
+	}
+}
