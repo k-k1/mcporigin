@@ -396,14 +396,14 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 
 	// An account named in the host, or in the path (a platform publishing under its namespace).
 	hostAccount := onPlatformAccount(ov, host)
-	pathAccount := validHost(host) && ov.PathAccount(d, host, u)
+	pathAccount := validHost(host) && ov.PathAccount(d, host, rem.URL)
 	account := hostAccount || pathAccount
 	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, account, hostVar, https, isIP, host == "")
 	if pathAccount && !hostAccount {
-		// tier() speaks of the host, which here is the platform's own: say where the account is.
+		// tier() speaks of the host, which here is the platform's own: say what holds instead.
 		for i, r := range res.Reasons {
 			if r == hostAccountReason {
-				res.Reasons[i] = "the path names an account on a hosting platform, which does not say who holds it"
+				res.Reasons[i] = "a platform publishes other people's servers on this host, and the URL is not confirmed as its own account"
 			}
 		}
 	}

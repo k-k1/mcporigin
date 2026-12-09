@@ -52,7 +52,7 @@
         "then": {
           "required": ["namespace", "host"],
           "not": { "required": ["domains"] },
-          "properties": { "own": { "items": { "pattern": "^@[^/\\\\%]+$" } } }
+          "properties": { "own": { "items": { "pattern": "^@[A-Za-z0-9._~@-]+$" } } }
         },
         "else": {
           "required": ["domains"],

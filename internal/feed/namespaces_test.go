@@ -23,15 +23,17 @@ func TestNamespaceReviews(t *testing.T) {
 	}
 	es = append(es,
 		platformEntry("COM.Example/extra", "active", "https://b.example.com/u/42/mcp", "https://b.example.com/users", "https://{t}.example.com/mcp"),
+		// An encoded slash divides nothing: one segment, no marker.
+		platformEntry("com.example/slash", "active", "https://b.example.com/u%2F42"),
 		platformEntry("com.example/old", "deprecated", "https://c.example.com/u/1/mcp"),
 	)
 	got := NamespaceReviews(Build(es, ov, nil))
 	want := []NamespaceReview{{
-		Namespace: "com.example", Servers: n + 1, Remotes: n + 3,
-		Tiers: map[string]int{"unconfirmed": n + 3},
-		Hosts: 2, TopHosts: []HostCount{{"api.example.com", n}, {"b.example.com", 2}},
-		// @User0, @User1, @User2, u, users; a URL with a variable in the host does not parse.
-		FirstSegments: 5,
+		Namespace: "com.example", Servers: n + 2, Remotes: n + 4,
+		Tiers: map[string]int{"unconfirmed": n + 4},
+		Hosts: 2, TopHosts: []HostCount{{"api.example.com", n}, {"b.example.com", 3}},
+		// @User0, @User1, @User2, u, users, u/42 as one; a URL with a variable in the host does not parse.
+		FirstSegments: 6,
 		AccountPaths: []AccountPath{
 			{Marker: "@", Remotes: n, Accounts: 3, Sample: "https://api.example.com/@User0/s/mcp"},
 			{Marker: "/u/", Remotes: 1, Accounts: 1, Sample: "https://b.example.com/u/42/mcp"},

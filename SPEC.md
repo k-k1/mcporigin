@@ -71,20 +71,26 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
 - **Path account**: a platform can publish other people's servers under its own namespace, on one
   host, and tell them apart by the path (`https://server.smithery.ai/@<account>/<server>/mcp`). The
   overlay lists it as a shared platform of kind `pathAccount`, with its `namespace`, its `host` and,
-  under `own`, the accounts it keeps (`@smithery`). A remote is a path account when its URL's host is
-  that host, the namespace domain D of its entry is the platform's namespace's domain or below it,
-  and the path's first segment is not one of `own`. A path without an `@` segment is one too: the
-  `@` marks `own` accounts, and its absence does not make a server the platform's. The path is read
-  as `userContent`'s is (C): dot segments are resolved first and segments compare ignoring the case
-  of ASCII letters only. A path with a backslash or `%5C`, `%2F`, an empty segment, a space at the
-  end, or a `%` left after decoding is never an own account's. The remote's registrable domain is
-  unchanged, and with it H, R, O, C and L: only whether the namespace binds the remote changes
-  (Tiers). Where Tiers speaks of a platform account, it means a host's or a path's; Readings speaks
-  of hosts only.
+  under `own`, the accounts it keeps (`@smithery`). A remote is a path account when the namespace
+  domain D of its entry is the platform's namespace's domain or below it, its URL's host is the
+  platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
+  the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
+  for `host`); other ASCII names there are not. A path without an `@` segment, or none, is an account
+  too: its absence does not make a server the platform's.
+
+  An `own` account is what keeps such a remote bound, so the URL is read as written and nothing is
+  normalised (unlike `userContent`, C, where a looser reading only withholds a claim): `https://`,
+  `host` exactly, with no userinfo, port or other spelling; then one of `own` exactly, case included,
+  as the first segment; then further segments, if any, and at most one final slash. Each segment is
+  made of ASCII letters, digits and `-._~@` and is not `.` or `..`, so no escape, backslash, space,
+  control character, template or empty segment; and there is no query and no fragment. Anything else
+  is a path account. The remote's registrable domain is unchanged, and with it H, R, O, C and L:
+  only whether the namespace binds the remote changes (Tiers). Where Tiers speaks of a platform
+  account, it means a host's or a path's; Readings speaks of hosts only.
 
   The overlay is refused when a `pathAccount` entry has `domains`; when its `host` is not a host
   name below a public suffix, is not within its namespace's domain, or is on an organisation's
-  domain; when an `own` item is not `@<account>`, one path segment; and when two entries list one
+  domain; when an `own` item is not `@<account>`, one such segment; and when two entries list one
   host.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
@@ -473,7 +479,7 @@ same here. Each item has
 | `tiers` | The remotes by tier. |
 | `hosts`, `topHosts` | The number of distinct hosts, and up to five with the most remotes, as `{host, remotes}`. A host with a variable is not counted. |
 | `firstSegments` | The number of distinct first path segments. Many on one host can be one path per publisher, or one per product. |
-| `accountPaths` | Per-user path shapes, as `{marker, remotes, accounts, sample}`: `marker` is `@` for a segment `@<account>`, else `/s/`, `/u/`, `/user/`, `/users/`, `/account/`, `/accounts/`, `/t/`, `/tenant/`, `/tenants/`, `/org/`, `/orgs/`, `/workspace/` or `/workspaces/` followed by a further segment; a remote counts under the first one in its path. `accounts` is the number of distinct values after it, ignoring case, and `sample` one URL, redacted as in the feed (redacted ids count as one account). Empty when no remote has one. |
+| `accountPaths` | Per-user path shapes (the path divided at the slashes as written, each segment then percent-decoded), as `{marker, remotes, accounts, sample}`: `marker` is `@` for a segment `@<account>`, else `/s/`, `/u/`, `/user/`, `/users/`, `/account/`, `/accounts/`, `/t/`, `/tenant/`, `/tenants/`, `/org/`, `/orgs/`, `/workspace/` or `/workspaces/` followed by a further segment; a remote counts under the first one in its path. `accounts` is the number of distinct values after it, ignoring case, and `sample` one URL, redacted as in the feed (redacted ids count as one account). Empty when no remote has one. |
 
 The daily run shows the first 30 in its step summary and keeps the file in its artifact. It changes
 no tier or fact and adds nothing to the overlay: a person reads it, and lists a platform only with

@@ -86,6 +86,47 @@ func TestPublishWritesPlatformCandidates(t *testing.T) {
 	}
 }
 
+// The namespace review is written as the feed publishes URLs, without userinfo, query values or
+// fragments, and namespaces with as many servers are in the order of their names.
+func TestPublishNamespaceReview(t *testing.T) {
+	dir := t.TempDir()
+	var entries []registry.Entry
+	for _, ns := range []string{"com.zeta", "com.alpha"} {
+		for i := range feed.NamespaceMinServers {
+			entries = append(entries, registry.Entry{Name: fmt.Sprintf("%s/s%d", ns, i), Version: "1", Status: "active",
+				Remotes: []registry.Remote{{Type: "streamable-http", URL: "https://user:secret@h.example/u/a/mcp?key=secret#secret"}}})
+		}
+	}
+	reg := filepath.Join(dir, "registry.json")
+	if err := writeJSON(reg, entries); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "namespace-review.json")
+	if err := runPublish([]string{
+		"-registry", reg, "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
+		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
+		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
+		"-platform-candidates", filepath.Join(dir, "platforms.json"), "-history-row", filepath.Join(dir, "history-row.json"),
+		"-namespace-review", out,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []feed.NamespaceReview
+	if err := readJSON(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Namespace != "com.alpha" || got[1].Namespace != "com.zeta" {
+		t.Fatalf("got %+v", got)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "secret") || len(got[0].AccountPaths) != 1 || got[0].AccountPaths[0].Sample != "https://h.example/u/a/mcp?key=…" {
+		t.Errorf("not redacted: %s", b)
+	}
+}
+
 // The candidates are for a reviewer: failing to write them must not fail the publication.
 func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
 	dir := t.TempDir()

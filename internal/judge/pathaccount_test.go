@@ -35,25 +35,11 @@ func TestPathAccount(t *testing.T) {
 		{"no path", "ai.smithery/x", "active", host, open, TierUnconfirmed, UnconfirmedPlatform, ""},
 		{"variable account", "ai.smithery/x", "active", host + "/@{user}/mcp", nil, TierUnconfirmed, UnconfirmedPlatform, ""},
 
-		// The platform's own accounts.
+		// The platform's own accounts, written plainly.
 		{"own account", "ai.smithery/smithery-toolbox", "active", host + "/@smithery/toolbox/mcp", open, TierFirstParty, "", "smithery.ai"},
 		{"other own account", "ai.smithery/x", "active", host + "/@smithery-ai/fetch/mcp", open, TierFirstParty, "", "smithery.ai"},
-		{"ASCII case", "ai.smithery/x", "active", host + "/@Smithery/toolbox", open, TierFirstParty, "", "smithery.ai"},
-		{"dot segments to an own account", "ai.smithery/x", "active", host + "/@alice/../@smithery/x", open, TierFirstParty, "", "smithery.ai"},
-		{"escaped @", "ai.smithery/x", "active", host + "/%40smithery/x", open, TierFirstParty, "", "smithery.ai"},
-
-		// Everything that only looks like an own account stays another's.
-		{"dot segments away", "ai.smithery/x", "active", host + "/@smithery/../@alice/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"encoded dot segments away", "ai.smithery/x", "active", host + "/@smithery/%2e%2E/@alice/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"own account further down", "ai.smithery/x", "active", host + "/@alice/@smithery/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"a longer name", "ai.smithery/x", "active", host + "/@smithery-evil/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"encoded slash", "ai.smithery/x", "active", host + "/@smithery%2F..%2F@alice/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"encoded slash later", "ai.smithery/x", "active", host + "/@smithery/..%2f..%2f@alice/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"backslash", "ai.smithery/x", "active", host + `/@smithery\..\@alice`, open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"encoded backslash", "ai.smithery/x", "active", host + "/@smithery/..%5c..%5C@alice", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"double encoding", "ai.smithery/x", "active", host + "/@smithery/%252e%252e/@alice", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"empty segment", "ai.smithery/x", "active", host + "//@smithery/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
-		{"Kelvin sign is no k", "ai.smithery/x", "active", host + "/@smithery-aK/x", open, TierUnconfirmed, UnconfirmedPlatform, ""},
+		{"final slash", "ai.smithery/x", "active", host + "/@smithery/unicorn/", open, TierFirstParty, "", "smithery.ai"},
+		{"own account with an issuer", "ai.smithery/x", "active", host + "/@smithery/x", oauth("https://auth.smithery.ai"), TierFirstParty, "", "smithery.ai"},
 
 		// Only that host under that namespace, and the other facts as anywhere.
 		{"the platform's other hosts", "ai.smithery/x", "active", "https://mcp.smithery.ai/@alice/x", open, TierFirstParty, "", "smithery.ai"},
@@ -68,5 +54,44 @@ func TestPathAccount(t *testing.T) {
 		if got.Tier != c.tier || got.UnconfirmedBy != c.why || got.RelativeTo != c.relativeTo {
 			t.Errorf("%s: %s by %q relative to %q, want %s %q %q; facts %+v", c.what, got.Tier, got.UnconfirmedBy, got.RelativeTo, c.tier, c.why, c.relativeTo, got.Facts)
 		}
+	}
+
+	// Anything but a plain own URL on the host is another's, with R n/a and with R pass.
+	for _, u := range []string{
+		// Another spelling of the account.
+		host + "/@Smithery/x", host + "/@SMITHERY-AI/x", host + "/%40smithery/x", host + "/@smith%65ry/x",
+		host + "/@smithery-ai-fan/x", host + "/@smithery-evil/x", host + "/@smithery-a\u212a/x",
+		// Dot segments, either way.
+		host + "/@alice/../@smithery/x", host + "/@smithery/../@alice/x", host + "/./@smithery/x",
+		host + "/@smithery/%2e%2E/@alice/x", host + "/@smithery/..", host + "/@smithery/%252e%252e/@alice",
+		// Ambiguous separators, escapes, templates and further accounts.
+		host + "/@smithery%2F..%2F@alice/x", host + "/@smithery/..%2f..%2f@alice/x", host + `/@smithery\..\@alice`,
+		host + "/@smithery/..%5c..%5C@alice", host + "//@smithery/x", host + "/@smithery//x", host + "/@smithery//",
+		host + "/@smithery/x y", host + "/@smithery/x%00", host + "/@smithery/{path}", host + "/@smithery/..;/x",
+		host + "/@alice/@smithery/x",
+		// Userinfo, a port, a query or a fragment.
+		"https://login@server.smithery.ai/@smithery/x", "https://server.smithery.ai:444/@smithery/x",
+		"https://server.smithery.ai:443/@smithery/x", "https://server.smithery.ai:/@smithery/x",
+		host + "/@smithery/x?a=1", host + "/@smithery/x?", host + "/@smithery/x#a", host + "/@smithery/x#",
+		host + "/@alice/x?/@smithery/", host + "/@alice/x#/@smithery/",
+		// Another spelling of the host, and its variants: www. and internationalised names.
+		"https://Server.Smithery.AI/@smithery/x", "https://server.smithery.ai./@smithery/x",
+		"https://ｓｅｒｖｅｒ.smithery.ai/@smithery/x", "https://www.server.smithery.ai/@alice/x",
+		"https://www.server.smithery.ai/@smithery/x", "https://\u0455erver.smithery.ai/@alice/x",
+		"https://\u0455erver.smithery.ai/@smithery/x", "https://xn--erver-wjf.smithery.ai/@alice/x",
+	} {
+		for _, rd := range []*reading.Reading{open, oauth("https://auth.smithery.ai")} {
+			got := Judge(registry.Entry{Name: "ai.smithery/x", Status: "active"}, registry.Remote{Type: "streamable-http", URL: u}, ov, rd, nil)
+			if got.Tier != TierUnconfirmed || got.UnconfirmedBy != UnconfirmedPlatform || got.RelativeTo != "" || got.Facts.H.Result != Pass {
+				t.Errorf("%q: %s by %q relative to %q; facts %+v", u, got.Tier, got.UnconfirmedBy, got.RelativeTo, got.Facts)
+			}
+		}
+	}
+
+	// The listed host only in the userinfo of another host: not the platform's at all.
+	got := Judge(registry.Entry{Name: "ai.smithery/x", Status: "active"},
+		registry.Remote{Type: "streamable-http", URL: "https://server.smithery.ai@evil.example/@smithery/x"}, ov, open, nil)
+	if got.UnconfirmedBy != UnconfirmedHost {
+		t.Errorf("listed host in the userinfo: %s by %q", got.Tier, got.UnconfirmedBy)
 	}
 }

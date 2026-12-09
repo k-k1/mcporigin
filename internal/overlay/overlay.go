@@ -285,8 +285,7 @@ func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
 		return fmt.Errorf("host %s is not within %s, the domain of namespace %s", p.Host, d, p.Namespace)
 	}
 	for _, own := range p.Own {
-		account, ok := strings.CutPrefix(own, "@")
-		if !ok || account == "" || strings.ContainsAny(account, `/\%`) {
+		if len(own) < 2 || own[0] != '@' || !plainSegment.MatchString(own) {
 			return fmt.Errorf("own %q is not an account written as one path segment, \"@<account>\"", own)
 		}
 	}
@@ -306,39 +305,71 @@ func namespaceDomain(ns string) string {
 
 func within(host, d string) bool { return host == d || strings.HasSuffix(host, "."+d) }
 
-// PathAccount reports whether the remote at u, of an entry whose namespace domain is d, is an
-// account's on a platform that names accounts in the path (SPEC.md, Definitions): u's host is a
-// listed KindPathAccount platform's, d is the platform's namespace domain or below it, and the path
-// is not plainly one of the platform's own accounts. host is u's host and d is in the same form:
-// lower-case ASCII without a root dot.
-func (o *Overlay) PathAccount(d, host string, u *url.URL) bool {
+// PathAccount reports whether the remote written raw, of an entry whose namespace domain is d, is an
+// account's on a platform that names accounts in the path (SPEC.md, Definitions): its host is a
+// listed KindPathAccount platform's or a variant of it, d is the platform's namespace domain or
+// below it, and the URL is not plainly one of the platform's own accounts. host is raw's host and d
+// is in the same form: lower-case ASCII without a root dot.
+func (o *Overlay) PathAccount(d, host, raw string) bool {
 	if o == nil {
 		return false
 	}
-	p := o.pathHost[host]
-	if p == nil || !within(d, namespaceDomain(p.Namespace)) {
-		return false
+	for _, p := range o.pathPlatforms(host) {
+		if within(d, namespaceDomain(p.Namespace)) {
+			return !ownURL(p, raw)
+		}
 	}
-	// Only a plain path can be the platform's own: any doubt leaves the remote another's. A "%"
-	// left after decoding is a second layer of encoding, which a server may decode again.
-	clean, ok := cleanPath(u)
-	if !ok || strings.Contains(u.Path, "%") {
-		return true
-	}
-	first, _, _ := strings.Cut(strings.TrimPrefix(clean, "/"), "/")
-	return !slices.ContainsFunc(p.Own, func(own string) bool { return lowerASCII(own) == first })
+	return false
 }
 
-// cleanPath is how userContent and path accounts read a URL's path: dot segments resolved ("%2e"
-// ones included) and ASCII letters lowered. It refuses a path a browser or a server would divide
-// into other segments than are read here (a backslash, an encoded slash, an empty segment, a space
-// at the end).
-func cleanPath(u *url.URL) (string, bool) {
-	if strings.Contains(u.Path, `\`) || strings.Contains(strings.ToLower(u.RawPath), "%2f") ||
-		strings.Contains(u.Path, "//") || strings.HasSuffix(u.Path, " ") {
-		return "", false
+// pathPlatforms returns the KindPathAccount platforms whose host this is: the listed one, the same
+// behind "www.", or any internationalised name within the platform's namespace domain, which could
+// pass for the listed host. Other ASCII names there are not the platform's host.
+func (o *Overlay) pathPlatforms(host string) []*SharedPlatform {
+	if p := o.pathHost[host]; p != nil {
+		return []*SharedPlatform{p}
 	}
-	return lowerASCII(path.Clean("/" + u.Path)), true
+	bare := host
+	for strings.HasPrefix(bare, "www.") {
+		bare = strings.TrimPrefix(bare, "www.")
+	}
+	if p := o.pathHost[bare]; p != nil {
+		return []*SharedPlatform{p}
+	}
+	var ps []*SharedPlatform
+	for _, p := range o.pathHost {
+		if left, ok := strings.CutSuffix(host, "."+namespaceDomain(p.Namespace)); ok && internationalised(left) {
+			ps = append(ps, p)
+		}
+	}
+	return ps
+}
+
+func internationalised(labels string) bool {
+	return strings.ContainsFunc(labels, func(r rune) bool { return r > 0x7f }) ||
+		slices.ContainsFunc(strings.Split(labels, "."), func(l string) bool { return strings.HasPrefix(l, "xn--") })
+}
+
+// plainSegment is a path segment that every client and server reads one way: no escape, backslash,
+// space, control character or template, and no dot segment.
+var plainSegment = regexp.MustCompile(`^[A-Za-z0-9._~@-]+$`)
+
+// ownURL reports whether raw is plainly one of the platform's own accounts. It reads the URL as
+// written and normalises nothing, because this is the one thing that makes a remote on the host
+// first-party: "https://", the listed host exactly (no userinfo, port or other spelling), an own
+// account exactly, case included, then plain segments, with no query or fragment.
+func ownURL(p *SharedPlatform, raw string) bool {
+	path, ok := strings.CutPrefix(raw, "https://"+p.Host+"/")
+	if !ok {
+		return false
+	}
+	segments := strings.Split(strings.TrimSuffix(path, "/"), "/")
+	for _, s := range segments {
+		if s == "." || s == ".." || !plainSegment.MatchString(s) {
+			return false
+		}
+	}
+	return slices.Contains(p.Own, segments[0])
 }
 
 // Registrable returns the registrable domain of a host in lower-case ASCII form without a root
@@ -482,11 +513,12 @@ func (u UserContent) prefix() string {
 // A path a browser would divide into other segments than are read here (a backslash, an encoded
 // slash, an empty segment, a space at the end) is never a user's page.
 func (org *Organisation) UserPage(host string, u *url.URL) bool {
-	clean, ok := cleanPath(u)
-	if !ok {
+	if strings.Contains(u.Path, `\`) || strings.Contains(strings.ToLower(u.RawPath), "%2f") ||
+		strings.Contains(u.Path, "//") || strings.HasSuffix(u.Path, " ") {
 		return false
 	}
 	host = strings.TrimPrefix(host, "www.")
+	clean := lowerASCII(path.Clean("/" + u.Path)) // resolves dot segments, "%2e" ones included
 	for _, rule := range org.UserContent {
 		rest, ok := strings.CutPrefix(clean, lowerASCII(rule.prefix()))
 		if rule.Host != host || !ok || rest == "" {

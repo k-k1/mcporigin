@@ -106,7 +106,13 @@ func NamespaceReviews(servers []Server) []NamespaceReview {
 			if err != nil {
 				continue
 			}
-			segments := strings.FieldsFunc(u.Path, func(c rune) bool { return c == '/' })
+			// Divided at the slashes as written, then decoded: "%2F" is no separator.
+			segments := strings.FieldsFunc(u.EscapedPath(), func(c rune) bool { return c == '/' })
+			for i, s := range segments {
+				if d, err := url.PathUnescape(s); err == nil {
+					segments[i] = d
+				}
+			}
 			if len(segments) > 0 {
 				c.first[segments[0]] = true
 			}
