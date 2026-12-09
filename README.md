@@ -76,7 +76,7 @@ series that is live, which is the only lasting copy of it (the run commits nothi
 published files of those runs (`mcporigin history --from`); a run adds the ones the series lacks.
 `history/backfill.json` holds a row a day for the time before that, from the Registry's own dates,
 published beside the series as `v0/history-backfill.json`, as it is. It is made by hand, and again
-whenever the `specVersion` or `overlay/organisations.json` changes (the tests fail until it is):
+whenever the `specVersion` or `overlay/organisations.json` changes (the tests fail until it is, whitespace of the overlay file included):
 `mcporigin versions` (every version, 340,000 of them, about 22 minutes; unredacted, never to be
 committed), then `mcporigin backfill --before <the time of the first appended row, rounded
 up to the day> --commit <overlay commit>`; `mcporigin backfill --check` says whether it is current.

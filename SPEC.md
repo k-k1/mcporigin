@@ -1094,15 +1094,16 @@ feed said and here by one set of rules.
 run publishes it as it is. It is made again whenever the `specVersion` or the overlay changes, in the
 same change: `overlaySha256` of each row is the overlay's SHA-256, and a check (`mcporigin backfill
 --check`, run by the tests) fails when any row has another `specVersion` or overlay than the ones
-in the repository. The run's Registry sync holds only the latest version of each server, with no
+in the repository; the hash is of the file's bytes, so a change of whitespace counts too. The run's Registry sync holds only the latest version of each server, with no
 `publishedAt`, and every version is some 340,000 entries (3,400 pages, about 22 minutes), so the run
 does not walk them; `mcporigin versions` does, by hand. Its file holds the Registry's URLs as they
 are and is never committed. A backfill made again may give a day a different row, for a version the
 Registry has since removed or a status it has since set.
 The statistics page charts the registry's counts from the backfill and then the appended rows,
-leaving out the appended rows of a `specVersion` other than the backfill's where the backfill has
-their days, so that its rules are the same all along; where it cannot, the change of `specVersion`
-is marked as any other.
+leaving out the appended rows of a `specVersion` other than the backfill's where the backfill has a
+row of their UTC day, and only before the first appended row of the backfill's `specVersion`. Rows
+are told apart by `specVersion`: the same one can come with another overlay. Where the backfill has
+not got the day, the change of `specVersion` is marked as any other. "As published" leaves nothing out.
 
 **Append-only.** A run takes the published series, adds its own row at the end and publishes the
 result with the rest of the deploy. Earlier rows are not recomputed, edited or removed: a row says

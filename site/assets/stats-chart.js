@@ -44,23 +44,24 @@ export function parseHistory(data, source = "run") {
  * backfill, then the appended rows. The recovered rows were judged by old rules, which the backfill
  * of the same days is not, and would show as steps the Registry never took.
  *
- * The backfill is made by the rules of its last row's specVersion (SPEC.md, History: backfill) and
- * reaches the day before the newest appended row. Appended rows judged by older rules are left out
- * where the backfill has their days, and the appended ones begin with the first that has its rules,
- * so that the chart has no step where only the rules changed. As published, nothing is left out.
- * Where no appended row has them, or the backfill stops short, the appended rows begin where they
- * did, and the change of specVersion is marked. */
+ * The backfill is made by the specVersion of its last row (SPEC.md, History: backfill). An appended
+ * row of another specVersion is left out only where the backfill has a row of its UTC day, and
+ * only before the first appended row of the backfill's specVersion, so that the chart has no step
+ * where only the rules changed. As published, nothing is left out. Where no appended row has that
+ * specVersion, or the backfill has not got the day, the appended row stays and the change of
+ * specVersion is marked. (The rules are told apart by specVersion: the same one can come with
+ * another overlay.) */
 export function registryRows(rows, earlier, asPublished = false) {
   const appended = rows.filter((r) => !r.recovered);
   if (!earlier.length) return rows;
-  const last = earlier.at(-1);
-  let start = appended[0]?.time ?? Infinity;
-  if (!asPublished) {
-    const same = appended.find((r) => r.spec === last.spec);
-    // The backfill has a row for each day before the newest appended row's, so it has this one's.
-    if (same && last.time + DAY > start) start = Math.min(same.time, last.time + DAY);
+  let kept = appended;
+  const same = asPublished ? undefined : appended.find((r) => r.spec === earlier.at(-1).spec);
+  if (same) {
+    const days = new Set(earlier.map((r) => Math.floor(r.time / DAY)));
+    kept = appended.filter((r) => r.time >= same.time || !days.has(Math.floor(r.time / DAY)));
   }
-  return [...earlier.filter((r) => r.time < start), ...appended.filter((r) => r.time >= start)];
+  const start = kept[0]?.time ?? Infinity;
+  return [...earlier.filter((r) => r.time < start), ...kept];
 }
 
 /** currentRows is the series under today's rules (SPEC.md, History: current rules): the recomputed

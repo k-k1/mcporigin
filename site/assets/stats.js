@@ -154,9 +154,9 @@ async function main() {
     if (current.length) {
       choice.hidden = false;
       choice.addEventListener("change", () => show(chosen(), asPublished()));
-      show(chosen());
+      show(chosen(), asPublished());
     } else {
-      show(published);
+      show(published, true); // nothing recomputed to leave the published rows out for
     }
   } catch (e) {
     status.textContent = S.couldNotLoad(e.message);

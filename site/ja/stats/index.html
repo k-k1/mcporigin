@@ -45,7 +45,7 @@
 
   <section aria-labelledby="registry">
     <h2 id="registry">Registry の登録</h2>
-    <p>チェックをしなくても数えられる件数です。シリーズ開始より前の分は、Registry が各バージョンに持つ公開日時から 1 日 1 点を後から組み立てたもので（<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>）、判定ルール（specVersion）か overlay が変わるたびに作り直すため、後ろに続く行と同じルールです（各行に specVersion と overlay を記録しています）。当時の状態は一部推定で、完全に消されたものは含みません。古いルールで判定した追記行は、バックフィルにその日がある範囲ではこのグラフに含めません（「公開した当時のまま」を選ぶと表示します）。バックフィルを作った後でルールが変わった場合は、specVersion が違う位置に線を引きます。</p>
+    <p>チェックをしなくても数えられる件数です。シリーズ開始より前の分は、Registry が各バージョンに持つ公開日時から 1 日 1 点を後から組み立てたもので（<a href="/v0/history-backfill.json"><code>/v0/history-backfill.json</code></a>）、判定ルール（specVersion）か overlay が変わるたびに作り直すため、後ろに続く行と同じ specVersion です（同じ specVersion でも overlay が違うことはあり、ファイルにはそのハッシュを記録しています）。当時の状態は一部推定で、完全に消されたものは含みません。古い specVersion の追記行は、バックフィルに同じ UTC 日の行がある範囲ではこのグラフに含めません（「公開した当時のまま」を選ぶと表示します）。バックフィルを作った後でルールが変わった場合は、specVersion が違う位置に線を引きます。</p>
     <div data-chart="registry"></div>
   </section>
 
