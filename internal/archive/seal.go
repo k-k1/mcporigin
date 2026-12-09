@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 )
 
@@ -26,6 +27,17 @@ func ParseKey(s string) ([]byte, error) {
 		return nil, errors.New("the raw key is not 32 bytes in base64")
 	}
 	return b, nil
+}
+
+// KeyID names a raw key without saying anything about it; "" for no key. The raw index keeps it,
+// so that one archive is never sealed with two keys.
+func KeyID(key []byte) string {
+	if len(key) == 0 {
+		return ""
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("mcporigin raw key id"))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
 
 func gcm(key []byte) (cipher.AEAD, error) {

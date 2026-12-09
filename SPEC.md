@@ -859,7 +859,10 @@ code and overlay give the same rows. So a run of the workflow keeps the publishe
 `rules` and `inputs` are the same and judges only what it lacks, and judges everything again when
 any of them differs. It is derived, so its values may change from one publication to the next. Its
 runs may not go missing: every run the published file has a row for, and the run just archived, must
-be listed by the archive, else the series is not made. A run of the workflow that cannot make it
+be listed by the archive, else the series is not made. The published file is relied on, or kept,
+only when it is a valid recomputed series (`inputs`, `rules` and `rejudge` rows); a redirect, a
+broken answer or any failure but a 404 is an error, and a run that can neither recompute nor keep it
+deploys nothing. A run of the workflow that cannot make it
 keeps the published file; removing runs on purpose has to be said (`--allow-missing`). A run that was
 archived and then failed to deploy has a row here and none in `history.json`.
 
@@ -903,7 +906,10 @@ absent when unknown. A reader checks both figures. An object is created and neve
 conditional write), read back, and only then listed; the index is written only over the content that
 was read. A `runId` has one object: another attempt of a workflow run reads the Registry again, so it
 is refused and a new run has to be started. Where an attempt stored the raw form and failed before
-the public one, that run stays in the raw form only.
+the public one, that run stays in the raw form only. An
+attempt that failed before the index was written can leave an object that no index lists, which a
+later attempt, with a time of its own, does not touch. Only what an index lists is the archive: it
+lists each run once.
 
 **Encryption.** Every object of the raw bucket is encrypted, so that a bucket made public by mistake
 serves none of it: the eight bytes `MCPORAW1`, a 12-byte nonce, then AES-256-GCM of the gzipped JSON
@@ -911,7 +917,9 @@ with those eight bytes as additional data. The key is the repository's secret; t
 12 bytes of HMAC-SHA-256, under the key, of `mcporigin raw nonce`, a zero byte and the gzipped JSON.
 `sha256` and `size` are of the encrypted bytes. The raw index is not encrypted: it holds only what the
 public one does, and the encrypted objects' figures. Objects and index there are written with
-`Cache-Control: private, no-store`.
+`Cache-Control: private, no-store`. The raw index has `keyId`, the first 16 bytes in hex of
+HMAC-SHA-256, under the key, of `mcporigin raw key id`: an archive has one key, and a write or a
+recount with another is refused before anything is written.
 
 A run's object, gunzipped (the raw one decrypted first), is JSON with `archiveVersion`, `form` and `run` (`{generatedAt, runId,
 specVersion, overlayCommit}`), and:

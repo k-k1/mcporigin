@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,7 +36,7 @@ func rejudgeSource(getenv func(string) string, from string) (archive.Reader, err
 		}
 		return s, nil
 	case strings.HasPrefix(from, "https://"):
-		return archive.HTTP{Base: from, Client: &http.Client{Timeout: 5 * time.Minute}, UserAgent: userAgent}, nil
+		return archive.HTTP{Base: from, Client: httpsClient(5 * time.Minute), UserAgent: userAgent}, nil
 	case strings.Contains(from, "://"):
 		return nil, fmt.Errorf("--from %s: only https", from)
 	}
@@ -61,12 +60,21 @@ func parseBound(s string, end bool) (time.Time, error) {
 	return time.Parse(time.RFC3339, s)
 }
 
+// httpsClient follows no redirect: where one leads, a 404 would not mean that the file is absent.
+func httpsClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Transport:     historyTransport,
+		Timeout:       timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 // previousSeries reads an earlier output: the rows to keep under the same rules, and the runs the
-// archive has to have still. Only its absence means there is none; one that cannot be read is an
-// error, or a failed request would switch that check off.
-func previousSeries(ctx context.Context, from string) (*archive.Series, error) {
+// archive has to have still. Only its absence (nil) means there is none; one that cannot be read, or
+// is not a recomputed series, is an error, or a bad answer would switch that check off.
+func previousSeries(ctx context.Context, from string) (*archive.Series, []byte, error) {
 	if from == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var b []byte
 	var err error
@@ -74,21 +82,40 @@ func previousSeries(ctx context.Context, from string) (*archive.Series, error) {
 		dir, file := path.Split(from)
 		// Past any cache.
 		file += "?t=" + strconv.FormatInt(time.Now().UnixNano(), 10)
-		b, err = archive.HTTP{Base: dir, Client: &http.Client{Transport: historyTransport, Timeout: time.Minute}, UserAgent: userAgent}.Get(ctx, file)
+		b, err = archive.HTTP{Base: dir, Client: httpsClient(time.Minute), UserAgent: userAgent}.Get(ctx, file)
 	} else {
 		b, err = os.ReadFile(from)
 	}
 	if errors.Is(err, archive.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
-	var s archive.Series
+	var s *archive.Series
 	if err == nil {
-		err = json.Unmarshal(b, &s)
+		s, err = archive.ParseSeries(b)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("earlier series: %w", err)
+		return nil, nil, fmt.Errorf("earlier series: %w", err)
 	}
-	return &s, nil
+	return s, b, nil
+}
+
+// keepSeries writes the published series as it is, for a run that could not recompute it. One that
+// is not published leaves nothing; one that cannot be read or is not valid is an error, so that
+// nothing is deployed in its place.
+func keepSeries(ctx context.Context, w io.Writer, from, out string) error {
+	s, b, err := previousSeries(ctx, from)
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		fmt.Fprintln(w, "rejudge: no series is published; none is kept")
+		return nil
+	}
+	if err := writeFile(out, b); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "rejudge: kept the published series (%d rows) in %s\n", len(s.Rows), out)
+	return nil
 }
 
 // rejudgeArgs are the flags of rejudge.
@@ -110,7 +137,14 @@ func runRejudge(ctx context.Context, args []string) error {
 	fs.BoolVar(&a.allowMissing, "allow-missing", false, "accept that runs of the earlier output are gone from the archive (removed on purpose)")
 	fs.StringVar(&a.requireRow, "require-row", "", "a history row whose run must be in the archive")
 	fs.StringVar(&a.out, "out", "data/history-current.json", "output file")
+	keep := fs.String("keep", "", "recompute nothing; write the series published at this https URL (or file) to --out, if it is valid")
 	_ = fs.Parse(args)
+	if *keep != "" {
+		if err := keepSeries(ctx, os.Stderr, *keep, a.out); err != nil {
+			return fmt.Errorf("rejudge: %w", err)
+		}
+		return nil
+	}
 	if err := rejudge(ctx, os.Getenv, os.Stderr, a); err != nil {
 		return fmt.Errorf("rejudge: %w", err)
 	}
@@ -130,7 +164,7 @@ func rejudge(ctx context.Context, getenv func(string) string, w io.Writer, a rej
 	if o.RawKey, err = rawKey(getenv); err != nil {
 		return err
 	}
-	if o.Previous, err = previousSeries(ctx, a.reuse); err != nil {
+	if o.Previous, _, err = previousSeries(ctx, a.reuse); err != nil {
 		return err
 	}
 	if a.requireRow != "" {

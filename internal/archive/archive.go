@@ -50,11 +50,14 @@ type Run struct {
 
 // Index lists the runs a store holds, oldest first.
 type Index struct {
-	ArchiveVersion int     `json:"archiveVersion"`
-	Form           string  `json:"form"`
-	License        string  `json:"license,omitempty"`
-	Source         string  `json:"source,omitempty"`
-	Runs           []Entry `json:"runs"`
+	ArchiveVersion int    `json:"archiveVersion"`
+	Form           string `json:"form"`
+	License        string `json:"license,omitempty"`
+	Source         string `json:"source,omitempty"`
+	// KeyID, in the raw index, names the key every object is sealed with (KeyID); absent when they
+	// are not sealed.
+	KeyID string  `json:"keyId,omitempty"`
+	Runs  []Entry `json:"runs"`
 }
 
 // Entry is one run of an index: its object, with the SHA-256 and size of the bytes stored.
@@ -253,10 +256,13 @@ const indexAttempts = 5
 // read, so that no other writer's run is lost. A store holds one form: an index of the other is
 // refused.
 //
+// keyID is the KeyID of the key a raw object was sealed with, "" for one that is not sealed. An
+// archive of another key is refused before anything is written: with two, no one key could read it.
+//
 // A run has one set of inputs. Adding the same object again completes what is missing; another one
 // under a run id that is listed is refused, since another attempt of a workflow run reads the
 // Registry again and the two would both be counted.
-func Add(ctx context.Context, s Store, form string, run Run, object []byte) error {
+func Add(ctx context.Context, s Store, form string, run Run, object []byte, keyID string) error {
 	path, err := pathOf(run.GeneratedAt)
 	if err != nil {
 		return err
@@ -271,7 +277,7 @@ func Add(ctx context.Context, s Store, form string, run Run, object []byte) erro
 		idx, version, err := readIndexVersion(ctx, s)
 		switch {
 		case errors.Is(err, ErrNotFound):
-			idx = &Index{ArchiveVersion: Version, Form: form}
+			idx = &Index{ArchiveVersion: Version, Form: form, KeyID: keyID}
 			if form == FormRedacted {
 				idx.License, idx.Source = feed.DataLicense, feed.DataSource
 			}
@@ -279,6 +285,8 @@ func Add(ctx context.Context, s Store, form string, run Run, object []byte) erro
 			return err
 		case idx.Form != form:
 			return fmt.Errorf("the store holds the %s form, not the %s one: check the bucket", idx.Form, form)
+		case idx.KeyID != keyID:
+			return errors.New("the raw key is not the one this archive is sealed with: nothing is written (README, Archive)")
 		}
 		listed := false
 		for _, e := range idx.Runs {

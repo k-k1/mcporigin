@@ -52,7 +52,10 @@ jobs:
           restore-keys: readings-
 
       - run: ./mcporigin sync
-      - run: ./mcporigin read --max "${{ inputs.max || '12000' }}" --budget 20m
+      # An input reaches the shell as a variable, never as part of the script.
+      - env:
+          MAX: ${{ inputs.max || '12000' }}
+        run: ./mcporigin read --max "$MAX" --budget 20m
       - run: ./mcporigin judge
 
       # The prominence list the shortlist and the overlay candidates are selected with (SPEC.md,
@@ -142,14 +145,10 @@ jobs:
       # deployed, and it stays live.
       - name: Keep the published recomputed series
         if: steps.rejudge.outcome == 'failure'
+        timeout-minutes: 5
         run: |
           echo "::error::history-current.json was not recomputed; the published one is kept (README, Archive)."
-          code=$(curl -sS -o data/history-current.published.json -w '%{http_code}' "https://mcporigin.dev/v0/history-current.json?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
-          case "$code" in
-            200) cp data/history-current.published.json public/v0/history-current.json ;;
-            404) echo "None is published." ;;
-            *) echo "::error::cannot read the published history-current.json (HTTP $code)"; exit 1 ;;
-          esac
+          ./mcporigin rejudge --keep https://mcporigin.dev/v0/history-current.json --out public/v0/history-current.json
 
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.

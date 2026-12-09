@@ -245,18 +245,69 @@ func TestArchiveDryRunAndRejudge(t *testing.T) {
 	}
 }
 
-// Only an absent earlier series is none: one that cannot be read would switch off the check for lost
-// runs.
-func TestPreviousSeries(t *testing.T) {
-	dir := t.TempDir()
-	if s, err := previousSeries(context.Background(), filepath.Join(dir, "none.json")); s != nil || err != nil {
-		t.Errorf("absent: %v %v", s, err)
+// Only an absent earlier series is none: anything else that is not a recomputed series would switch
+// off the check for lost runs, or be deployed in its place.
+func TestPreviousAndKeptSeries(t *testing.T) {
+	const row = `{"source":"rejudge","generatedAt":"2026-12-09T03:17:00Z","specVersion":"s","servers":{"active":1,"deleted":0,"deprecated":0,"other":0},"remotes":{"active":1,"deleted":0,"deprecated":0,"other":0},"active":{"facts":{"N":{"pass":1,"fail":0,"unknown":0,"n/a":0},"H":{"pass":1,"fail":0,"unknown":0,"n/a":0},"C":{"pass":1,"fail":0,"unknown":0,"n/a":0},"L":{"pass":1,"fail":0,"unknown":0,"n/a":0},"S":{"pass":1,"fail":0,"unknown":0,"n/a":0}}}}`
+	good := `{"historyVersion":1,"license":"CC0-1.0","source":"https://registry.modelcontextprotocol.io","inputs":"raw","rules":{"specVersion":"s","overlaySha256":"o","code":"c"},"rows":[` + row + `]}`
+	status, body := 200, good
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/gone":
+			w.WriteHeader(http.StatusNotFound)
+		case status == http.StatusFound:
+			http.Redirect(w, r, "/gone", status)
+		default:
+			w.WriteHeader(status)
+			io.WriteString(w, body)
+		}
+	}))
+	defer server.Close()
+	defer func(tr http.RoundTripper) { historyTransport = tr }(historyTransport)
+	historyTransport = server.Client().Transport
+	url := server.URL + "/v0/history-current.json"
+	out := filepath.Join(t.TempDir(), "kept.json")
+	keep := func() error {
+		os.Remove(out)
+		return keepSeries(context.Background(), io.Discard, url, out)
 	}
-	bad := filepath.Join(dir, "bad.json")
-	if err := os.WriteFile(bad, []byte("<html>"), 0o644); err != nil {
+
+	if err := keep(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := previousSeries(context.Background(), bad); err == nil {
-		t.Error("an unreadable series passed")
+	if b, _ := os.ReadFile(out); string(b) != good {
+		t.Errorf("kept %s", b)
+	}
+	status = http.StatusNotFound
+	if err := keep(); err != nil {
+		t.Errorf("absent: %v", err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("something was written for an absent series")
+	}
+	for name, answer := range map[string]struct {
+		status int
+		body   string
+	}{
+		"empty object":  {200, `{}`},
+		"not JSON":      {200, `<html>`},
+		"no rows":       {200, strings.Replace(good, row, "", 1)},
+		"no rules":      {200, strings.Replace(good, `"code":"c"`, `"code":""`, 1)},
+		"no inputs":     {200, strings.Replace(good, `"inputs":"raw",`, "", 1)},
+		"run rows":      {200, strings.Replace(good, `"source":"rejudge"`, `"source":"run"`, 1)},
+		"redirect":      {http.StatusFound, ""},
+		"forbidden":     {403, ""},
+		"another error": {400, good},
+	} {
+		status, body = answer.status, answer.body
+		if err := keep(); err == nil {
+			t.Errorf("%s: kept", name)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s: written", name)
+		}
+		if s, _, err := previousSeries(context.Background(), url); err == nil {
+			t.Errorf("%s: reuse took it (%v)", name, s)
+		}
 	}
 }

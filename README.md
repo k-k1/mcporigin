@@ -220,6 +220,13 @@ Each run can keep its inputs (`SPEC.md`, Archive). It does not until the reposit
    `https://mcporigin.dev/v0/history-current.json` has its row, and that the raw bucket has no
    public access.
 
+**The R2 tokens and `ARCHIVE_RAW_KEY` are not alike.** A token only grants access: replace it
+whenever you like (make a new one, update its two secrets, revoke the old one). The key is what the
+stored data is encrypted with: **never change it**. A run with another key is refused and nothing is
+written; put the old key back. Nothing re-encrypts an archive, so a lost key means starting a new one:
+empty the raw bucket, set a new key and start the workflow with `allow_missing` (the recomputed
+series then begins again).
+
 The program names the two buckets itself. From then on a missing secret or a failed upload fails the
 run before the deploy; **do not re-run** such a run (a re-run whose inputs are already stored is
 refused), start a new one. To stop archiving,

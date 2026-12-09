@@ -184,10 +184,10 @@ func archiveRun(ctx context.Context, getenv func(string) string, w io.Writer, re
 	if err != nil {
 		return err
 	}
-	if err := archive.Add(ctx, rawStore, archive.FormRaw, run, raw); err != nil {
+	if err := archive.Add(ctx, rawStore, archive.FormRaw, run, raw, archive.KeyID(key)); err != nil {
 		return fmt.Errorf("raw form: %w", err)
 	}
-	if err := archive.Add(ctx, publicStore, archive.FormRedacted, run, redacted); err != nil {
+	if err := archive.Add(ctx, publicStore, archive.FormRedacted, run, redacted, ""); err != nil {
 		return fmt.Errorf("public form: %w", err)
 	}
 	fmt.Fprintf(w, "archive: inputs of %s stored; raw %d bytes, redacted %d bytes\n", run.GeneratedAt, len(raw), len(redacted))

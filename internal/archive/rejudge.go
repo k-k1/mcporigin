@@ -108,6 +108,10 @@ func Rejudge(ctx context.Context, s Reader, o Options) (*Series, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	// Even when every row is kept: a wrong key has to show now, not at the next recount.
+	if idx.KeyID != "" && idx.KeyID != KeyID(o.RawKey) {
+		return nil, 0, errors.New("the raw key is not the one this archive is sealed with (README, Archive)")
+	}
 	if err := o.checkNothingLost(idx); err != nil {
 		return nil, 0, err
 	}
@@ -278,6 +282,35 @@ func ParseInputs(registryJSON, readingsJSON []byte) ([]registry.Entry, map[strin
 		byURL[rs[i].URL] = &rs[i]
 	}
 	return entries, byURL, nil
+}
+
+// ParseSeries reads and validates a recomputed series: a series by the schema, with at least one
+// row, what it was judged from and by, and rejudged rows only. What is read back is held to this
+// before it is relied on or published again.
+func ParseSeries(b []byte) (*Series, error) {
+	if _, err := feed.ParseHistory(b); err != nil {
+		return nil, err
+	}
+	var s Series
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	if s.Inputs != FormRaw && s.Inputs != FormRedacted {
+		return nil, errors.New("not a recomputed series: no inputs")
+	}
+	if s.Rules.SpecVersion == "" || s.Rules.OverlaySHA256 == "" || s.Rules.Code == "" {
+		return nil, errors.New("not a recomputed series: no rules")
+	}
+	for i, raw := range s.Rows {
+		var r rowKey
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return nil, err
+		}
+		if r.Source != feed.HistorySourceRejudge {
+			return nil, fmt.Errorf("not a recomputed series: row %d is not a rejudged one", i)
+		}
+	}
+	return &s, nil
 }
 
 // Encode writes the series with one row a line.

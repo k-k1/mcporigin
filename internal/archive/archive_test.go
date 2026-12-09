@@ -106,10 +106,10 @@ func add(t *testing.T, ov *overlay.Overlay, raw, public Store, day string, entri
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Add(context.Background(), raw, FormRaw, run, rawObj); err != nil {
+	if err := Add(context.Background(), raw, FormRaw, run, rawObj, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := Add(context.Background(), public, FormRedacted, run, pubObj); err != nil {
+	if err := Add(context.Background(), public, FormRedacted, run, pubObj, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -335,11 +335,11 @@ func TestArchiveRefuses(t *testing.T) {
 	ctx := context.Background()
 	raw, public := twoRuns(t)
 	run := Run{GeneratedAt: "2026-12-05T03:17:00Z", RunID: "05", SpecVersion: "0.1-draft"}
-	if err := Add(ctx, raw, FormRaw, run, []byte("other")); err == nil {
+	if err := Add(ctx, raw, FormRaw, run, []byte("other"), ""); err == nil {
 		t.Error("a run was overwritten")
 	}
 	later := Run{GeneratedAt: "2026-12-07T03:17:00Z", SpecVersion: "0.1-draft"}
-	if err := Add(ctx, public, FormRaw, later, []byte("raw")); err == nil {
+	if err := Add(ctx, public, FormRaw, later, []byte("raw"), ""); err == nil {
 		t.Error("the raw form went into a public store")
 	}
 	if _, err := public.Get(ctx, "runs/20261207T031700Z.json.gz"); !errors.Is(err, ErrNotFound) {
@@ -436,7 +436,7 @@ func TestSealedRawForm(t *testing.T) {
 		t.Error("sealing is not deterministic")
 	}
 	raw := Dir(t.TempDir())
-	if err := Add(ctx, raw, FormRaw, run, sealed); err != nil {
+	if err := Add(ctx, raw, FormRaw, run, sealed, KeyID(testKey)); err != nil {
 		t.Fatal(err)
 	}
 	o := options(t)
@@ -490,11 +490,11 @@ func TestAddIsOneRunOneSetOfInputs(t *testing.T) {
 		}
 		return ids
 	}
-	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first")); err != nil {
+	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first"), ""); err != nil {
 		t.Fatal(err)
 	}
 	// Another attempt of the run, with the Registry read again: nothing is written.
-	if err := Add(ctx, store, FormRaw, run("06", "1"), []byte("second")); err == nil || !strings.Contains(err.Error(), "start a new run") {
+	if err := Add(ctx, store, FormRaw, run("06", "1"), []byte("second"), ""); err == nil || !strings.Contains(err.Error(), "start a new run") {
 		t.Errorf("another attempt: %v", err)
 	}
 	if _, err := store.Get(ctx, "runs/20261206T031700Z.json.gz"); !errors.Is(err, ErrNotFound) {
@@ -504,7 +504,7 @@ func TestAddIsOneRunOneSetOfInputs(t *testing.T) {
 	if err := os.Remove(filepath.Join(string(store), "runs", "20261205T031700Z.json.gz")); err != nil {
 		t.Fatal(err)
 	}
-	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first")); err != nil {
+	if err := Add(ctx, store, FormRaw, run("05", "1"), []byte("first"), ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := store.Get(ctx, "runs/20261205T031700Z.json.gz"); err != nil || string(b) != "first" {
@@ -514,7 +514,7 @@ func TestAddIsOneRunOneSetOfInputs(t *testing.T) {
 	if err := store.Put(ctx, "runs/20261207T031700Z.json.gz", []byte("orphan"), PutOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Add(ctx, store, FormRaw, run("07", "3"), []byte("other")); err == nil {
+	if err := Add(ctx, store, FormRaw, run("07", "3"), []byte("other"), ""); err == nil {
 		t.Error("an unlisted object was taken over")
 	}
 	if b, _ := store.Get(ctx, "runs/20261207T031700Z.json.gz"); string(b) != "orphan" {
@@ -522,11 +522,11 @@ func TestAddIsOneRunOneSetOfInputs(t *testing.T) {
 	}
 	// Another writer's run is kept.
 	r := &racing{Dir: store, other: func() {
-		if err := Add(ctx, store, FormRaw, run("08", "4"), []byte("theirs")); err != nil {
+		if err := Add(ctx, store, FormRaw, run("08", "4"), []byte("theirs"), ""); err != nil {
 			t.Fatal(err)
 		}
 	}}
-	if err := Add(ctx, r, FormRaw, run("09", "5"), []byte("ours")); err != nil {
+	if err := Add(ctx, r, FormRaw, run("09", "5"), []byte("ours"), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(); !slices.Equal(got, []string{"1", "4", "5"}) {
@@ -574,4 +574,55 @@ func TestRejudgeNoticesLostRuns(t *testing.T) {
 	}
 	required.Required = &Run{GeneratedAt: "2026-12-06T03:17:00Z", RunID: "06"}
 	rejudged(t, raw, required)
+}
+
+func TestArchiveHasOneKey(t *testing.T) {
+	ctx := context.Background()
+	entries, _ := inputs()
+	regJSON, _ := json.Marshal(entries)
+	raw := Dir(t.TempDir())
+	add := func(day string, key []byte) error {
+		run := Run{GeneratedAt: "2026-12-" + day + "T03:17:00Z", RunID: day, SpecVersion: "s"}
+		object, err := Encode(Raw{ArchiveVersion: Version, Form: FormRaw, Run: run, Registry: regJSON, Readings: json.RawMessage("[]")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if key != nil {
+			if object, err = Seal(key, object); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return Add(ctx, raw, FormRaw, run, object, KeyID(key))
+	}
+	other := bytes.Repeat([]byte{9}, KeySize)
+	if err := add("05", testKey); err != nil {
+		t.Fatal(err)
+	}
+	o := options(t)
+	o.RawKey = testKey
+	series, _, first := rejudged(t, raw, o)
+	for name, key := range map[string][]byte{"another key": other, "no key": nil} {
+		if err := add("06", key); err == nil || !strings.Contains(err.Error(), "raw key") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := raw.Get(ctx, "runs/20261206T031700Z.json.gz"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: the object was written", name)
+		}
+		// Even when every row could be kept.
+		wrong := o
+		wrong.RawKey, wrong.Previous = key, series
+		if _, _, err := Rejudge(ctx, raw, wrong); err == nil {
+			t.Errorf("%s: rejudge passed", name)
+		}
+	}
+	// What was there is read as before, and the right key goes on.
+	if _, _, again := rejudged(t, raw, o); !bytes.Equal(first, again) {
+		t.Error("the old run changed")
+	}
+	if err := add("07", testKey); err != nil {
+		t.Fatal(err)
+	}
+	if series, _, _ := rejudged(t, raw, o); len(series.Rows) != 2 {
+		t.Errorf("%d rows", len(series.Rows))
+	}
 }
