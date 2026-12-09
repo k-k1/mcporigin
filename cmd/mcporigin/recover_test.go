@@ -148,6 +148,7 @@ func publishFixture(t *testing.T, data, public, rowPath string) {
 		"-readings", filepath.Join(data, "none.json"), "-prominence", filepath.Join(data, "none.json"),
 		"-out", public, "-candidates", filepath.Join(data, "overlay-candidates.json"),
 		"-platform-candidates", filepath.Join(data, "platform-candidates.json"), "-history-row", rowPath,
+		"-namespace-review", filepath.Join(data, "namespace-review.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}

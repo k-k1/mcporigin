@@ -181,7 +181,7 @@ test("every icon has a file, a source on the organisation's own domain and a lis
     assert.ok(org.domains.some((d) => within(source.hostname, d)), `${id}: ${source.hostname} is not on its domains`);
     // Where customers get names on a domain, only the organisation's own hosts count.
     for (const p of overlay.sharedPlatforms) {
-      for (const d of p.domains) {
+      for (const d of p.domains ?? []) {
         if (source.hostname !== d && within(source.hostname, d)) assert.ok(p.own?.includes(source.hostname), `${id}: ${source.hostname} is under ${p.id}`);
       }
     }

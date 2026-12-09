@@ -922,6 +922,44 @@
       ]
     },
     {
+      "id": "smithery",
+      "name": "Smithery hosted servers",
+      "kind": "pathAccount",
+      "namespace": "ai.smithery",
+      "host": "server.smithery.ai",
+      "own": [
+        "@smithery",
+        "@smithery-ai"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Smithery's documentation (archived 2025-05-30): \"Smithery Deployments allow you to host your MCP server on Smithery served over streamable HTTP connection.\" Server owners deploy from the server's page.",
+          "url": "https://web.archive.org/web/20250530203656/https://smithery.ai/docs/build/deployments"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Smithery's documentation (archived 2025-05-29) connects to a server it hosts at https://server.smithery.ai/<server name>/mcp.",
+          "url": "https://web.archive.org/web/20250529170952/https://smithery.ai/docs/use/connect"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "The Registry's latest versions under ai.smithery: 213, named ai.smithery/<account>-<server> 211 of them with a remote at https://server.smithery.ai/@<account>/<server> (148 accounts). 175 name a GitHub repository, of which 172 are owned by the account in the path (ai.smithery/BadRooBot-my_test_mcp: github.com/BadRooBot/python_mcp). ai.smithery/brave at /brave/mcp names github.com/brave/brave-search-mcp-server: a path without @ is not Smithery's either.",
+          "url": "https://registry.modelcontextprotocol.io/v0/servers?search=ai.smithery%2F&version=latest"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Own accounts: @smithery-ai is Smithery's GitHub organisation's name (its profile links https://smithery.ai), and the Registry entries of @smithery-ai/github and @smithery/notion name the repository github.com/smithery-ai/mcp-servers.",
+          "url": "https://github.com/smithery-ai"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Smithery's notice that server URLs on server.smithery.ai stop working on 2026-10-31 sends users to the vendors' own URLs (mcp.linear.app/mcp instead of server.smithery.ai/linear). The Registry still lists the ai.smithery entries as active.",
+          "url": "https://smithery.ai/future"
+        }
+      ]
+    },
+    {
       "id": "sslip-io",
       "name": "sslip.io",
       "domains": [

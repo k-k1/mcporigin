@@ -231,6 +231,26 @@ jobs:
           print("\n</details>")
           PY
 
+      # For a reviewer only, as above.
+      - name: Namespace review
+        continue-on-error: true
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          rows = json.load(open("data/namespace-review.json"))
+          first = rows[:30]
+          clean = lambda s: str(s).replace("|", " ")
+          print(f"\n<details><summary>Namespace review: {len(rows)} namespaces with many servers</summary>\n")
+          print(f"The first {len(first)} by servers; all of them are in namespace-review.json in the artifact.\n")
+          print("| namespace | servers | tiers | hosts | top hosts | account paths |\n|---|---|---|---|---|---|")
+          for r in first:
+              tiers = ", ".join(f"{k} {v}" for k, v in sorted(r["tiers"].items()))
+              hosts = ", ".join(f"{h['host']} {h['remotes']}" for h in r["topHosts"][:3])
+              paths = ", ".join(f"{p['marker']} {p['remotes']} ({p['accounts']} accounts)" for p in r["accountPaths"]) or "none"
+              print(f"| {clean(r['namespace'])} | {r['servers']} | {tiers} | {r['hosts']} | {clean(hosts)} | {clean(paths)} |")
+          print("\n</details>")
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: data-${{ github.run_attempt }}
@@ -241,6 +261,7 @@ jobs:
             data/summary.json
             data/overlay-candidates.json
             data/platform-candidates.json
+            data/namespace-review.json
             data/public.tar.gz
             data/dist.tar.gz
           retention-days: 14
