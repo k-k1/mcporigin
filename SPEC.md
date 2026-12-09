@@ -1090,15 +1090,36 @@ reading is counted: `servers`, `remotes` and the facts `N`, `H`, `C`, `L` and `S
 `R` and `O`. The days that also have an appended or recovered row are in both series, there as the
 feed said and here by one set of rules.
 
-**When it is made again.** The file is kept in the repository (`history/backfill.json`) and every
-run publishes it as it is. It is made again whenever the `specVersion` or the overlay changes, in the
-same change: `overlaySha256` of each row is the overlay's SHA-256, and a check (`mcporigin backfill
---check`, run by the tests) fails when any row has another `specVersion` or overlay than the ones
-in the repository; the hash is of the file's bytes, so a change of whitespace counts too. The run's Registry sync holds only the latest version of each server, with no
-`publishedAt`, and every version is some 340,000 entries (3,400 pages, about 22 minutes), so the run
-does not walk them; `mcporigin versions` does, by hand. Its file holds the Registry's URLs as they
-are and is never committed. A backfill made again may give a day a different row, for a version the
-Registry has since removed or a status it has since set.
+**When it is made again.** The backfill is made from the versions snapshot (Archive, Versions
+snapshot), not from the Registry: every version up to the snapshot's cutoff, as one walk captured
+them. Making it again is a rebuild from that file, a few seconds, and needs no walk. The run's Registry
+sync holds only the latest version of each server, with no `publishedAt`, and every version is some
+340,000 entries (3,400 pages, about 22 minutes), so the run does not walk them; the snapshot is
+captured by hand (`mcporigin snapshot capture`) and stored once.
+
+- **In a run.** A run of the default branch that has the raw key, while the archive is on, makes the
+  file from the current snapshot with its own `specVersion` and overlay and publishes that. So
+  `specVersion`, `overlayCommit` (the run's commit) and `overlaySha256` of every row are those of the run that published it, and an
+  edit of the rules or the overlay needs no other step. The last row is the last day before the
+  snapshot's `cutoff`; the days after it are the appended series' own.
+- **When it cannot be made** (the archive lists no snapshot, the key is not the archive's, the
+  object does not match its manifest, R2 fails), the run does not fail: the backfill is not an
+  input of the run. It publishes the committed file instead, `history/backfill.json`, as it is, and
+  reports an error that names the cause. That file may have been made under older rules; its rows
+  say which (`specVersion`, `overlaySha256`), and the statistics page treats it as it does any
+  backfill older than the rules. A run with no key (a fork, another branch, the archive off)
+  publishes the committed file the same way and reports nothing: it is what that run can do.
+- **The committed file** is made again by `mcporigin backfill --snapshot <file>` (or `--archive`, in
+  a shell that has the raw key and the raw bucket's credentials) when someone wants the repository's
+  copy current. Nothing fails when it is not: no test compares it with the rules. `mcporigin backfill
+  --check` says whether it is current, by what its rows say and not by their bytes: the rebuilt
+  series and the file are compared row by row, leaving out `overlaySha256` and `overlayCommit`,
+  which name a file and a commit, so an edit that changes the overlay's whitespace only does not
+  count, and a change of `specVersion`, of a count or of a day does.
+- **Deletions.** A rebuild gives what the snapshot holds. A version the Registry has deleted since
+  the capture, or a status it has set, is in the snapshot as it was captured, until an explicit
+  update stores a newer one; the rows of days the update touches may then differ.
+
 The statistics page charts the registry's counts from the backfill and then the appended rows. The
 backfill is counted again with the `specVersion` and overlay recorded in its rows, not as published.
 In the series of today's rules, an appended row of another `specVersion` is replaced by the backfill
@@ -1178,7 +1199,7 @@ The redacted form is made from the feed's own objects, after Redaction, so it ho
 the publication of that run does not. It is redacted by the rules of the run's `specVersion` and not
 rewritten when they change.
 
-**Layout**, the same in both buckets: `index.json`, and `runs/<time>.json.gz` for each run, `<time>`
+**Layout**, the same in both buckets (the raw one also has `versions/`, below): `index.json`, and `runs/<time>.json.gz` for each run, `<time>`
 being its `generatedAt` as `20261209T031700Z`. `index.json` is `{archiveVersion, form, runs}`, with
 `archiveVersion` 1 and `form` `raw` or `redacted` (the public one adds `license` and `source`), and
 `runs` oldest first, each `{generatedAt, runId, specVersion, overlayCommit, path, sha256, size}`:
@@ -1219,6 +1240,42 @@ A run of the workflow archives only on the default branch and only while the rep
 `ARCHIVE_ENABLED` is `true`; until then it says that it does not. While it is `true`, a missing
 credential or a failed upload fails the run before the deploy, so that nothing is published whose
 inputs are not kept. Nothing is removed by age.
+
+**Versions snapshot.** The raw bucket also holds one more kind of object, apart from the runs: the
+snapshot of every version of every server in the Registry up to a cutoff (History: backfill), from
+which the backfill is made. It is not a run's input and has an index of its own, `versions/index.json`;
+the runs' `index.json` and `runs/` are neither read nor changed by it, and `archiveVersion` is not
+affected. It is in the raw form only: it holds the Registry's URLs as they are, so it is sealed as
+every raw object is (Encryption; the manifest has the same `keyId`, and a write or a read with
+another key is refused), written with `Cache-Control: private, no-store`, and never published, in
+any form. No public form is made.
+
+The manifest is `{snapshotVersion, keyId, snapshots}`, with `snapshotVersion` 1 and `snapshots`
+oldest first, each `{capturedAt, cutoff, source, path, sha256, size, versions, withoutRemotes}`:
+`path` is `versions/<capturedAt>.json.gz` as `20261209T080000Z`, `sha256` and `size` are of the
+stored (sealed) bytes, `versions` counts the entries and `withoutRemotes` those of them with no
+remote. The last snapshot is the current one: the one a rebuild uses. The earlier ones are kept. A
+reader checks size, hash and counts against the manifest, and opens an object only under a path of
+that form.
+
+The object, gunzipped and decrypted, is JSON `{snapshotVersion, capturedAt, cutoff, source,
+versions}`. `capturedAt` is when the walk ended and `source` the Registry's base URL. `versions` is
+every version the walk listed that was published before `cutoff`, in the Registry's own order, the
+versions without a remote included (a server whose newer version dropped its remote has to leave
+the later states). Each is `{name, version, title, description, websiteUrl, status, updatedAt,
+remotes, publishedAt, statusChangedAt, isLatest}` as the Registry has it, `remotes` being `{type,
+url}`. `isLatest`, `status` and `statusChangedAt` are as of `capturedAt`.
+
+**The snapshot is written once, and changed only by an explicit update.** The object is created and
+never replaced (a conditional write, `If-None-Match`), read back, and only then listed; the manifest
+is written only over the content that was read (`If-Match` with a strong ETag: a weak one, which R2
+gives a compressed answer, never matches, so requests ask for none) and read again on a conflict.
+The same snapshot stored again changes nothing. Another one is refused while the manifest lists a
+snapshot, unless the writer says it is an update (`mcporigin snapshot put --update`, the workflow's
+`update` input); then it is added, as the newest, and the earlier ones stay. What the Registry
+deletes or corrects later, a status set, a version removed, a remote changed, is not read by
+any daily run: it enters the backfill only by a new capture and an update, and the update says how
+many versions were added, removed and changed.
 
 **Where the raw form may be.** The raw form is what the Registry holds, and the readings' own URLs
 and error texts; some of those URLs hold tokens, which Redaction does not repeat. The repository is

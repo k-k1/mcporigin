@@ -32,8 +32,8 @@ func main() {
 	defer stop()
 	var err error
 	switch os.Args[1] {
-	case "versions":
-		err = runVersions(ctx, os.Args[2:])
+	case "snapshot":
+		err = runSnapshot(ctx, os.Args[2:])
 	case "sync":
 		err = runSync(ctx, os.Args[2:])
 	case "read":
@@ -47,7 +47,7 @@ func main() {
 	case "history":
 		err = runHistory(ctx, os.Args[2:])
 	case "backfill":
-		err = runBackfill(os.Args[2:])
+		err = runBackfill(ctx, os.Args[2:])
 	case "archive":
 		err = runArchive(ctx, os.Args[2:])
 	case "cache":
@@ -66,7 +66,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|versions|read|judge|prominence|publish|history|backfill|archive|cache|rejudge|site [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|judge|prominence|publish|history|backfill|archive|cache|rejudge|site [flags]")
 	os.Exit(2)
 }
 
@@ -92,27 +92,6 @@ func runSync(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "sync: %d servers with remotes, %d remotes\n", len(entries), remotes)
 	return writeJSON(*out, entries)
-}
-
-// runVersions walks every version of the Registry, for backfill. The file holds the Registry's URLs
-// unredacted: it is working data, never published or committed.
-func runVersions(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("versions", flag.ExitOnError)
-	base := fs.String("registry", registry.DefaultBaseURL, "registry base URL")
-	out := fs.String("out", "data/versions.json", "output file")
-	_ = fs.Parse(args)
-	c := &registry.Client{
-		BaseURL:   *base,
-		HTTP:      &http.Client{Timeout: 60 * time.Second},
-		UserAgent: userAgent,
-		PageDelay: 200 * time.Millisecond,
-	}
-	versions, err := c.ListVersions(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "versions: %d\n", len(versions))
-	return writeJSON(*out, versions)
 }
 
 // writeJSON writes indented JSON through a temporary file, so that a failed run never leaves a

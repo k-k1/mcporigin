@@ -75,11 +75,14 @@ series that is live, which is the only lasting copy of it (the run commits nothi
 `history/recovered.json` holds the rows of days from before the series began, counted from the
 published files of those runs (`mcporigin history --from`); a run adds the ones the series lacks.
 `history/backfill.json` holds a row a day for the time before that, from the Registry's own dates,
-published beside the series as `v0/history-backfill.json`, as it is. It is made by hand, and again
-whenever the `specVersion` or `overlay/organisations.json` changes (the tests fail until it is, whitespace of the overlay file included):
-`mcporigin versions` (every version, 340,000 of them, about 22 minutes; unredacted, never to be
-committed), then `mcporigin backfill --before <the time of the first appended row, rounded
-up to the day> --commit <overlay commit>`; `mcporigin backfill --check` says whether it is current.
+published beside the series as `v0/history-backfill.json`. A daily run with the raw key makes that
+file again from the versions snapshot of the raw archive (below), with its own rules and overlay,
+in seconds; the committed file is what a run without the key publishes, and the fallback when the
+snapshot cannot be read (the run says so as an error). Nothing fails when the committed copy is
+old. To make it current: `mcporigin backfill --snapshot <file> --commit <overlay commit>` with a
+snapshot file, or `--archive` in a shell that has the raw key and the raw bucket's credentials;
+`mcporigin backfill --check` (same flags) says whether it is, by what the rows say, so a whitespace
+edit of the overlay does not matter (`SPEC.md`, History).
 
 `mcporigin archive` keeps a run's inputs, raw in a private bucket and redacted in a public one, and
 `mcporigin rejudge` counts the archived runs again under the current rules, which a run publishes as
@@ -294,3 +297,35 @@ daily run lists candidates and how to decline one.
 
 Attribution is welcome but not required. mcporigin is an independent project: it is not
 affiliated with, endorsed or sponsored by the MCP project or the Official MCP Registry.
+
+## Versions snapshot
+
+The backfill is made from a snapshot of every version of every server up to a cutoff
+(`2026-12-09T00:00:00Z`), kept in the raw bucket as `versions/<time>.json.gz`, sealed with
+`ARCHIVE_RAW_KEY`, with its own manifest `versions/index.json` (`SPEC.md`, Archive, Versions
+snapshot). It holds the Registry's URLs as they are: never published, never committed, in no
+artifact or cache. The runs' `index.json` and `runs/` are not touched.
+
+**Storing the first one, once, by the owner.** Needs the archive set up (above), and nothing else.
+
+1. Merge, so that the workflow exists on the default branch.
+2. Actions, **snapshot**, Run workflow, on the default branch. Leave `cutoff` as it is
+   (`2026-12-09T00:00:00Z`, the day the series' first appended row follows) and `update` off. It
+   walks the Registry (about 22 minutes, no secret in that step), then stores the snapshot sealed.
+3. Check the last step's output (`snapshot: stored: captured …, 342…… versions`), then start the
+   readings workflow: its step "Backfill from the snapshot" has to pass, and
+   `https://mcporigin.dev/v0/history-backfill.json` carries that run's `specVersion`.
+
+Until step 2 is done, every run says `history-backfill.json was not made from the versions
+snapshot` as an error and publishes the committed file; nothing else is affected.
+
+**Updating it**, only when the Registry has deleted versions or set statuses you want in the
+backfill: run the workflow again with `update` on. It adds a snapshot as the newest, prints how many
+versions were added, removed and changed against the current one, and keeps the earlier ones.
+Without `update` it refuses an archive that has a snapshot.
+
+**By hand**, with a shell that has the raw key and the raw bucket's credentials:
+`mcporigin snapshot capture --cutoff 2026-12-09T00:00:00Z` (22 minutes; writes
+`data/versions-snapshot.json.gz`, unsealed and private to you: delete it after),
+`mcporigin snapshot put [--update]` (seals and stores it), `mcporigin snapshot info` (lists the
+manifest; needs no key). `--dir <directory>` on `put` and `info` is a dry run into a directory.

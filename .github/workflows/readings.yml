@@ -131,7 +131,31 @@ jobs:
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here
       # stops the run before the deploy, and only a 404 starts a new series.
       - run: ./mcporigin history --recovered history/recovered.json
+      # The backfill (SPEC.md, History: backfill). Where the run has the raw key and the archive is on,
+      # it is made again from the versions snapshot of the raw archive under this run's rules and
+      # overlay, in seconds, and replaces the committed file; the committed file is the fallback and
+      # what a run without the key (a fork, another branch) publishes. This step has the raw bucket's
+      # credentials and the key and nothing of the public bucket's, and writes only into public/.
       - run: cp history/backfill.json public/v0/history-backfill.json
+      - name: Backfill from the snapshot
+        id: backfill
+        if: >-
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+          ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
+          ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
+        run: ./mcporigin backfill --archive --commit "$GITHUB_SHA" --out public/v0/history-backfill.json
+      # A missing snapshot or an unreadable one does not stop the publication (the backfill is not an
+      # input of this run), and is not quiet: the committed file, which may be older than the rules,
+      # is what is published, and this says so on every run until the snapshot is stored (README,
+      # Versions snapshot).
+      - name: Keep the committed backfill
+        if: steps.backfill.outcome == 'failure'
+        run: echo "::error::history-backfill.json was not made from the versions snapshot; the committed history/backfill.json is published as it is (README, Versions snapshot)."
       - uses: actions/upload-artifact@v4
         with:
           # By attempt: an artifact's name cannot be used again by a re-run.
