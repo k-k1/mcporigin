@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.19-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.20-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -71,12 +71,15 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
 - **Path account**: a platform can publish other people's servers under its own namespace, on one
   host, and tell them apart by the path (`https://server.smithery.ai/@<account>/<server>/mcp`). The
   overlay lists it as a shared platform of kind `pathAccount`, with its `namespace`, its `host` and,
-  under `own`, the accounts it keeps (`@smithery`). A remote is a path account when the namespace
+  under `own`, the accounts it keeps (`@smithery`). A platform whose accounts follow one fixed
+  segment (`https://mcp.yomitasu.jp/s/<account>/mcp`) also lists that segment as its `prefix`
+  (`s`), and writes its `own` accounts without the `@` (`yomitasu-jp`). A remote is a path account when the namespace
   domain D of its entry is the platform's namespace's domain or below it, its URL's host is the
   platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
   the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
-  for `host`); other ASCII names there are not. A path without an `@` segment, or none, is an account
-  too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
+  for `host`); other ASCII names there are not. A path that is not plainly an own account's, one with no
+  `@` segment (for a platform without a `prefix`, whose accounts all start with `@`) or none at all
+  included, is an account too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
   platform host this is applies, whatever other entries list: one that does not cover D hides none.
   The remote is a path account when any applies, unless it is plainly an `own` account of the one
   that lists its host as written.
@@ -84,7 +87,9 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   An `own` account is what keeps such a remote bound, so the URL is read as written and nothing is
   normalised (unlike `userContent`, C, where a looser reading only withholds a claim): `https://`,
   `host` exactly, with no userinfo, port or other spelling; then one of `own` exactly, case included,
-  as the first segment; then further segments, if any, and at most one final slash. Each segment is
+  as the first segment (with a `prefix`: the `prefix` exactly, case included, as the first segment
+  and one of `own` as the second, so a path that stops at the prefix, or has the account first, is
+  a path account); then further segments, if any, and at most one final slash. Each segment is
   made of ASCII letters, digits and `-._~@` and is not `.` or `..`, so no escape, backslash, space,
   control character, template or empty segment; and there is no query and no fragment. Anything else
   is a path account. The remote's registrable domain is unchanged, and with it H, R, O, C and L:
@@ -93,8 +98,9 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
 
   The overlay is refused when a `pathAccount` entry has `domains`; when its `host` is not a host
   name below a public suffix, is not within its namespace's domain, or is on an organisation's
-  domain; when an `own` item is not `@<account>`, one such segment; and when two entries list one
-  host.
+  domain; when an `own` item is not `@<account>`, one such segment (with a `prefix`: one plain
+  segment, which does not start with `@`); when a `prefix` is not one plain segment that does not
+  start with `@`, or is set on a platform of another kind; and when two entries list one host.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
   `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
   an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
@@ -205,6 +211,30 @@ C (6 of Cotlet's and 14 of usefulapi's, for an organisation's brand term) keep `
 `dev.cotlet/cotlet` stay `first-party`. No remote of an overlay organisation changes: judged on a
 synchronised Registry without readings (61,456 servers, 63,001 remotes) by the code before and after,
 the only facts that differ are the integrators' C, and no remote with an organisation in any fact changes tier.
+
+Three more are listed (decision 2026-12-09, issue #98): `com.insightfulpipe`, `app.universalmcp` and
+`ai.wondel`, each with dated evidence in its entry (`own`: `mcp`, `hub` and `mcp`, the servers named
+after the integrator itself). Judged on the inputs of the run that published the feed of
+2026-12-09T06:09:50Z (run 48240865238, spec `0.19-draft`, 61,472 servers, 63,017 remotes), 101 remotes
+change tier to `third-party` and C fails for them with `match` `integrator`: `first-party` 64
+(`app.universalmcp` 43, `ai.wondel` 21) and `unconfirmed` 37 (`com.insightfulpipe`). Judged with the
+Yomitasu platform too (Definitions, Path account), `first-party` goes from 29,061 to 28,974,
+`unconfirmed` from 27,711 to 27,697, `third-party` from 3,440 to 3,541, and `warning` (2,805) is
+unchanged. The 14 remotes of the three that already failed C for an organisation's brand term
+(`com.insightfulpipe` 9, `ai.wondel` 5) keep `term`; the 3 own servers stay as they were:
+`ai.wondel/mcp` and `app.universalmcp/hub` are `first-party`, and `com.insightfulpipe/mcp` is
+`unconfirmed` (see below). `com.jojapi`, a marketplace on which independent publishers register their
+APIs and which serves each one as a server of its own, is not listed: the servers are the publishers'
+APIs, not wrappers the operator made, and a path-account form for it is left to its own issue.
+
+A wrapper whose host is outside its namespace's domain fails C all the same, and so is `third-party`:
+`com.insightfulpipe`'s servers run on `<service>.insightfulmcp.com`, a domain of the publisher's, not
+the namespace's (`insightfulpipe.com`; a request for `https://insightfulmcp.com/` is redirected, 301,
+to `https://insightfulpipe.com/`). H does not pass for them
+(`host-not-in-namespace`), and a failing C is `third-party` before that reason applies (Tiers), so 37
+remotes that were `unconfirmed` by `host-not-in-namespace` are now `third-party`. The entry's own server,
+`com.insightfulpipe/mcp` at `main.insightfulmcp.com`, passes C and stays `unconfirmed` by
+`host-not-in-namespace`: listing an integrator ties no host to it.
 
 ## Facts
 
@@ -345,6 +375,27 @@ Judged on the registry and readings of run 48164648770 (feed of 2026-12-08 21:28
 `platform-account` 728 to 926. `warning` (2,795) and `third-party` (566) are the same, no fact
 changed, and no remote of an overlay organisation changed. Of the other 16 `ai.smithery` remotes, 7
 are on Smithery's own accounts and stay `first-party`, 8 are `third-party` and 1 is deleted.
+
+**An account after a fixed segment** (decision 2026-12-09, issue #98). Yomitasu (`jp.yomitasu`)
+registers a customer's site, after the customer shows that the site is theirs, and serves it as an MCP
+server of its own for that site, at `https://mcp.yomitasu.jp/s/<site>/mcp`; its Registry entries name
+the site's own title, some of them 【公式】. That is the customer's server on the platform's namespace
+and host, which N and H cannot tell from Yomitasu's: `unconfirmed` (`platform-account`), not
+`third-party`, because nothing says that the customer is somebody else's claim, only that the
+namespace does not say who holds it. The account is the segment after `/s/`, so the entry names the
+segment (`prefix`) and the matching of an own account is as strict as for `@` (Definitions, Path
+account): the prefix is one more exact segment, and a URL that is not plainly `/s/<own account>` is
+an account's. Only `yomitasu-jp`, the service's own site, is listed as Yomitasu's: the operating
+company's and the developer's sites are registered like any customer's, and a missing own account
+only leaves a server `unconfirmed`. `unconfirmed` therefore says no more than that: the server
+may be the customer's own, or, for the operating company's sites, a customer's like any other.
+
+Judged on the inputs of the run that published the feed of 2026-12-09T06:09:50Z (run 48240865238,
+spec `0.19-draft`, 61,472 servers, 63,017 remotes; the archive's public form, which reproduces
+every published tier), 23 remotes, all active `jp.yomitasu`, move from `first-party` to
+`unconfirmed` (`platform-account`): `first-party` 29,061 to 29,038, `unconfirmed` 27,711 to 27,734,
+`platform-account` 935 to 958. The own `jp.yomitasu/yomitasu-jp` stays `first-party`, and the one
+deleted remote stays `warning`. No fact changed and no remote of an overlay organisation changed.
 
 ## Readings
 
@@ -1145,6 +1196,12 @@ Listing integrators (spec `0.19-draft`, which follows `0.18-draft`, the archive)
 values: a remote of an integrator's namespace is `third-party` (or `warning`) instead of `first-party`
 or `unconfirmed`, and has no `relativeTo`. `schemaVersion` stays 3. A client that checks C's `match`
 against a closed list needs the new value.
+
+Declaring a segment before the account of a path-account platform (spec `0.20-draft`, which follows
+`0.19-draft`) added the optional entry field `prefix` to the overlay, outside the feed, and changed
+values: the remotes of `jp.yomitasu` that are not its own are `unconfirmed` (`platform-account`)
+instead of `first-party`, and have no `relativeTo`. The three integrators it lists as well change
+`first-party` or `unconfirmed` remotes to `third-party`. `schemaVersion` stays 3.
 
 Counting accounts named in the path (spec `0.17-draft`) changed values, not fields: such remotes
 are `unconfirmed` (`platform-account`) and have no `relativeTo`. `schemaVersion` stays 3.

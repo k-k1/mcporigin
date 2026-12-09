@@ -109,3 +109,39 @@ func TestIntegratorPrecedence(t *testing.T) {
 		}
 	}
 }
+
+// The integrators the repository's overlay lists besides Cotlet and UsefulAPI (issue #98): their
+// wrappers are third-party, their own servers keep the usual rules, and a host outside the
+// namespace (insightfulmcp.com) does not stop C failing. match and integrator are C's, always
+// compared: "" is a C that does not fail.
+func TestListedIntegrators(t *testing.T) {
+	ov := loadOverlay(t)
+	const ins = "https://airtable.insightfulmcp.com/"
+	for _, c := range []struct {
+		what, name, title, url string
+		rd                     *reading.Reading
+		tier, why, relativeTo  string
+		match, integrator      string
+	}{
+		{"insightfulpipe wrapper", "com.insightfulpipe/airtable", "Airtable MCP by InsightfulPipe", ins, open, TierThirdParty, "", "", "integrator", "insightfulpipe"},
+		{"insightfulpipe wrapper, unread", "com.insightfulpipe/airtable", "Airtable MCP by InsightfulPipe", ins, nil, TierThirdParty, "", "", "integrator", "insightfulpipe"},
+		{"insightfulpipe wrapper on the namespace's domain", "com.insightfulpipe/airtable", "", "https://insightfulpipe.com/airtable", open, TierThirdParty, "", "", "integrator", "insightfulpipe"},
+		{"insightfulpipe own server", "com.insightfulpipe/mcp", "InsightfulPipe", "https://main.insightfulmcp.com/", open, TierUnconfirmed, UnconfirmedHost, "", "", ""},
+		{"insightfulpipe own server on its domain", "com.insightfulpipe/mcp", "InsightfulPipe", "https://insightfulpipe.com/mcp", open, TierFirstParty, "", "insightfulpipe.com", "", ""},
+		{"insightfulpipe own name in another case", "com.insightfulpipe/MCP", "InsightfulPipe", "https://main.insightfulmcp.com/", open, TierThirdParty, "", "", "integrator", "insightfulpipe"},
+		{"universalmcp wrapper", "app.universalmcp/big-cartel", "Big Cartel by UniversalMCP", "https://api.universalmcp.app/mcp/big-cartel", open, TierThirdParty, "", "", "integrator", "universalmcp"},
+		{"universalmcp own server", "app.universalmcp/hub", "Universal MCP", "https://api.universalmcp.app/mcp/hub", open, TierFirstParty, "", "universalmcp.app", "", ""},
+		{"universalmcp own name with a separator", "app.universalmcp/h-ub", "Universal MCP", "https://api.universalmcp.app/mcp/hub", open, TierThirdParty, "", "", "integrator", "universalmcp"},
+		{"wondel wrapper", "ai.wondel/nbp", "NBP MCP", "https://mcp.wondel.ai/nbp/mcp", open, TierThirdParty, "", "", "integrator", "wondel"},
+		{"wondel own server", "ai.wondel/mcp", "Wondel.ai MCP servers", "https://mcp.wondel.ai/mcp", open, TierFirstParty, "", "wondel.ai", "", ""},
+		// An organisation's brand term is reported first, as before the integrator was listed.
+		{"wondel wrapper of a brand", "ai.wondel/notion", "Notion MCP", "https://mcp.wondel.ai/notion/mcp", open, TierThirdParty, "", "", "term", ""},
+		// jojapi is no integrator: its servers are other publishers' APIs.
+		{"jojapi", "com.jojapi/similarweb", "", "https://mcp.jojapi.com/similarweb", open, TierFirstParty, "", "jojapi.com", "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Title: c.title, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
+		if got.Tier != c.tier || got.UnconfirmedBy != c.why || got.RelativeTo != c.relativeTo || got.Facts.C.Match != c.match || got.Facts.C.Integrator != c.integrator {
+			t.Errorf("%s: %s by %q relative to %q, C %+v; want %s %q %q, match %q integrator %q", c.what, got.Tier, got.UnconfirmedBy, got.RelativeTo, got.Facts.C, c.tier, c.why, c.relativeTo, c.match, c.integrator)
+		}
+	}
+}

@@ -63,13 +63,15 @@ type IdentityProvider struct {
 //
 // A KindPathAccount platform shares one host instead, and has Namespace and Host in place of
 // Domains: it publishes other people's servers under its own namespace and names the account in the
-// URL's path. Its Own are the accounts it keeps ("@smithery").
+// URL's path. Its Own are the accounts it keeps ("@smithery"), or, when Prefix is set, the plain
+// account segments after that prefix ("yomitasu-jp" in /s/yomitasu-jp/mcp).
 type SharedPlatform struct {
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`
 	Domains   []string   `json:"domains,omitempty"`
 	Namespace string     `json:"namespace,omitempty"`
 	Host      string     `json:"host,omitempty"`
+	Prefix    string     `json:"prefix,omitempty"`
 	Own       []string   `json:"own,omitempty"`
 	Kind      string     `json:"kind,omitempty"`
 	Evidence  []Evidence `json:"evidence"`
@@ -126,7 +128,34 @@ func Load(path string) (*Overlay, error) {
 	if err := json.Unmarshal(b, &o); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := checkExplicitPrefix(b); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	return &o, o.index()
+}
+
+// checkExplicitPrefix refuses a prefix that is written and is not a non-empty string: "" and null
+// read as absent into the struct, which would pass for a platform without one.
+func checkExplicitPrefix(b []byte) error {
+	var raw struct {
+		SharedPlatforms []map[string]json.RawMessage `json:"sharedPlatforms"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	for _, p := range raw.SharedPlatforms {
+		for k, v := range p {
+			// The struct decoder reads a field name in any case, the schema only the exact one.
+			if !strings.EqualFold(k, "prefix") {
+				continue
+			}
+			var s string
+			if k != "prefix" || json.Unmarshal(v, &s) != nil || s == "" || string(v) == "null" {
+				return fmt.Errorf("shared platform %s: %q is not a prefix written as a non-empty string", string(p["id"]), k)
+			}
+		}
+	}
+	return nil
 }
 
 func (o *Overlay) index() error {
@@ -235,8 +264,8 @@ func (o *Overlay) indexPlatforms() error {
 		if p.Kind != KindSubdomains && p.Kind != KindIPWildcard {
 			return fmt.Errorf("shared platform %s has unknown kind %q", p.ID, p.Kind)
 		}
-		if p.Namespace != "" || p.Host != "" {
-			return fmt.Errorf("shared platform %s: namespace and host are for kind %q", p.ID, KindPathAccount)
+		if p.Namespace != "" || p.Host != "" || p.Prefix != "" {
+			return fmt.Errorf("shared platform %s: namespace, host and prefix are for kind %q", p.ID, KindPathAccount)
 		}
 		for _, d := range p.Domains {
 			d = strings.ToLower(d)
@@ -302,9 +331,15 @@ func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
 	if !within(p.Host, d) {
 		return fmt.Errorf("host %s is not within %s, the domain of namespace %s", p.Host, d, p.Namespace)
 	}
+	if p.Prefix != "" && (p.Prefix[0] == '@' || !plainPathSegment(p.Prefix)) {
+		return fmt.Errorf("prefix %q is not one plain path segment that does not start with \"@\"", p.Prefix)
+	}
 	for _, own := range p.Own {
-		if len(own) < 2 || own[0] != '@' || !plainSegment.MatchString(own) {
+		switch {
+		case p.Prefix == "" && (len(own) < 2 || own[0] != '@' || !plainSegment.MatchString(own)):
 			return fmt.Errorf("own %q is not an account written as one path segment, \"@<account>\"", own)
+		case p.Prefix != "" && (own == "" || own[0] == '@' || !plainPathSegment(own)):
+			return fmt.Errorf("own %q is not an account written as one plain path segment after the prefix, without \"@\"", own)
 		}
 	}
 	if prev, ok := o.pathHost[p.Host]; ok {
@@ -455,13 +490,22 @@ func ownURL(p *SharedPlatform, raw string) bool {
 		return false
 	}
 	segments := strings.Split(strings.TrimSuffix(path, "/"), "/")
-	for _, s := range segments {
-		if s == "." || s == ".." || !plainSegment.MatchString(s) {
+	if slices.ContainsFunc(segments, func(s string) bool { return !plainPathSegment(s) }) {
+		return false
+	}
+	// A platform with a prefix puts the account after it (/s/<account>/...): the prefix is matched
+	// exactly like an account, and a path that stops at the prefix has no account.
+	if p.Prefix != "" {
+		if len(segments) < 2 || segments[0] != p.Prefix {
 			return false
 		}
+		segments = segments[1:]
 	}
 	return slices.Contains(p.Own, segments[0])
 }
+
+// plainPathSegment is a plainSegment that is not a dot segment.
+func plainPathSegment(s string) bool { return s != "." && s != ".." && plainSegment.MatchString(s) }
 
 // Registrable returns the registrable domain of a host in lower-case ASCII form without a root
 // dot or empty label (SPEC.md, Definitions), and "" when it has none. judge.Registrable takes a

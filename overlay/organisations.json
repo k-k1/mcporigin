@@ -1010,6 +1010,44 @@
           "url": "https://www.typeform.com/developers/mcp/core-concepts/"
         }
       ]
+    },
+    {
+      "id": "yomitasu",
+      "name": "Yomitasu hosted sites",
+      "kind": "pathAccount",
+      "namespace": "jp.yomitasu",
+      "host": "mcp.yomitasu.jp",
+      "prefix": "s",
+      "own": [
+        "yomitasu-jp"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Yomitasu's own page: a service that reads a registered site's public pages and serves them as an MCP server for that site; registering and using it are free, and the owner is asked to add a short verification tag to the site's top page (or a verification file) before any page is read. The owner can choose to have Yomitasu list the site in the MCP Registry.",
+          "url": "https://www.yomitasu.jp/about/"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Yomitasu's page for site owners: signing up is by e-mail address and the site's own address, with the verification tag. Its FAQ names the operator: planned, developed and run by an SEO consultant, with 株式会社コンテンシャル as the operating company.",
+          "url": "https://www.yomitasu.jp/owners/"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Each registered site has a page that gives its server's address as https://mcp.yomitasu.jp/s/<site>/mcp (the account is the segment after /s/), for example the site of 株式会社アイスター商事, titled 【公式】.",
+          "url": "https://www.yomitasu.jp/sites/ai-star-co-jp/"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Counted in the feed published 2026-12-09T06:09:50Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 25 servers of jp.yomitasu (24 active, 1 deleted), every one a remote at https://mcp.yomitasu.jp/s/<site>/mcp, 24 different accounts among the active ones, named after the customer's site (ai-star-co-jp, codenate-jp, earthenware-jp, ...).",
+          "url": "https://mcporigin.dev/server/?name=jp.yomitasu%2Fai-star-co-jp"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Own account: yomitasu-jp is the service's own site, which Yomitasu's site lists among the registered sites as the service's own description (usage, prices, FAQ, terms). The operating company's other sites (seo-contencial-co-jp) and the developer's (tsuyoshikashiwazaki-jp) are listed like any customer's, so they are not own.",
+          "url": "https://www.yomitasu.jp/sites/yomitasu-jp/"
+        }
+      ]
     }
   ],
   "integrators": [
@@ -1047,6 +1085,71 @@
           "date": "2026-12-09",
           "note": "UsefulAPI's own page for one of them says \"Independent service by UsefulAPI. Not affiliated with or endorsed by 15Five.\"; its home page lists 1,912 hosted MCP servers for business tools.",
           "url": "https://usefulapi.io/15five/"
+        }
+      ]
+    },
+    {
+      "id": "insightfulpipe",
+      "name": "InsightfulPipe",
+      "namespace": "com.insightfulpipe",
+      "own": [
+        "mcp"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Counted in the feed published 2026-12-09T06:09:50Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 46 of the 47 active servers of com.insightfulpipe are titled \"<service> MCP by InsightfulPipe\" and named after another company's service (Airtable, BigQuery, Google Ads, Klaviyo, Notion, Shopify, Slack, Stripe, ...), each served at <service>.insightfulmcp.com. The one named after the publisher is com.insightfulpipe/mcp, titled \"InsightfulPipe\", at main.insightfulmcp.com. The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=com.insightfulpipe%2Fairtable"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "InsightfulPipe's own page for its Airtable server describes it as \"a hosted alternative\" to Airtable's own MCP server (\"Hosted by InsightfulPipe\" against \"Hosted by Airtable at mcp.airtable.com\") and gives https://airtable.insightfulmcp.com/ as the address; its home page offers 50 marketing platforms through one workspace.",
+          "url": "https://insightfulpipe.com/mcp-servers/airtable"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "insightfulmcp.com, the host domain of every one of them, is not the namespace's domain (insightfulpipe.com): its apex answers with a redirect to https://insightfulpipe.com/. The Registry entries' websiteUrl are pages of insightfulpipe.com (https://insightfulpipe.com/mcp-servers/<service>). It is no organisation's domain and is not listed here: H is unchanged.",
+          "url": "https://insightfulmcp.com/"
+        }
+      ]
+    },
+    {
+      "id": "universalmcp",
+      "name": "Universal MCP",
+      "namespace": "app.universalmcp",
+      "own": [
+        "hub"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Counted in the feed published 2026-12-09T06:09:50Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 43 of the 44 active servers of app.universalmcp are titled \"<service> (Universal MCP)\" or \"<service> by UniversalMCP\" and named after another company's service (Big Cartel, Billbee, Brevo, DigiCert, GitBook, SendGrid, Vonage, ...), each at https://api.universalmcp.app/mcp/<slug>. The one named after the publisher is app.universalmcp/hub, titled \"Universal MCP\". The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=app.universalmcp%2Fbig-cartel"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Universal MCP's own page for one of them says \"Independent third-party connector by Universal MCP (Lancaster Agentic LLC) — not affiliated with or endorsed by Big Cartel.\"; its home page offers to connect an AI to about 100,000 software tools.",
+          "url": "https://universalmcp.app/mcp/big-cartel"
+        }
+      ]
+    },
+    {
+      "id": "wondel",
+      "name": "Wondel.ai",
+      "namespace": "ai.wondel",
+      "own": [
+        "mcp"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Counted in the feed published 2026-12-09T06:09:50Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 26 of the 27 active servers of ai.wondel are titled \"<service> MCP\" and named after another company's or site's service (Airbnb, Allegro, Amazon, Booking, eBay, Google Flights, Kayak, OLX, Skyscanner, Wizzair, YouTube, ...), each at https://mcp.wondel.ai/<service>/mcp. The one named after the publisher is ai.wondel/mcp, titled \"Wondel.ai MCP servers\". The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=ai.wondel%2Fairbnb"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Wondel's own page for the Airbnb server says it reads Airbnb's search and listing pages live from airbnb.pl, and \"Data from Airbnb; rights belong to its operator. Unofficial, not affiliated.\"",
+          "url": "https://mcps.wondel.ai/servers/airbnb/"
         }
       ]
     }
