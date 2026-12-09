@@ -36,9 +36,9 @@
             "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$"
           },
           "prefix": {
-            "description": "pathAccount only: one literal path segment that comes before the account (s in mcp.yomitasu.jp/s/<account>/mcp). Absent: the account is the first segment and starts with @ (server.smithery.ai/@<account>/...). Matched exactly, case included; not a dot segment and not starting with @.",
+            "description": "pathAccount only: one literal path segment that comes before the account (s in mcp.yomitasu.jp/s/<account>/mcp). Absent: the account is the first segment and starts with @ (server.smithery.ai/@<account>/...). Matched exactly, case included; not a dot segment and not starting with @ (an @ later in it is allowed, as in an own account).",
             "type": "string",
-            "pattern": "^[A-Za-z0-9._~-]+$",
+            "pattern": "^[A-Za-z0-9._~-][A-Za-z0-9._~@-]*$",
             "not": { "enum": [".", ".."] }
           },
           "own": {

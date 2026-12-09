@@ -1152,32 +1152,6 @@
           "url": "https://mcps.wondel.ai/servers/airbnb/"
         }
       ]
-    },
-    {
-      "id": "jojapi",
-      "name": "JoJ API",
-      "namespace": "com.jojapi",
-      "own": [
-        "joj-image-search",
-        "marketplace"
-      ],
-      "evidence": [
-        {
-          "date": "2026-12-09",
-          "note": "Counted in the feed published 2026-12-09T06:09:50Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 49 active servers of com.jojapi, each at https://mcp.jojapi.com/<slug> and none with a title, named after another company's service (ahrefs, similarweb, spotify, reddit, linkedin, gpt-5, youtube, ...) except marketplace and joj-image-search. Of the 49 JoJ API pages, 44 name another account's publisher (22 accounts; endpointry alone publishes 16), one (joj-image-search) is published by the marketplace's own account, jojapi, and 4 could not be read (marketplace, gpt-5, gpt-4o-ksdwzw, x-twitter). The URL is one such server's page, not a dated copy.",
-          "url": "https://mcporigin.dev/server/?name=com.jojapi%2Fahrefs"
-        },
-        {
-          "date": "2026-12-09",
-          "note": "JoJ API's home page: an API marketplace on which anyone can publish an API; \"every API is also its own server: mcp.jojapi.com/{slug}\". Its page for the Ahrefs server says \"Published by Endpointry\" and sells it through one JoJ API key, with no contract with the provider; its footer says the product names \"do not imply any affiliation with or endorsement by them\".",
-          "url": "https://jojapi.com/hub/api/ahrefs"
-        },
-        {
-          "date": "2026-12-09",
-          "note": "Own servers: marketplace is the gateway at https://mcp.jojapi.com (\"Search the JoJ API marketplace, read endpoint docs, and call any API with one key\"); joj-image-search is published by the marketplace's own account, jojapi, whose profile lists 6 APIs and links jojapi.com.",
-          "url": "https://jojapi.com/hub/user/jojapi"
-        }
-      ]
     }
   ]
 }

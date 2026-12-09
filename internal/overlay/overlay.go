@@ -128,7 +128,32 @@ func Load(path string) (*Overlay, error) {
 	if err := json.Unmarshal(b, &o); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := checkExplicitPrefix(b); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	return &o, o.index()
+}
+
+// checkExplicitPrefix refuses a prefix that is written and is not a non-empty string: "" and null
+// read as absent into the struct, which would pass for a platform without one.
+func checkExplicitPrefix(b []byte) error {
+	var raw struct {
+		SharedPlatforms []map[string]json.RawMessage `json:"sharedPlatforms"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	for _, p := range raw.SharedPlatforms {
+		v, ok := p["prefix"]
+		if !ok {
+			continue
+		}
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil || s == "" || string(v) == "null" {
+			return fmt.Errorf("shared platform %s: prefix is not a non-empty string", string(p["id"]))
+		}
+	}
+	return nil
 }
 
 func (o *Overlay) index() error {
@@ -311,7 +336,7 @@ func (o *Overlay) indexPathPlatform(p *SharedPlatform) error {
 		switch {
 		case p.Prefix == "" && (len(own) < 2 || own[0] != '@' || !plainSegment.MatchString(own)):
 			return fmt.Errorf("own %q is not an account written as one path segment, \"@<account>\"", own)
-		case p.Prefix != "" && (own[0] == '@' || !plainPathSegment(own)):
+		case p.Prefix != "" && (own == "" || own[0] == '@' || !plainPathSegment(own)):
 			return fmt.Errorf("own %q is not an account written as one plain path segment after the prefix, without \"@\"", own)
 		}
 	}

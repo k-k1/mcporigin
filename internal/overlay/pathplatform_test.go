@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -179,5 +180,59 @@ func TestPathAccountPrefix(t *testing.T) {
 	// The prefix is no account: the other platform's accounts are not own under this one's prefix.
 	if !o.PathAccount("platform.jp", "mcp.platform.jp", h+"/s/@other/x") {
 		t.Error("an account of another platform is own here")
+	}
+}
+
+// The same JSON through Load and through the schema: the loader refuses what the schema does, a
+// written-but-empty or null prefix and own item included, and neither panics.
+func TestPathPlatformJSON(t *testing.T) {
+	schema, err := jsonschema.NewCompiler().Compile(filepath.Join("..", "..", "schema", "overlay.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const base = `"kind":"pathAccount","namespace":"ai.platform","host":"server.platform.ai"`
+	for _, c := range []struct {
+		platform string
+		ok       bool
+	}{
+		{base, true},
+		{base + `,"own":["@a"]`, true},
+		{base + `,"prefix":"s"`, true},
+		{base + `,"prefix":"s","own":["a","b.c_d~e-f","a@b"]`, true},
+		{base + `,"prefix":"s@x"`, true},
+		{base + `,"prefix":"s","own":[""]`, false},
+		{base + `,"prefix":"s","own":[null]`, false},
+		{base + `,"own":[""]`, false},
+		{base + `,"own":[null]`, false},
+		{base + `,"prefix":""`, false},
+		{base + `,"prefix":null`, false},
+		{base + `,"prefix":"@s"`, false},
+		{base + `,"prefix":"."`, false},
+		{base + `,"prefix":".."`, false},
+		{base + `,"prefix":"a/b"`, false},
+		{base + `,"prefix":"s","own":["@a"]`, false},
+		{base + `,"prefix":"s","own":["."]`, false},
+		{base + `,"prefix":"s","own":[".."]`, false},
+		{base + `,"prefix":"s","own":["a/b"]`, false},
+		{`"domains":["platform.ai"],"prefix":""`, false},
+		{`"domains":["platform.ai"],"prefix":null`, false},
+		{`"domains":["platform.ai"],"prefix":"s"`, false},
+		{`"kind":"ipWildcard","domains":["platform.ai"],"prefix":""`, false},
+	} {
+		doc := `{"organisations":[],"delegatedIdentityProviders":[],"sharedPlatforms":[{"id":"x","name":"X","evidence":[{"date":"2026-12-09","note":"x"}],` + c.platform + `}]}`
+		v, err := jsonschema.UnmarshalJSON(strings.NewReader(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := schema.Validate(v) == nil; got != c.ok {
+			t.Errorf("the schema on %s: valid %v, want %v", c.platform, got, c.ok)
+		}
+		file := filepath.Join(t.TempDir(), "overlay.json")
+		if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(file); (err == nil) != c.ok {
+			t.Errorf("Load on %s: %v, want ok %v", c.platform, err, c.ok)
+		}
 	}
 }

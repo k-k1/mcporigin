@@ -51,7 +51,7 @@ export default {
     },
     "platform-account": {
       label: "ホスティングのアカウント",
-      meaning: "ホストは名前と合っていますが、ホスティングサービスのアカウント（<account>.workers.dev、<app>.vercel.app、server.smithery.ai/@<account>/…、mcp.yomitasu.jp/s/<account>/… など）です。配信しているアカウントは分かりますが、その持ち主は分かりません（オーバーレイに載っているアカウントは、その組織として判定します）。",
+      meaning: "ホストは名前と合っていますが、ホスティングサービスのアカウント（<account>.workers.dev、<app>.vercel.app、server.smithery.ai/@<account>/…、mcp.yomitasu.jp/s/<account>/… など）です。配信しているアカウントは分かりますが、その持ち主は分かりません（組織が登録しているアカウントはその組織として、プラットフォーム自身のアカウントは他のファクトで判定します）。",
     },
     "not-read": {
       label: "未チェック",

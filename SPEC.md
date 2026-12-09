@@ -77,8 +77,9 @@ Not every remote is read (Readings, Which remotes are read). When a variable is 
   domain D of its entry is the platform's namespace's domain or below it, its URL's host is the
   platform's, and the URL is not plainly one of the `own` accounts. The platform's host is `host`,
   the same behind `www.`, or any internationalised name within the namespace's domain (it could pass
-  for `host`); other ASCII names there are not. A path without an `@` segment, or none, is an account
-  too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
+  for `host`); other ASCII names there are not. A path that is not plainly an own account's, one with no
+  `@` segment (for a platform without a `prefix`, whose accounts all start with `@`) or none at all
+  included, is an account too: its absence does not make a server the platform's. Every entry whose namespace covers D and whose
   platform host this is applies, whatever other entries list: one that does not cover D hides none.
   The remote is a path account when any applies, unless it is plainly an `own` account of the one
   that lists its host as written.
@@ -211,23 +212,25 @@ C (6 of Cotlet's and 14 of usefulapi's, for an organisation's brand term) keep `
 synchronised Registry without readings (61,456 servers, 63,001 remotes) by the code before and after,
 the only facts that differ are the integrators' C, and no remote with an organisation in any fact changes tier.
 
-Four more are listed (decision 2026-12-09, issue #98): `com.insightfulpipe`, `app.universalmcp`,
-`ai.wondel` and `com.jojapi`, each with dated evidence in its entry (`own`: `mcp`, `hub`, `mcp`, and
-`marketplace` with `joj-image-search`, the servers named after the integrator itself). Judged on the
-inputs of the run that published the feed of 2026-12-09T06:09:50Z (run 48240865238, spec `0.19-draft`,
-61,472 servers, 63,017 remotes), 143 remotes change tier to `third-party` and C fails for them with
-`match` `integrator`: `first-party` 106 (`app.universalmcp` 43, `com.jojapi` 42, `ai.wondel` 21) and
-`unconfirmed` 37 (`com.insightfulpipe`). Judged with the Yomitasu platform too (Definitions, Path
-account), `first-party` goes from 29,061 to 28,932, `unconfirmed` from 27,711 to 27,697, `third-party`
-from 3,440 to 3,583, and `warning` (2,805) is unchanged. The 19 remotes of the four that already
-failed C for an organisation's brand term (`com.insightfulpipe` 9, `ai.wondel` 5, `com.jojapi` 5) keep
-`term`; the 5 own servers stay as they were: `ai.wondel/mcp`, `app.universalmcp/hub`,
-`com.jojapi/marketplace` and `com.jojapi/joj-image-search` are `first-party`, and
-`com.insightfulpipe/mcp` is `unconfirmed` (see below).
+Three more are listed (decision 2026-12-09, issue #98): `com.insightfulpipe`, `app.universalmcp` and
+`ai.wondel`, each with dated evidence in its entry (`own`: `mcp`, `hub` and `mcp`, the servers named
+after the integrator itself). Judged on the inputs of the run that published the feed of
+2026-12-09T06:09:50Z (run 48240865238, spec `0.19-draft`, 61,472 servers, 63,017 remotes), 101 remotes
+change tier to `third-party` and C fails for them with `match` `integrator`: `first-party` 64
+(`app.universalmcp` 43, `ai.wondel` 21) and `unconfirmed` 37 (`com.insightfulpipe`). Judged with the
+Yomitasu platform too (Definitions, Path account), `first-party` goes from 29,061 to 28,974,
+`unconfirmed` from 27,711 to 27,697, `third-party` from 3,440 to 3,541, and `warning` (2,805) is
+unchanged. The 14 remotes of the three that already failed C for an organisation's brand term
+(`com.insightfulpipe` 9, `ai.wondel` 5) keep `term`; the 3 own servers stay as they were:
+`ai.wondel/mcp` and `app.universalmcp/hub` are `first-party`, and `com.insightfulpipe/mcp` is
+`unconfirmed` (see below). `com.jojapi`, a marketplace on which independent publishers register their
+APIs and which serves each one as a server of its own, is not listed: the servers are the publishers'
+APIs, not wrappers the operator made, and a path-account form for it is left to its own issue.
 
 A wrapper whose host is outside its namespace's domain fails C all the same, and so is `third-party`:
 `com.insightfulpipe`'s servers run on `<service>.insightfulmcp.com`, a domain of the publisher's, not
-the namespace's (`insightfulpipe.com`; its apex redirects there). H does not pass for them
+the namespace's (`insightfulpipe.com`; a request for `https://insightfulmcp.com/` is redirected, 301,
+to `https://insightfulpipe.com/`). H does not pass for them
 (`host-not-in-namespace`), and a failing C is `third-party` before that reason applies (Tiers), so 37
 remotes that were `unconfirmed` by `host-not-in-namespace` are now `third-party`. The entry's own server,
 `com.insightfulpipe/mcp` at `main.insightfulmcp.com`, passes C and stays `unconfirmed` by
@@ -384,7 +387,8 @@ segment (`prefix`) and the matching of an own account is as strict as for `@` (D
 account): the prefix is one more exact segment, and a URL that is not plainly `/s/<own account>` is
 an account's. Only `yomitasu-jp`, the service's own site, is listed as Yomitasu's: the operating
 company's and the developer's sites are registered like any customer's, and a missing own account
-only leaves a server `unconfirmed`.
+only leaves a server `unconfirmed`. `unconfirmed` therefore says no more than that: the server
+may be the customer's own, or, for the operating company's sites, a customer's like any other.
 
 Judged on the inputs of the run that published the feed of 2026-12-09T06:09:50Z (run 48240865238,
 spec `0.19-draft`, 61,472 servers, 63,017 remotes; the archive's public form, which reproduces
@@ -1196,7 +1200,7 @@ against a closed list needs the new value.
 Declaring a segment before the account of a path-account platform (spec `0.20-draft`, which follows
 `0.19-draft`) added the optional entry field `prefix` to the overlay, outside the feed, and changed
 values: the remotes of `jp.yomitasu` that are not its own are `unconfirmed` (`platform-account`)
-instead of `first-party`, and have no `relativeTo`. The four integrators it lists as well change
+instead of `first-party`, and have no `relativeTo`. The three integrators it lists as well change
 `first-party` or `unconfirmed` remotes to `third-party`. `schemaVersion` stays 3.
 
 Counting accounts named in the path (spec `0.17-draft`) changed values, not fields: such remotes
