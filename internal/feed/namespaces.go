@@ -8,9 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/net/publicsuffix"
-
 	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/overlay"
 )
 
 // NamespaceMinServers is how many active servers put a namespace on the review list (SPEC.md,
@@ -57,17 +56,14 @@ type NamedAfterOthers struct {
 }
 
 // ownLabel is the label of a namespace's registrable domain ("cotlet" for dev.cotlet), in letters
-// and digits only; "" when the namespace has none.
-func ownLabel(ns string) string {
-	labels := strings.Split(ns, ".")
-	slices.Reverse(labels)
-	d := strings.Join(labels, ".")
-	r, err := publicsuffix.EffectiveTLDPlusOne(d)
-	if err != nil {
-		return ""
-	}
-	suffix, _ := publicsuffix.PublicSuffix(d)
-	return alnum(strings.TrimSuffix(r, "."+suffix))
+// and digits only, as the judge reads the domain: a shared platform of the overlay counts as a
+// suffix, so site.chatgpt.alice gives the account, "alice". "" when the namespace has no
+// registrable domain.
+func ownLabel(ov *overlay.Overlay, ns string) string {
+	d, _ := judge.NamespaceDomain(ns + "/")
+	reg := judge.Registrable(ov, d)
+	label, _, _ := strings.Cut(reg, ".")
+	return alnum(label)
 }
 
 // alnum keeps the letters and digits of s, lower case, so that "Cot-Let" and "cot_let" are one.
@@ -116,7 +112,7 @@ func accountSegment(segments []string) (marker, account string) {
 // NamespaceReviews returns the namespaces with at least NamespaceMinServers active servers, the
 // most servers first. io.github.* namespaces are accounts already and bind no host, so they are left
 // out. It proposes only: no tier or fact depends on it.
-func NamespaceReviews(servers []Server) []NamespaceReview {
+func NamespaceReviews(servers []Server, ov *overlay.Overlay) []NamespaceReview {
 	type seen struct {
 		servers, remotes int
 		tiers, hosts     map[string]int
@@ -141,7 +137,7 @@ func NamespaceReviews(servers []Server) []NamespaceReview {
 		if c == nil {
 			c = &seen{tiers: map[string]int{}, hosts: map[string]int{}, first: map[string]bool{},
 				paths: map[string]*AccountPath{}, accounts: map[string]map[string]bool{}}
-			if c.label = ownLabel(ns); c.label != "" {
+			if c.label = ownLabel(ov, ns); c.label != "" {
 				c.by = byOperatorRe(c.label)
 			}
 			byNS[ns] = c
@@ -156,7 +152,7 @@ func NamespaceReviews(servers []Server) []NamespaceReview {
 			}
 			if !strings.Contains(alnum(server), c.label) && !strings.Contains(alnum(title), c.label) {
 				c.others.Servers++
-				if sample := name + ": " + s.Server.Title; c.others.Sample == "" || sample < c.others.Sample {
+				if sample := s.Server.Name + ": " + s.Server.Title; c.others.Sample == "" || sample < c.others.Sample {
 					c.others.Sample = sample
 				}
 			}

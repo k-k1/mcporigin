@@ -83,3 +83,29 @@ func TestIntegratorReason(t *testing.T) {
 		t.Errorf("reasons %q, want %q", got.Reasons, want)
 	}
 }
+
+// The order C reports in (SPEC.md, C): an organisation's brand term, then its website, then the
+// integrator; what is still C pass for an integrator's own server follows the other facts.
+func TestIntegratorPrecedence(t *testing.T) {
+	ov := loadOverlay(t)
+	const useful = "https://15five.usefulapi.io/mcp"
+	for _, c := range []struct {
+		what, name, title, site, status, url string
+		tier, why                            string
+		cResult, match, org, integrator      string
+	}{
+		{"brand term first", "dev.cotlet/notion", "Notion MCP Server and API by Cotlet", "", "active", "https://cotlet.dev/mcp/v1/notion", TierThirdParty, "", Fail, "term", "notion", ""},
+		{"website before the integrator", "io.usefulapi/x", "X MCP by usefulapi", "https://www.notion.com/product", "active", useful, TierThirdParty, "", Fail, "websiteUrl", "notion", ""},
+		{"integrator", "io.usefulapi/15five", "15Five MCP by usefulapi", "https://usefulapi.io/15five/", "active", useful, TierThirdParty, "", Fail, "integrator", "", "usefulapi"},
+		{"deleted", "io.usefulapi/15five", "", "", "deleted", useful, TierWarning, "", Fail, "integrator", "", "usefulapi"},
+		// The own server on a host outside its namespace: C passes, H fails.
+		{"own server elsewhere", "dev.cotlet/cotlet", "Cotlet", "", "active", "https://cotlet.example.net/mcp", TierUnconfirmed, UnconfirmedHost, Pass, "", "", ""},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Title: c.title, WebsiteURL: c.site, Status: c.status},
+			registry.Remote{Type: "streamable-http", URL: c.url}, ov, open, nil)
+		f := got.Facts.C
+		if got.Tier != c.tier || got.UnconfirmedBy != c.why || f.Result != c.cResult || f.Match != c.match || f.Organisation != c.org || f.Integrator != c.integrator {
+			t.Errorf("%s: %s by %q, C %+v; want %s %q, C %s %q %q %q", c.what, got.Tier, got.UnconfirmedBy, f, c.tier, c.why, c.cResult, c.match, c.org, c.integrator)
+		}
+	}
+}

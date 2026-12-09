@@ -27,7 +27,7 @@ func TestNamespaceReviews(t *testing.T) {
 		platformEntry("com.example/slash", "active", "https://b.example.com/u%2F42"),
 		platformEntry("com.example/old", "deprecated", "https://c.example.com/u/1/mcp"),
 	)
-	got := NamespaceReviews(Build(es, ov, nil))
+	got := NamespaceReviews(Build(es, ov, nil), ov)
 	want := []NamespaceReview{{
 		Namespace: "com.example", Servers: n + 2, Remotes: n + 4,
 		Tiers: map[string]int{"unconfirmed": n + 4},
@@ -38,8 +38,8 @@ func TestNamespaceReviews(t *testing.T) {
 			{Marker: "@", Remotes: n, Accounts: 3, Sample: "https://api.example.com/@User0/s/mcp"},
 			{Marker: "/u/", Remotes: 1, Accounts: 1, Sample: "https://b.example.com/u/42/mcp"},
 		},
-		// None of them carries "example" in its name; the sample is the first by name.
-		NamedAfterOthers: NamedAfterOthers{Servers: n + 2, Sample: "com.example/extra: "},
+		// None of them carries "example" in its name; the sample is the first by name, as written.
+		NamedAfterOthers: NamedAfterOthers{Servers: n + 2, Sample: "COM.Example/extra: "},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -68,7 +68,7 @@ func TestNamespaceReviewNamedAfterOthers(t *testing.T) {
 	// One word credited to another label is not the operator.
 	add("com.mine/other", "Thing by Someone")
 	by := map[string]NamedAfterOthers{}
-	for _, r := range NamespaceReviews(Build(es, ov, nil)) {
+	for _, r := range NamespaceReviews(Build(es, ov, nil), ov) {
 		by[r.Namespace] = r.NamedAfterOthers
 	}
 	n := NamespaceMinServers
@@ -80,18 +80,23 @@ func TestNamespaceReviewNamedAfterOthers(t *testing.T) {
 		// "by usefulapi" sits mid-title: no operator credit, and the label is in the title.
 		"io.usefulapi": {},
 	} {
-		if got := by[ns]; got != want {
-			t.Errorf("%s: got %+v, want %+v", ns, got, want)
+		got, ok := by[ns]
+		if !ok || got != want {
+			t.Errorf("%s: listed %v, got %+v, want %+v", ns, ok, got, want)
 		}
 	}
 }
 
 func TestOwnLabel(t *testing.T) {
+	ov := loadOverlay(t)
 	for ns, want := range map[string]string{
 		"dev.cotlet": "cotlet", "com.figma.mcp": "figma", "uk.co.example": "example", "io.usefulapi": "usefulapi",
 		"com.a2a-wire": "a2awire", "com": "", "": "",
+		// The overlay lists chatgpt.site as a shared platform, which counts as a suffix: the account
+		// is the label, not the platform.
+		"site.chatgpt.alice": "alice", "site.chatgpt": "", "app.vercel.bob": "bob",
 	} {
-		if got := ownLabel(ns); got != want {
+		if got := ownLabel(ov, ns); got != want {
 			t.Errorf("ownLabel(%q) = %q, want %q", ns, got, want)
 		}
 	}

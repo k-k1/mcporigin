@@ -1023,8 +1023,8 @@
       "evidence": [
         {
           "date": "2026-12-09",
-          "note": "490 of the 491 active servers of dev.cotlet in the feed of 2026-12-08T21:28:29Z are titled \"<service> MCP Server and API by Cotlet\" and named after the service (123formbuilder, absorb-lms, accelo, ...); the one named after the publisher is dev.cotlet/cotlet, titled \"Cotlet\".",
-          "url": "https://mcporigin.dev/v0/catalog/0.json"
+          "note": "Counted in the feed published 2026-12-08T21:28:29Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 490 of the 491 active servers of dev.cotlet are titled \"<service> MCP Server and API by Cotlet\" and named after the service (123formbuilder, absorb-lms, accelo, ...); the one named after the publisher is dev.cotlet/cotlet, titled \"Cotlet\". The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=dev.cotlet%2F123formbuilder"
         },
         {
           "date": "2026-12-09",
@@ -1040,8 +1040,8 @@
       "evidence": [
         {
           "date": "2026-12-09",
-          "note": "All 1,910 active servers of io.usefulapi in the feed of 2026-12-08T21:28:29Z are titled \"<service> MCP by usefulapi\" and named after the service (15five, 17track, 1crm, ...); none is named after the publisher.",
-          "url": "https://mcporigin.dev/v0/catalog/0.json"
+          "note": "Counted in the feed published 2026-12-08T21:28:29Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): all 1,910 active servers of io.usefulapi are titled \"<service> MCP by usefulapi\" and named after the service (15five, 17track, 1crm, ...); none is named after the publisher. The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=io.usefulapi%2F15five"
         },
         {
           "date": "2026-12-09",

@@ -121,7 +121,7 @@ func runPublish(args []string) error {
 		fmt.Fprintf(os.Stderr, "publish: %d shared platform candidates in %s\n", len(plats), *platPath)
 	}
 	// For a reviewer too, on the same terms.
-	reviews := feed.NamespaceReviews(servers)
+	reviews := feed.NamespaceReviews(servers, ov)
 	if err := writeJSON(*nsPath, reviews); err != nil {
 		fmt.Fprintf(os.Stderr, "publish: warning: namespace review not written: %v\n", err)
 	} else {
