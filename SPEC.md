@@ -1064,8 +1064,35 @@ specVersion, overlayCommit}`), and:
 A run of the workflow archives only on the default branch and only while the repository variable
 `ARCHIVE_ENABLED` is `true`; until then it says that it does not. While it is `true`, a missing
 credential or a failed upload fails the run before the deploy, so that nothing is published whose
-inputs are not kept, and the workflow artifact no longer holds the unredacted inputs. Nothing is
-removed by age.
+inputs are not kept. Nothing is removed by age.
+
+**Where the raw form may be.** The raw form is what the Registry holds, and the readings' own URLs
+and error texts; some of those URLs hold tokens, which Redaction does not repeat. The repository is
+public, and so are its workflow artifacts (anyone signed in can download them) and its Actions cache
+(a workflow of a pull request from a fork can restore the base branch's). So:
+
+- It may exist in the memory and the working directory of a run, which is deleted with it; in the
+  private bucket of the archive, encrypted; and in the Actions cache, only encrypted with the same
+  key and the same AES-256-GCM (`mcporigin cache seal`, `cache open`), never in the clear.
+- It may not exist in a workflow artifact, whatever `ARCHIVE_ENABLED` says: not the Registry
+  snapshot (`registry.json`), the judge's per-server results (`origin.json`) or the readings
+  (`readings.json`), in any compression. An artifact holds what is published (`public`, `dist`,
+  `history.json`) or what is derived from it after Redaction (`summary.json`, the candidate and
+  review lists). A test of the workflow fails when an artifact path names a raw file.
+- The cache of the readings is saved only by a run that has the key, which is a run of the default
+  branch (compared exactly, by a step that has no secret) started on a schedule or by hand, and
+  only after its own seal succeeded: a file the restore left is not saved again. A run without the
+  key (a fork's, another branch's, a branch whose name differs only in case) saves none. An entry
+  that cannot be opened (not encrypted, another key, damaged) is reported and not used, and the
+  run starts with no readings: they are taken again on the schedule of Readings, with the same
+  limits per host.
+- One exception, once: when no sealed entry could be restored (there is none, or its download
+  failed), a run whose key is set and valid (the cache step says so, before it looks at any file;
+  the gate only says the branch and the event fit) restores the readings of the cache the workflow
+  kept before, which held them in the clear, checks them, and saves them sealed. A sealed entry that
+  was restored but cannot be opened does not lead to it: the run starts with no readings. A run
+  whose key is missing or invalid never restores them, and never saves one in the clear. Once a
+  sealed entry is saved, the owner deletes the former ones (README, Archive).
 
 ### Versions
 

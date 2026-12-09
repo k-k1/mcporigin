@@ -39,17 +39,64 @@ jobs:
       # Reproducible: rejudge tells a change of the code by the program's own hash.
       - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
 
-      # The readings are the state: rebuilding them from nothing takes days of daily runs.
+      # The one place that decides whether this run may hold the raw key: the default branch, exactly
+      # (an expression's == ignores case, so a branch named Main would pass it), started by the
+      # schedule or by hand. It has no secret. Every step that is given ARCHIVE_RAW_KEY, or the
+      # deploy secrets, runs only when it says true (cmd/mcporigin/workflow_test.go checks that).
+      - name: Raw key gate
+        id: gate
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] && { [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; }; then
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=false" >> "$GITHUB_OUTPUT"
+            echo "Not the default branch on a schedule or by hand: no raw key, no readings cache is saved."
+          fi
+
+      # The readings are the state: rebuilding them from nothing takes days of daily runs. They hold
+      # the Registry's URLs as they are, and the cache of a public repository can be restored by a
+      # workflow of a pull request from a fork, so it keeps them encrypted only: `cache seal` with
+      # ARCHIVE_RAW_KEY, the archive's own AES-256-GCM (SPEC.md, Archive, Where the raw form may be).
+      # The key is only given to a run of the default branch, as for the archive; a run without it
+      # saves no cache and starts from the readings it can open.
       # A re-run keeps run_id, so the key names the attempt: an existing entry cannot be saved over.
       # The restore key must be one nothing has saved yet. A key is also matched as a prefix, before
-      # restore-keys, so readings-<run_id> would give a re-run of an older run that run's own state
+      # restore-keys, so a key of the run would give a re-run of an older run that run's own state
       # instead of the newest, and this run would then save it as the newest.
+      # The prefix does not start with `readings-`, the former cache's, which held the readings in
+      # the clear: that one is never matched here.
       - name: Restore readings
+        id: restore-readings
+        uses: actions/cache/restore@v4
+        with:
+          path: data/readings.sealed
+          key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sealed-readings-
+      # Never fails the run: an entry that cannot be opened (another key, damaged, not sealed) is
+      # reported and left out, and the run starts from no readings. Without the key it is skipped.
+      - name: Open the cached readings
+        id: open-cache
+        if: steps.gate.outputs.key == 'true'
+        env:
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+        run: ./mcporigin cache open
+      # Only the first time, when no sealed entry could be restored and the run has a valid key
+      # (the open step says so; the gate only says the branch and the event fit): the readings come
+      # from the former cache (unsealed), are vetted, and saved back sealed. A sealed entry that
+      # was restored but cannot be opened is not a reason to take it: the run starts empty.
+      - name: Restore readings of the former cache
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
         uses: actions/cache/restore@v4
         with:
           path: data/readings.json
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: readings-
+      - name: Vet the former cache
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
+        run: ./mcporigin cache check
 
       - run: ./mcporigin sync
       # An input reaches the shell as a variable, never as part of the script.
@@ -106,9 +153,7 @@ jobs:
       # gets the secrets or writes to the archive. The bucket names are in the program.
       - name: Archive the inputs
         if: >-
-          vars.ARCHIVE_ENABLED == 'true' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
         env:
           ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
           ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -125,9 +170,7 @@ jobs:
       - name: Rejudge the archive
         id: rejudge
         if: >-
-          vars.ARCHIVE_ENABLED == 'true' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
         continue-on-error: true
         timeout-minutes: 25
         env:
@@ -154,16 +197,24 @@ jobs:
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
 
+      # Its own step, so that no failure here stops the deploy: without the cache the next run only
+      # starts from the readings it has. It says so in its output only when the sealed file was
+      # written whole; a file left by the restore is no reason to save.
+      - name: Seal readings
+        id: seal
+        if: always() && steps.gate.outputs.key == 'true' && hashFiles('data/readings.json') != ''
+        continue-on-error: true
+        env:
+          ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
+        run: ./mcporigin cache seal
       - name: Save readings
-        if: always() && hashFiles('data/readings.json') != ''
+        if: always() && steps.seal.outputs.sealed == 'true'
         uses: actions/cache/save@v4
         with:
-          path: data/readings.json
-          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/readings.sealed
+          key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
-        env:
-          ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -183,11 +234,9 @@ jobs:
               p = json.load(open("public/v0/shortlist.json"))["prominence"]
               print(f"\nShortlist: {sl['servers']} servers, {sl['remotes']} remotes ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']}).")
           PY
-          # These hold the Registry's URLs unredacted, and anyone signed in can download an
-          # artifact: once the private archive keeps the inputs, the artifact has none of them.
-          if [ "$ARCHIVE_ENABLED" != "true" ]; then
-            gzip -k data/registry.json data/origin.json data/readings.json
-          fi
+          # The artifact holds what is published or derived from it, never the raw files (data/registry.json,
+          # data/origin.json, data/readings.json): anyone signed in can download an artifact of a public
+          # repository. The private archive keeps the inputs. cmd/mcporigin/workflow_test.go checks the list below.
           tar -czf data/public.tar.gz public
           tar -czf data/dist.tar.gz dist
           du -sh public dist data/public.tar.gz data/dist.tar.gz >&2
@@ -257,9 +306,6 @@ jobs:
         with:
           name: data-${{ github.run_attempt }}
           path: |
-            data/registry.json.gz
-            data/origin.json.gz
-            data/readings.json.gz
             data/summary.json
             data/overlay-candidates.json
             data/platform-candidates.json
@@ -278,8 +324,7 @@ jobs:
       # so the step's environment carries it and the script skips without it.
       - name: Deploy to Cloudflare Pages
         if: >-
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          steps.gate.outputs.key == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

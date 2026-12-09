@@ -40,10 +40,10 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms, where other people get names or paths |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `site` (combine `site/` and `public/` into `dist/`) |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
-| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the data, the built feed and the deploy directory |
+| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the summary, the review lists, the built feed and the deploy directory, never the raw Registry snapshot or readings (`SPEC.md`, Archive) |
 
 ## The feed
 
@@ -183,8 +183,8 @@ without need: it serves an older series or none, and the next run carries that o
 the next run:
 
 - roll the project forward to the latest deployment whose `v0/history.json` has the whole series; or,
-  if there is none, download the `data-<attempt>` artifact of the last good run (kept 14 days),
-  unpack `dist.tar.gz`, replace `dist/v0/history.json` with the newest good copy (the
+  if there is none, download the `data-<attempt>` artifact of the last good run (kept 14 days;
+  it has no raw inputs, which the private archive keeps), unpack `dist.tar.gz`, replace `dist/v0/history.json` with the newest good copy (the
   `history-<attempt>` artifacts are kept 90 days) and run, from the repository root,
   `npx wrangler@4 pages deploy dist --project-name mcporigin --branch main`.
 
@@ -226,6 +226,21 @@ stored data is encrypted with: **never change it**. A run with another key is re
 written; put the old key back. Nothing re-encrypts an archive, so a lost key means starting a new one:
 empty the raw bucket, set a new key and start the workflow with `allow_missing` (the recomputed
 series then begins again).
+
+The same key seals the readings the Actions cache keeps between runs (`cache seal`), because they
+hold the Registry's URLs as they are and a fork's pull request can restore the cache. Without the
+key (a fork, or before the archive is set up) no readings are cached, and every run takes them again
+from nothing, so set `ARCHIVE_RAW_KEY` for the daily run to keep its schedule. A changed key only
+makes the next run say that the cached readings cannot be opened and start without them.
+
+**Moving to the sealed cache.** The first run of the default branch that has the key after this
+change restores the former, unsealed cache once (`readings-*`) and saves the readings sealed
+(`sealed-readings-*`). Check that run's "Save readings" step, then, as the owner, delete the former
+entries, which hold the readings in the clear: `gh cache list --key readings-` and
+`gh cache delete <id>` for each whose key starts with `readings-` (not `sealed-readings-`). The
+workflow cannot do it (`contents: read`). Until then they expire after 7 days unused, and a run
+without the key never restores them. Start a **new** run after the change is merged: a re-run of an
+older run uses that run's own commit and workflow, which saves the readings in the clear again.
 
 The program names the two buckets itself. From then on a missing secret or a failed upload fails the
 run before the deploy; **do not re-run** such a run (a re-run whose inputs are already stored is

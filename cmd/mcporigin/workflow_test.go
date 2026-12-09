@@ -1,0 +1,188 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+// The workflow is read as YAML, and what it may upload or cache is a list, not a pattern: a path
+// that is not on it (a directory, a glob, an expression, a raw file) fails, so adding one takes a
+// change here, which a reviewer sees. Anyone signed in can download an artifact of a public
+// repository, and a fork's pull request can restore the cache (SPEC.md, Archive, Where the raw form
+// may be).
+var (
+	// What an artifact may hold: published files and what is derived from them after Redaction.
+	artifactPaths = []string{
+		"public/v0/history.json", "data/summary.json", "data/overlay-candidates.json",
+		"data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
+	}
+	// What the cache may save: the sealed readings, and the prominence list (public data).
+	cacheSavePaths = []string{"data/readings.sealed", "data/prominence.json"}
+	// What it may restore: the same, and the readings of the former cache, which are vetted and
+	// saved back sealed, never saved as they are.
+	cacheRestorePaths = []string{"data/readings.sealed", "data/prominence.json", "data/readings.json"}
+	// The actions the workflow may use. Another one (an upload or a cache of another kind, a local
+	// action) could carry a path this test does not read: add it here, with its paths above, in
+	// the same change.
+	allowedActions = []string{
+		"actions/checkout", "actions/setup-go", "actions/setup-node", "actions/upload-artifact",
+		"actions/cache/restore", "actions/cache/save",
+	}
+)
+
+type wfStep struct {
+	Name string            `yaml:"name"`
+	ID   string            `yaml:"id"`
+	If   string            `yaml:"if"`
+	Uses string            `yaml:"uses"`
+	With map[string]string `yaml:"with"`
+	Env  map[string]string `yaml:"env"`
+}
+
+func workflowSteps(t *testing.T) []wfStep {
+	t.Helper()
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Env   map[string]string `yaml:"env"`
+			Steps []wfStep          `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var steps []wfStep
+	for name, j := range wf.Jobs {
+		if _, ok := j.Env["ARCHIVE_RAW_KEY"]; ok {
+			t.Errorf("job %s has the raw key in its environment: give it to the steps that need it", name)
+		}
+		steps = append(steps, j.Steps...)
+	}
+	if len(steps) == 0 {
+		t.Fatal("no steps were read from the workflow")
+	}
+	return steps
+}
+
+// paths are the lines of a `path:` input, as the action reads them.
+func paths(s wfStep) []string {
+	var out []string
+	for l := range strings.SplitSeq(s.With["path"], "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func TestWorkflowUsesOnlyActionsThisTestReads(t *testing.T) {
+	for _, s := range workflowSteps(t) {
+		if s.Uses == "" {
+			continue
+		}
+		name, _, _ := strings.Cut(s.Uses, "@")
+		if !slices.Contains(allowedActions, name) {
+			t.Errorf("step %q uses %q, which workflow_test.go does not read the paths of", s.Name, s.Uses)
+		}
+	}
+}
+
+func TestWorkflowUploadsOnlyPublishedAndDerivedFiles(t *testing.T) {
+	n := 0
+	for _, s := range workflowSteps(t) {
+		if !strings.HasPrefix(s.Uses, "actions/upload-artifact@") {
+			continue
+		}
+		n++
+		if len(paths(s)) == 0 {
+			t.Errorf("artifact step %q has no path", s.Name)
+		}
+		for _, p := range paths(s) {
+			if !slices.Contains(artifactPaths, p) {
+				t.Errorf("artifact path %q is not on the list of published or derived files", p)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no upload-artifact step was found")
+	}
+}
+
+func TestWorkflowCachesTheReadingsSealedOnly(t *testing.T) {
+	saved := map[string]bool{}
+	for _, s := range workflowSteps(t) {
+		var allowed []string
+		switch {
+		case strings.HasPrefix(s.Uses, "actions/cache/save@"):
+			allowed = cacheSavePaths
+		case strings.HasPrefix(s.Uses, "actions/cache/restore@"):
+			allowed = cacheRestorePaths
+		default:
+			continue
+		}
+		for _, p := range paths(s) {
+			if !slices.Contains(allowed, p) {
+				t.Errorf("step %q: cache path %q is not allowed", s.Name, p)
+			}
+			if strings.HasPrefix(s.Uses, "actions/cache/save@") {
+				saved[p] = true
+			}
+		}
+	}
+	if !saved["data/readings.sealed"] {
+		t.Error("no step saves data/readings.sealed")
+	}
+}
+
+// Every step that is given the raw key runs only after the gate, whose test is exact.
+func TestWorkflowGivesTheKeyOnlyBehindTheGate(t *testing.T) {
+	keyed := 0
+	for _, s := range workflowSteps(t) {
+		if _, ok := s.Env["ARCHIVE_RAW_KEY"]; !ok {
+			continue
+		}
+		keyed++
+		if !strings.Contains(s.If, "steps.gate.outputs.key == 'true'") {
+			t.Errorf("step %q has the raw key but does not wait for the gate", s.Name)
+		}
+		if strings.Contains(s.If, "github.ref") {
+			t.Errorf("step %q compares the ref itself: an expression ignores case", s.Name)
+		}
+	}
+	if keyed == 0 {
+		t.Fatal("no step has the raw key: the test reads the workflow wrongly")
+	}
+	// The save follows this run's own seal.
+	for _, s := range workflowSteps(t) {
+		if strings.HasPrefix(s.Uses, "actions/cache/save@") && strings.Contains(strings.Join(paths(s), " "), "readings.sealed") &&
+			!strings.Contains(s.If, "steps.seal.outputs.sealed == 'true'") {
+			t.Errorf("step %q saves the sealed readings without the seal step's word", s.Name)
+		}
+	}
+}
+
+// The former cache holds the readings in the clear: only a run whose key the cache step found valid
+// may restore or adopt them, so a gate that is true, which does not know the secret, is not enough.
+func TestWorkflowRestoresTheFormerCacheOnlyWithAValidKey(t *testing.T) {
+	n := 0
+	for _, s := range workflowSteps(t) {
+		restores := strings.HasPrefix(s.Uses, "actions/cache/restore@") && slices.Contains(paths(s), "data/readings.json")
+		if !restores && !strings.Contains(s.Name, "former cache") {
+			continue
+		}
+		n++
+		if !strings.Contains(s.If, "steps.open-cache.outputs.key == 'valid'") {
+			t.Errorf("step %q handles the former cache without a valid key", s.Name)
+		}
+	}
+	if n < 2 {
+		t.Errorf("found %d steps for the former cache, want its restore and its vetting", n)
+	}
+}
