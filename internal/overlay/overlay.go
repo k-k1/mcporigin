@@ -144,13 +144,15 @@ func checkExplicitPrefix(b []byte) error {
 		return err
 	}
 	for _, p := range raw.SharedPlatforms {
-		v, ok := p["prefix"]
-		if !ok {
-			continue
-		}
-		var s string
-		if err := json.Unmarshal(v, &s); err != nil || s == "" || string(v) == "null" {
-			return fmt.Errorf("shared platform %s: prefix is not a non-empty string", string(p["id"]))
+		for k, v := range p {
+			// The struct decoder reads a field name in any case, the schema only the exact one.
+			if !strings.EqualFold(k, "prefix") {
+				continue
+			}
+			var s string
+			if k != "prefix" || json.Unmarshal(v, &s) != nil || s == "" || string(v) == "null" {
+				return fmt.Errorf("shared platform %s: %q is not a prefix written as a non-empty string", string(p["id"]), k)
+			}
 		}
 	}
 	return nil
