@@ -1152,6 +1152,30 @@
           "url": "https://mcps.wondel.ai/servers/airbnb/"
         }
       ]
+    },
+    {
+      "id": "sprites",
+      "name": "Sprites",
+      "namespace": "ai.sprites",
+      "own": [
+        "ads",
+        "ai-visibility",
+        "competitor-research",
+        "marketing",
+        "seo"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-09",
+          "note": "Counted in the feed published 2026-12-09T06:42:56Z (the catalog parts are replaced with every publication, so the count cannot be re-read at a fixed address): 20 of the 25 active servers of ai.sprites are named after another company's product and titled \"<service> by Sprites\" or \"<service> (Sprites)\" (Attio, Apple Ads, Framer, GoHighLevel, Google Ads, Google Analytics 4, HubSpot, LinkedIn Ads, Meta Ads, Microsoft Ads, Pipedrive, PostHog, Reddit Ads, Salesforce, Shopify, TikTok Ads, Webflow, WordPress, ...), all at https://mcp.sprites.ai/mcp. The five that name Sprites' own features are ads (\"Sprites Ads\"), marketing (\"Sprites Marketing\"), ai-visibility, competitor-research and seo (\"<feature> by Sprites\"), which is what own lists. The URL is one such server's page, not a dated copy.",
+          "url": "https://mcporigin.dev/server/?name=ai.sprites%2Fattio"
+        },
+        {
+          "date": "2026-12-09",
+          "note": "Sprites' own page for its Attio server separates it from the service's own: \"Attio hosts its own MCP server at mcp.attio.com/mcp\" is listed as \"Official Attio MCP\", against \"Sprites MCP\" at mcp.sprites.ai/mcp, which reads the customer's Attio workspace beside Google Ads, Meta and LinkedIn and is read-only on the Attio side. The home page describes one product, an AI ads agent that runs the customer's ad, analytics and CRM accounts \"through the official partner APIs\".",
+          "url": "https://www.sprites.ai/mcp/attio"
+        }
+      ]
     }
   ]
 }

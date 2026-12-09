@@ -110,7 +110,7 @@ func TestIntegratorPrecedence(t *testing.T) {
 	}
 }
 
-// The integrators the repository's overlay lists besides Cotlet and UsefulAPI (issue #98): their
+// The integrators the repository's overlay lists besides Cotlet and UsefulAPI (issues #98 and #101): their
 // wrappers are third-party, their own servers keep the usual rules, and a host outside the
 // namespace (insightfulmcp.com) does not stop C failing. match and integrator are C's, always
 // compared: "" is a C that does not fail.
@@ -134,6 +134,15 @@ func TestListedIntegrators(t *testing.T) {
 		{"universalmcp own name with a separator", "app.universalmcp/h-ub", "Universal MCP", "https://api.universalmcp.app/mcp/hub", open, TierThirdParty, "", "", "integrator", "universalmcp"},
 		{"wondel wrapper", "ai.wondel/nbp", "NBP MCP", "https://mcp.wondel.ai/nbp/mcp", open, TierThirdParty, "", "", "integrator", "wondel"},
 		{"wondel own server", "ai.wondel/mcp", "Wondel.ai MCP servers", "https://mcp.wondel.ai/mcp", open, TierFirstParty, "", "wondel.ai", "", ""},
+		{"sprites wrapper", "ai.sprites/attio", "Attio by Sprites", "https://mcp.sprites.ai/mcp", open, TierThirdParty, "", "", "integrator", "sprites"},
+		{"sprites wrapper, titled in brackets", "ai.sprites/pipedrive", "Pipedrive (Sprites)", "https://mcp.sprites.ai/mcp", open, TierThirdParty, "", "", "integrator", "sprites"},
+		{"sprites own server", "ai.sprites/ads", "Sprites Ads", "https://mcp.sprites.ai/mcp", open, TierFirstParty, "", "sprites.ai", "", ""},
+		{"sprites own feature", "ai.sprites/seo", "SEO by Sprites", "https://mcp.sprites.ai/mcp", open, TierFirstParty, "", "sprites.ai", "", ""},
+		{"sprites own name in another case", "ai.sprites/Ads", "Sprites Ads", "https://mcp.sprites.ai/mcp", open, TierThirdParty, "", "", "integrator", "sprites"},
+		// hasdata, aisa and agentapigate are no integrators: their titles carry the operator's own brand.
+		{"hasdata", "com.hasdata/zillow", "HasData Zillow", "https://mcp.hasdata.com/mcp", open, TierFirstParty, "", "hasdata.com", "", ""},
+		{"aisa", "one.aisa/apollo", "AIsa Apollo", "https://mcp.aisa.one/apollo/mcp", open, TierFirstParty, "", "aisa.one", "", ""},
+		{"agentapigate", "ai.agentapigate/domain-whois", "AgentAPIGate — Domain WHOIS, RDAP, DNS & SSL Lookup API", "https://mcp.agentapigate.ai/mcp", open, TierFirstParty, "", "agentapigate.ai", "", ""},
 		// An organisation's brand term is reported first, as before the integrator was listed.
 		{"wondel wrapper of a brand", "ai.wondel/notion", "Notion MCP", "https://mcp.wondel.ai/notion/mcp", open, TierThirdParty, "", "", "term", ""},
 		// jojapi is no integrator: its servers are other publishers' APIs.

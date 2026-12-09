@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.20-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.21-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -226,6 +226,20 @@ unchanged. The 14 remotes of the three that already failed C for an organisation
 `unconfirmed` (see below). `com.jojapi`, a marketplace on which independent publishers register their
 APIs and which serves each one as a server of its own, is not listed: the servers are the publishers'
 APIs, not wrappers the operator made, and a path-account form for it is left to its own issue.
+
+One more is listed (decision 2026-12-09, issue #101): `ai.sprites` (`own`: `ads`, `ai-visibility`,
+`competitor-research`, `marketing`, `seo`, the five servers that name Sprites' own features). Its other 20
+servers are named after other companies' products and titled "<service> by Sprites" or "<service> (Sprites)",
+all at one endpoint, and Sprites' own page says that the service's official server is a different one. Judged on the inputs of
+the run that published the feed of 2026-12-09T06:42:56Z (run 48245293350, spec `0.20-draft`, 61,491 servers, 63,036
+remotes), 16 remotes change from `first-party` to `third-party` (C fails with `match` `integrator`; the other 4
+already failed C for an organisation's brand term and keep `term`): `first-party` goes from 28,978 to 28,962 and
+`third-party` from 3,542 to 3,558; `unconfirmed` (27,710) and `warning` (2,806) are unchanged. No remote of an
+overlay organisation changes. Not listed, though reviewed: `com.hasdata` and `one.aisa`, whose titles lead with the
+operator's own brand ("HasData Zillow", "AIsa Apollo"), so that no reader takes them for the service's own server;
+and `ai.agentapigate` with `ai.agentapihub`, two namespaces of one operator (`agentapihub.ai` answers 301 to
+`agentapigate.ai`, and the servers of both are the same remotes at `mcp.agentapigate.ai/mcp`), whose titles carry
+its brand and whose names describe data categories.
 
 A wrapper whose host is outside its namespace's domain fails C all the same, and so is `third-party`:
 `com.insightfulpipe`'s servers run on `<service>.insightfulmcp.com`, a domain of the publisher's, not
@@ -1202,6 +1216,9 @@ Declaring a segment before the account of a path-account platform (spec `0.20-dr
 values: the remotes of `jp.yomitasu` that are not its own are `unconfirmed` (`platform-account`)
 instead of `first-party`, and have no `relativeTo`. The three integrators it lists as well change
 `first-party` or `unconfirmed` remotes to `third-party`. `schemaVersion` stays 3.
+
+Listing `ai.sprites` as an integrator (spec `0.21-draft`, which follows `0.20-draft`) changed values, not fields:
+16 of its remotes are `third-party` instead of `first-party` and have no `relativeTo`. `schemaVersion` stays 3.
 
 Counting accounts named in the path (spec `0.17-draft`) changed values, not fields: such remotes
 are `unconfirmed` (`platform-account`) and have no `relativeTo`. `schemaVersion` stays 3.
