@@ -133,9 +133,9 @@ jobs:
       - run: ./mcporigin history --recovered history/recovered.json
       # The backfill (SPEC.md, History: backfill). Where the run has the raw key and the archive is on,
       # it is made again from the versions snapshot of the raw archive under this run's rules and
-      # overlay, in seconds, and replaces the committed file; the committed file is the fallback and
+      # overlay, in about a minute, and replaces the committed file; the committed file is the fallback and
       # what a run without the key (a fork, another branch) publishes. This step has the raw bucket's
-      # credentials and the key and nothing of the public bucket's, and writes only into public/.
+      # credentials and the key and nothing of the public bucket's, and writes public/v0/history-backfill.json and nothing else of public/.
       - run: cp history/backfill.json public/v0/history-backfill.json
       - name: Backfill from the snapshot
         id: backfill
@@ -148,11 +148,12 @@ jobs:
           ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
           ARCHIVE_RAW_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_RAW_ACCESS_KEY_ID }}
           ARCHIVE_RAW_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_RAW_SECRET_ACCESS_KEY }}
-        # Made outside public/, and put in place only when it is whole: a step cut off by its timeout
-        # leaves nothing in public/ for the tarball and the site to pick up.
+        # Made in data/ (not public, on the same filesystem), and put in place by a rename, which
+        # replaces the committed copy whole or not at all: a step cut off by its timeout, or a failed
+        # write, leaves the committed file and nothing partial in public/ for the tarball and the site.
         run: |
-          ./mcporigin backfill --archive --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/history-backfill.json"
-          cp "$RUNNER_TEMP/history-backfill.json" public/v0/history-backfill.json
+          ./mcporigin backfill --archive --commit "$GITHUB_SHA" --out data/history-backfill.json
+          mv data/history-backfill.json public/v0/history-backfill.json
       # A missing snapshot or an unreadable one does not stop the publication (the backfill is not an
       # input of this run), and is not quiet: the committed file, which may be older than the rules,
       # is what is published, and this says so on every run until the snapshot is stored (README,

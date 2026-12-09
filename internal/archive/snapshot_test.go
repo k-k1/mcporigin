@@ -381,3 +381,38 @@ func TestSnapshotUpdateKeepsAnotherWritersUpdate(t *testing.T) {
 		t.Errorf("%+v", idx.Snapshots)
 	}
 }
+
+// An entry that every later read of the manifest would refuse is refused before anything is
+// written: no marker, no object, no manifest.
+func TestPutSnapshotChecksItsEntryBeforeWriting(t *testing.T) {
+	ctx := context.Background()
+	store := Dir(t.TempDir())
+	snap := newSnap(t, "2026-12-09T08:00:00Z", "2026-12-09T00:00:00Z")
+	snap.Source = "https://" + strings.Repeat("a", 250) + ".example"
+	if _, err := PutSnapshot(ctx, store, snap, snapKey, false); err == nil || !strings.Contains(err.Error(), "source") {
+		t.Errorf("a long source: %v", err)
+	}
+	entries, _ := os.ReadDir(string(store))
+	if len(entries) != 0 {
+		t.Errorf("%d things were written", len(entries))
+	}
+}
+
+// RFC 3339 allows an offset: the newer snapshot is the later instant, not the larger string.
+func TestUpdateComparesInstants(t *testing.T) {
+	ctx := context.Background()
+	store := Dir(t.TempDir())
+	if _, err := PutSnapshot(ctx, store, newSnap(t, "2026-12-10T08:00:00Z", "2026-12-09T00:00:00Z"), snapKey, false); err != nil {
+		t.Fatal(err)
+	}
+	// 16:00+09:00 is 07:00Z: older, though its string is larger.
+	older := newSnap(t, "2026-12-10T16:00:00+09:00", "2026-12-09T00:00:00Z")
+	if _, err := PutSnapshot(ctx, store, older, snapKey, true); err == nil || !strings.Contains(err.Error(), "not newer") {
+		t.Errorf("an older instant: %v", err)
+	}
+	// 2026-12-11T01:00+09:00 is 12-10T16:00Z: newer, though it sorts before "2026-12-10T08".
+	newer := newSnap(t, "2026-12-11T01:00:00+09:00", "2026-12-09T09:00:00+09:00")
+	if _, err := PutSnapshot(ctx, store, newer, snapKey, true); err != nil {
+		t.Errorf("a newer instant, the same cutoff in another offset: %v", err)
+	}
+}

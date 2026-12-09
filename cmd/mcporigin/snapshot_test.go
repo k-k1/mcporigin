@@ -203,6 +203,13 @@ func TestSnapshotCutoffIsTheBackfills(t *testing.T) {
 	if err := snapshotPut(ctx, getenv, &out, []string{"--file", snap, "--dir", dir, "--any-cutoff"}); err != nil {
 		t.Fatal(err)
 	}
+	// The exception is for a directory, never for the real bucket.
+	if err := snapshotPut(ctx, getenv, &out, []string{"--file", snap, "--any-cutoff"}); err == nil || !strings.Contains(err.Error(), "--dir") {
+		t.Errorf("--any-cutoff without --dir: %v", err)
+	}
+	if err := backfillRun(ctx, getenv, &out, []string{"--archive", "--any-cutoff", "--overlay", overlayFile, "--out", filepath.Join(t.TempDir(), "y")}); err == nil || !strings.Contains(err.Error(), "--archive-dir") {
+		t.Errorf("--any-cutoff with --archive: %v", err)
+	}
 	x := filepath.Join(t.TempDir(), "x.json")
 	if err := backfillRun(ctx, getenv, &out, []string{"--archive-dir", dir, "--overlay", overlayFile, "--out", x}); err == nil || !strings.Contains(err.Error(), "cutoff") {
 		t.Errorf("rebuild from the archive: %v", err)

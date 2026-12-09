@@ -94,6 +94,9 @@ func (s *Snapshot) Validate() error {
 	if cutoff.After(captured) {
 		return errors.New("the cutoff is later than the capture: versions after the capture are not in it")
 	}
+	if !sourceForm(s.Source) {
+		return errors.New("source is not a base URL")
+	}
 	if len(s.Versions) == 0 {
 		return errors.New("no version")
 	}
@@ -185,6 +188,11 @@ var (
 	sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+// sourceForm is what the manifest and the log may hold of the Registry's address: short, one line.
+func sourceForm(s string) bool {
+	return len(s) <= 200 && !strings.ContainsAny(s, "\n\r")
+}
+
 func (e SnapshotEntry) validate() error {
 	captured, err := time.Parse(time.RFC3339, e.CapturedAt)
 	if err != nil {
@@ -199,7 +207,7 @@ func (e SnapshotEntry) validate() error {
 	if !sha256Hex.MatchString(e.SHA256) || e.Size <= 0 || e.Versions <= 0 || e.WithoutRemotes < 0 || e.WithoutRemotes > e.Versions {
 		return errors.New("sha256, size or counts are not what an entry has")
 	}
-	if len(e.Source) > 200 || strings.ContainsAny(e.Source, "\n\r") {
+	if !sourceForm(e.Source) {
 		return errors.New("source is not a base URL")
 	}
 	return nil
@@ -241,6 +249,11 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 	if err != nil {
 		return SnapshotEntry{}, err
 	}
+	// What the manifest will be read with later is checked now, before anything is written: an
+	// entry that every later read refuses would stop the daily rebuild and the next update.
+	if err := entry.validate(); err != nil {
+		return SnapshotEntry{}, err
+	}
 	keyID := KeyID(key)
 	if err := ensureRawKey(ctx, s, keyID); err != nil {
 		return SnapshotEntry{}, err
@@ -275,11 +288,19 @@ func PutSnapshot(ctx context.Context, s Store, snap *Snapshot, key []byte, updat
 			cur := idx.Snapshots[len(idx.Snapshots)-1]
 			return SnapshotEntry{}, fmt.Errorf("a snapshot is listed already (captured %s, cutoff %s): a later one comes in only through an explicit update", cur.CapturedAt, cur.Cutoff)
 		}
-		if n := len(idx.Snapshots); update && !listed && n > 0 && idx.Snapshots[n-1].Cutoff != entry.Cutoff {
-			return SnapshotEntry{}, fmt.Errorf("the cutoff differs from the current snapshot's (%s): an update keeps the backfill's range", idx.Snapshots[n-1].Cutoff)
-		}
-		if n := len(idx.Snapshots); update && !listed && n > 0 && idx.Snapshots[n-1].CapturedAt >= entry.CapturedAt {
-			return SnapshotEntry{}, fmt.Errorf("the snapshot is not newer than the current one (captured %s)", idx.Snapshots[n-1].CapturedAt)
+		if n := len(idx.Snapshots); update && !listed && n > 0 {
+			// Times, not strings: an offset is valid RFC 3339, and the manifest was validated.
+			cur := idx.Snapshots[n-1]
+			curCut, _ := time.Parse(time.RFC3339, cur.Cutoff)
+			newCut, _ := time.Parse(time.RFC3339, entry.Cutoff)
+			if !curCut.Equal(newCut) {
+				return SnapshotEntry{}, fmt.Errorf("the cutoff differs from the current snapshot's (%s): an update keeps the backfill's range", cur.Cutoff)
+			}
+			curAt, _ := time.Parse(time.RFC3339, cur.CapturedAt)
+			newAt, _ := time.Parse(time.RFC3339, entry.CapturedAt)
+			if !newAt.After(curAt) {
+				return SnapshotEntry{}, fmt.Errorf("the snapshot is not newer than the current one (captured %s)", cur.CapturedAt)
+			}
 		}
 
 		err = s.Put(ctx, entry.Path, object, PutOptions{ContentType: "application/octet-stream", CacheControl: "private, no-store", IfNoneMatch: true})

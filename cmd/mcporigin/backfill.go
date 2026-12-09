@@ -33,13 +33,16 @@ func backfillRun(ctx context.Context, getenv func(string) string, w io.Writer, a
 	file := fs.String("snapshot", "", "a snapshot file from `snapshot capture` (or a sealed one, with the raw key)")
 	fromArchive := fs.Bool("archive", false, "the current snapshot of the raw archive (needs the raw key and the raw bucket's credentials)")
 	dir := fs.String("archive-dir", "", "the current snapshot of a directory standing in for the raw bucket")
-	anyCutoff := fs.Bool("any-cutoff", false, "accept an archived snapshot whose cutoff is not the backfill's (a local check)")
+	anyCutoff := fs.Bool("any-cutoff", false, "with --archive-dir: accept a snapshot whose cutoff is not the backfill's")
 	ovPath := fs.String("overlay", "overlay/organisations.json", "overlay file")
 	commit := fs.String("commit", "", "git commit of the overlay")
 	out := fs.String("out", "history/backfill.json", "output file; with --check, the file that is compared")
 	check := fs.Bool("check", false, "only check that --out is what the snapshot makes under today's rules, and exit 1 if not")
 	_ = fs.Parse(args)
 
+	if *anyCutoff && *dir == "" {
+		return errors.New("backfill: --any-cutoff is for --archive-dir only")
+	}
 	snap, e, err := loadSnapshot(ctx, getenv, *file, *fromArchive, *dir)
 	if err != nil {
 		return fmt.Errorf("backfill: %w", err)

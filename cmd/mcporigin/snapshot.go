@@ -23,8 +23,13 @@ var backfillCutoff = "2026-12-09T00:00:00Z"
 
 // checkCutoff refuses a snapshot whose cutoff is not the backfill's.
 func checkCutoff(cutoff string, anyCutoff bool) error {
-	if anyCutoff || cutoff == backfillCutoff {
+	if anyCutoff {
 		return nil
+	}
+	if a, err := time.Parse(time.RFC3339, cutoff); err == nil {
+		if b, _ := time.Parse(time.RFC3339, backfillCutoff); a.Equal(b) {
+			return nil
+		}
 	}
 	return fmt.Errorf("the cutoff is not the backfill's, %s (--any-cutoff for a local check)", backfillCutoff)
 }
@@ -147,7 +152,7 @@ func rawArchive(getenv func(string) string, dir string) (archive.Store, []byte, 
 func snapshotPut(ctx context.Context, getenv func(string) string, w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("snapshot put", flag.ExitOnError)
 	file := fs.String("file", "data/versions-snapshot.json.gz", "file from snapshot capture")
-	anyCutoff := fs.Bool("any-cutoff", false, "accept a snapshot whose cutoff is not the backfill's (a local check)")
+	anyCutoff := fs.Bool("any-cutoff", false, "with --dir: accept a snapshot whose cutoff is not the backfill's")
 	update := fs.Bool("update", false, "add a snapshot to an archive that has one: later deletions and status changes come in only so")
 	dir := fs.String("dir", "", "dry run: store under this directory instead of R2")
 	_ = fs.Parse(args)
@@ -162,6 +167,11 @@ func snapshotPut(ctx context.Context, getenv func(string) string, w io.Writer, a
 	snap, err := archive.OpenSnapshot(nil, b)
 	if err != nil {
 		return fmt.Errorf("%s: %w", *file, err)
+	}
+	// The exception is for a directory standing in for the bucket: never for the real one, where a
+	// range of its own would be refused by every later read and could not be updated away.
+	if *anyCutoff && *dir == "" {
+		return errors.New("--any-cutoff is for a dry run (--dir) only")
 	}
 	if err := checkCutoff(snap.Cutoff, *anyCutoff); err != nil {
 		return err

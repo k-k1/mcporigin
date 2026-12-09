@@ -1245,8 +1245,8 @@ inputs are not kept. Nothing is removed by age.
 **Versions snapshot.** The raw bucket also holds one more kind of object, apart from the runs: the
 snapshot of every version of every server in the Registry up to a cutoff (History: backfill), from
 which the backfill is made. It is not a run's input and has an index of its own, `versions/index.json`;
-the runs' `index.json` and `runs/` are neither read nor changed by it, and `archiveVersion` is not
-affected. It is in the raw form only: it holds the Registry's URLs as they are, so it is sealed as
+the runs' `index.json` and `runs/` are not changed by it (the one thing it does with them is to
+read the index's `keyId`, below), and `archiveVersion` is not affected. It is in the raw form only: it holds the Registry's URLs as they are, so it is sealed as
 every raw object is (Encryption), written with `Cache-Control: private, no-store`, and never
 published, in any form. No public form is made. A stored object is read only sealed: a plain one is
 refused even when the manifest describes it.
@@ -1254,8 +1254,8 @@ refused even when the manifest describes it.
 **One key for the raw bucket.** The manifest has a `keyId` as the runs' index has, and the bucket has
 one object, `key-id.json` (`{keyId}`), created once with `If-None-Match`, which no run's object or
 index depends on. A writer of either kind (a run's archive step, a snapshot's `put`) reads it first;
-where it is absent it checks the key against the runs' index and the manifest, whichever exist, and
-creates it, and a writer that loses the creation reads the winner's and stops if its key differs. So
+where it is absent it checks the key against the runs' index and the manifest, whichever exist (a
+read only: it writes nothing to either), and creates it, and a writer that loses the creation reads the winner's and stops if its key differs. So
 two writers with two keys on an empty bucket cannot both go on, and an archive made before the marker
 gets it from the `keyId` it already has. A read (a rebuild, a recount) compares the key with the
 `keyId` of the index it reads, as before. The formats of the runs' index and objects are unchanged.
