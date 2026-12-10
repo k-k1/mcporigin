@@ -197,6 +197,7 @@ async function main() {
   const s = entry.server;
   const official = entry._meta["io.modelcontextprotocol.registry/official"];
   const origin = entry._meta["dev.mcporigin/origin"];
+  const dnsKey = origin.registryDNSKey;
   const title = s.title || s.name;
   // The host's title says the tier too keep it where the host wrote one (og:url marks that).
   if (!document.querySelector('meta[property="og:url"]')) document.title = T.title(title);
@@ -213,6 +214,8 @@ async function main() {
     h("h1", { text: title }),
     h("div", { class: "server-identity" },
       title !== s.name ? h("code", { text: s.name }) : null,
+      dnsKey ? h("span", { class: "badge", text: T.registryDNSKey }) : null,
+      dnsKey ? h("span", { class: "muted", text: T.registryDNSChecked(dnsKey.domain, formatTime(dnsKey.checkedAt)) }) : null,
       h("span", { class: "muted", text: T.registryStatus }),
       h("span", { class: `badge status-${official.status}`, text: official.status })),
     s.description ? h("p", { class: "description", text: s.description }) : null,

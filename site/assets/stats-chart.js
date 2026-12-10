@@ -26,7 +26,37 @@ export const GROUPS = {
   tiers: { keys: ["first-party", "third-party", "warning", "unconfirmed"], of: (r) => r.active?.tiers },
   auth: { keys: ["oauth", "none", "other", "unknown"], of: (r) => r.active?.auth },
   registration: { keys: ["cimd", "dcr", "both", "none"], of: (r) => r.active?.oauth?.registration },
+  registryDNS: {
+    keys: ["keyRate", "coverage"],
+    of: (r) => {
+      const counts = registryDNSCounts(r.registryDNS);
+      if (!counts) return undefined;
+      return { keyRate: percent(counts.published, counts.conclusive), coverage: percent(counts.conclusive, counts.total) };
+    },
+  },
 };
+
+const count = (v) => Number.isSafeInteger(v) && v >= 0;
+const percent = (n, d) => d ? 100 * n / d : null;
+
+export function registryDNSCounts(observation) {
+  if (!observation) return null;
+  const { published, absent, errors, notChecked } = observation;
+  if (![published, absent, errors, notChecked].every(count)) return null;
+  const conclusive = published + absent;
+  const total = conclusive + errors + notChecked;
+  if (!count(total)) return null;
+  return { published, conclusive, total, errors, notChecked };
+}
+
+/** Use the last observed publication of each UTC day in the as-published history. */
+export function registryDNSRows(published) {
+  const days = new Map();
+  for (const r of published) {
+    if (registryDNSCounts(r.registryDNS)) days.set(Math.floor(r.time / DAY), r);
+  }
+  return [...days.values()];
+}
 
 /** parseHistory returns the rows of one kind (SPEC.md, History: `source`) that have a time, oldest
  * first: the runs' rows unless another is asked for. It throws when the file is not a
@@ -35,7 +65,7 @@ export function parseHistory(data, source = "run") {
   if (data?.historyVersion !== 1 || !Array.isArray(data.rows)) throw new Error("not a history series of version 1");
   return data.rows
     .filter((row) => row?.source === source)
-    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), recovered: row?.recovered === true, servers: row?.servers, remotes: row?.remotes, active: row?.active }))
+    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), recovered: row?.recovered === true, servers: row?.servers, remotes: row?.remotes, active: row?.active, registryDNS: row?.registryDNS }))
     .filter((r) => !Number.isNaN(r.time))
     .sort((a, b) => a.time - b.time);
 }
@@ -78,8 +108,9 @@ export function currentRows(published, current) {
 export function valuesOf(rows, group, key) {
   return rows.map((r) => {
     const v = GROUPS[group].of(r)?.[key];
+    if (group === "registryDNS") return Number.isFinite(v) ? v : null;
     // Past the safe integers a scale's arithmetic overflows and its ticks never end.
-    return Number.isSafeInteger(v) && v >= 0 ? v : null;
+    return count(v) ? v : null;
   });
 }
 
@@ -115,14 +146,14 @@ const CHAR_WIDTH = 6.5; // of a label's 11px text, a little generous
 
 /** layout places a series in a panel of the given width. A single time sits in the middle; times
  * are spaced as they are apart, so a missed day leaves its room. */
-export function layout(rows, values, width) {
+export function layout(rows, values, width, percentage = false) {
   const x0 = MARGIN.left + 6;
   const x1 = Math.max(x0 + 1, width - MARGIN.right - 6);
   const base = HEIGHT - MARGIN.bottom;
   const first = rows[0]?.time ?? 0;
   const span = (rows.at(-1)?.time ?? 0) - first;
   const x = (time) => (span > 0 ? x0 + ((time - first) / span) * (x1 - x0) : (x0 + x1) / 2);
-  const scale = yScale(Math.max(0, ...values.filter((v) => v !== null)));
+  const scale = percentage ? { top: 100, ticks: [0, 25, 50, 75, 100] } : yScale(Math.max(0, ...values.filter((v) => v !== null)));
   const y = (v) => base - (v / scale.top) * (base - MARGIN.top);
   const points = rows.map((r, i) => ({ x: x(r.time), y: values[i] === null ? null : y(values[i]), value: values[i] }));
   let path = "";
@@ -176,15 +207,15 @@ function el(doc, tag, attrs, text) {
 }
 
 /** drawPanel fills svg with the series at this width and returns its layout and the crosshair. */
-export function drawPanel(doc, svg, rows, values, width) {
-  const g = layout(rows, values, width);
+export function drawPanel(doc, svg, rows, values, width, percentage = false) {
+  const g = layout(rows, values, width, percentage);
   svg.setAttribute("viewBox", `0 0 ${width} ${HEIGHT}`);
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(HEIGHT));
   const nodes = [];
   for (const t of g.ticks) {
     nodes.push(el(doc, "line", { class: t.value ? "grid" : "axis", x1: MARGIN.left, x2: width - MARGIN.right, y1: t.y, y2: t.y }));
-    nodes.push(el(doc, "text", { class: "tick", x: MARGIN.left - 6, y: t.y + 4, "text-anchor": "end" }, tickLabel(t.value)));
+    nodes.push(el(doc, "text", { class: "tick", x: MARGIN.left - 6, y: t.y + 4, "text-anchor": "end" }, percentage ? `${t.value}%` : tickLabel(t.value)));
   }
   for (const m of g.marks) {
     nodes.push(el(doc, "line", { class: "spec-mark", x1: m.x, x2: m.x, y1: g.top - 4, y2: g.base }));

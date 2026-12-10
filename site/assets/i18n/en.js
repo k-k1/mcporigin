@@ -232,6 +232,8 @@ export default {
     name: "Name",
     version: "Version",
     registryStatus: "Registry status",
+    registryDNSKey: "Registry DNS key published",
+    registryDNSChecked: (domain, time) => `${domain} · checked ${time}`,
     updated: (time) => ` · updated ${time}`,
     website: "Website",
     serverJson: "Full server.json",
@@ -250,6 +252,8 @@ export default {
   },
 
   stats: {
+    registryDNS: { keyRate: "Domains publishing a key", coverage: "Conclusive lookup coverage", errors: "DNS errors", notChecked: "Awaiting a recent lookup" },
+    noRegistryDNS: "DNS key observations have yet to be published.",
     registry: { servers: "Active servers", remotes: "Their remotes", namespace: "Reverse-DNS namespace", host: "Host within the namespace", claim: "Brand claim from outside", lookalike: "Look-alike domain" },
     registration: { cimd: "CIMD only", dcr: "DCR only", both: "CIMD and DCR", none: "Neither" },
     summary: (n, first, last) =>

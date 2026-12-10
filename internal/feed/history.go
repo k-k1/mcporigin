@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/registrydns"
 	"github.com/k-k1/mcporigin/schema"
 )
 
@@ -57,6 +58,8 @@ type HistoryRow struct {
 	Active        *HistoryActive `json:"active"`
 	// Shortlist is absent when the publication has no shortlist, which is not an empty one.
 	Shortlist *HistoryShortlist `json:"shortlist,omitempty"`
+	// RegistryDNS is the publisher DNS observations available at publication.
+	RegistryDNS *registrydns.Counts `json:"registryDNS,omitempty"`
 }
 
 // HistoryActive counts the remotes of the servers whose Registry status is active. What needs a
