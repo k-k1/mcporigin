@@ -55,9 +55,9 @@ const images = (n) => (n instanceof FakeNode ? [...(n.tag === "img" ? [n] : []),
 const textOf = (n) => (typeof n === "string" ? n : n.children.map(textOf).join(""));
 
 const AT = "2026-12-08T00:00:00Z";
-const byOrg = (over = {}) => ({ index: 0, url: "https://mcp.stripe.com/", tier: "first-party", relativeTo: { organisation: "stripe", name: "Stripe" }, facts: { O: "pass" }, ...over });
+const byOrg = (over = {}) => ({ index: 0, url: "https://mcp.stripe.com/", urlUnchanged: true, tier: "first-party", relativeTo: { organisation: "stripe", name: "Stripe" }, facts: { O: "pass" }, ...over });
 const listedByOrg = { organisation: "stripe" };
-const byDomain = (over = {}) => ({ index: 0, url: "https://mcp.example.com/mcp", tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
+const byDomain = (over = {}) => ({ index: 0, url: "https://mcp.example.com/mcp", urlUnchanged: true, tier: "first-party", relativeTo: { domain: "example.com" }, ...over });
 const prominent = { prominence: { source: "tranco", domain: "example.com", top: 10000 } };
 
 test("a Well-known remote that is first-party relative to an organisation has its icon, beside the name", () => {
@@ -83,7 +83,7 @@ test("a Well-known remote that is first-party relative to an organisation has it
 test("the server page's endpoint and its client setup dialog follow the same rule", () => {
   render("en", () => {
     const dialog = (remote, listedBy) => {
-      const d = createSnippetDialog();
+      const d = createSnippetDialog("active");
       d.open(null, "com.stripe/mcp", remote, "Stripe", "stripe", listedBy);
       return d.element;
     };

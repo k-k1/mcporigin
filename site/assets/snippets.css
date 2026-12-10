@@ -13,10 +13,6 @@
 .snippet-tier { margin: 0.45rem 0; font-size: 0.88rem; }
 .snippets .small { font-size: 0.85rem; margin: 0.55rem 0 0; }
 .snippets .note { margin: 0.4rem 0; padding: 0.5rem 0.7rem; background: var(--notice-bg); border: 1px solid var(--notice-border); border-radius: 6px; font-size: 0.9rem; }
-.warning-box { padding: 0.6rem 0.8rem; background: var(--warn-bg); color: var(--fg); border: 1px solid var(--warn); border-radius: 6px; overflow-wrap: anywhere; }
-.warning-box p { margin: 0.2rem 0; }
-.warning-box strong { color: var(--warn); }
-.warning-box .reasons { margin: 0.2rem 0 0.6rem; padding-left: 1.2rem; font-size: 0.9rem; }
 
 .setup-field { margin-block: 0.65rem 0.55rem; max-width: 22rem; }
 .setup-field select { width: 100%; min-width: 0; }

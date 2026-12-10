@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PLACEHOLDER, buildSnippets, clientName, clientNames, gateOf, jsonText, needsConfirmation, shellQuote, tomlString, urlState } from "../../site/assets/snippets.js";
+import { PLACEHOLDER, buildSnippets, canSetUpClient, clientName, clientNames, jsonText, shellQuote, tomlString, urlState } from "../../site/assets/snippets.js";
 
 // Raw strings that are hostile to a shell, JSON or TOML. Escaping is tested on them directly,
 // apart from URL validation (which refuses or encodes most of them before they reach a snippet).
@@ -298,19 +298,27 @@ test("Registry variables are named and copied as a substitution template", () =>
   assert.equal(readTomlSnippet(byId(b, "codex").text).url, template);
 });
 
-test("gate: only the known tiers skip it; warning, missing and unknown tiers wait", () => {
-  for (const t of ["first-party", "third-party", "unconfirmed"]) {
-    assert.equal(needsConfirmation({ tier: t }), false, t);
-    assert.equal(gateOf({ tier: t }), null);
+test("client setup requires an active, first-party endpoint with a complete HTTPS URL", () => {
+  const name = "com.example/mcp";
+  const full = { ...remote("https://h.example/mcp", "first-party"), urlUnchanged: true };
+  assert.equal(canSetUpClient("active", name, full), true);
+  for (const urlUnchanged of [undefined, false, "true"]) {
+    assert.equal(canSetUpClient("active", name, { ...full, urlUnchanged }), false);
   }
-  assert.equal(gateOf({ tier: "warning" }), "warning");
-  for (const r of [{}, { tier: undefined }, { tier: null }, { tier: "" }, { tier: "verified" }, { tier: "constructor" }, { tier: "First-Party" }, null, undefined]) {
-    assert.equal(needsConfirmation(r), true, JSON.stringify(r));
-    assert.equal(gateOf(r), "unknown", JSON.stringify(r));
+  for (const tier of ["third-party", "unconfirmed", "warning", "verified", undefined]) {
+    assert.equal(canSetUpClient("active", name, { ...full, tier }), false, tier);
   }
-  assert.equal(buildSnippets("a/b", remote("https://h.example/", "warning")).confirm, true);
-  assert.equal(buildSnippets("a/b", { index: 0, url: "https://h.example/" }).confirm, true);
-  assert.equal(buildSnippets("a/b", remote("https://h.example/", "first-party")).confirm, false);
+  for (const status of ["deprecated", "deleted", "unknown", undefined]) {
+    assert.equal(canSetUpClient(status, name, full), false, status);
+  }
+  for (const url of ["https://h.example/?tools=…", "https://h.example/…/mcp", "https://h.example/{tenant}/mcp",
+    "https://{tenant}.example/mcp", "https://h.example/?tools={tools}", "http://h.example/mcp", "invalid", undefined]) {
+    assert.equal(canSetUpClient("active", name, { ...full, url }), false, url);
+  }
+  const encoded = { ...full, url: "https://h.example/%7Bliteral%7D/mcp" };
+  assert.equal(canSetUpClient("active", name, encoded), true, "encoded literal braces");
+  assert.equal(canSetUpClient("active", "com.cloudflare.mcp/mcp", { ...full, url: "https://docs.mcp.cloudflare.com/mcp" }), true);
+  assert.equal(canSetUpClient("active", "com.cloudflare.mcp/mcp", { ...full, url: "https://observability.mcp.cloudflare.com/mcp" }), false);
 });
 
 test("unusable URLs give no snippets at all", () => {

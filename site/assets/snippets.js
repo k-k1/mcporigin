@@ -296,20 +296,12 @@ export const CLIENTS = [
   { id: "other", lang: "text", build: (_name, url) => url },
 ];
 
-/** KNOWN_TIERS are the tiers a snippet is offered for at once. Any other value (a warning, a
- * missing or an unknown tier from older or newer data) goes through the gate. */
-const KNOWN_TIERS = ["first-party", "third-party", "unconfirmed"];
-
-/** gateOf says why a remote's snippets wait for an explicit "show anyway": "warning" for the
- * warning tier, "unknown" when the tier is missing or not one this page knows, else null. */
-export function gateOf(remote) {
-  const t = remote?.tier;
-  if (t === "warning") return "warning";
-  return KNOWN_TIERS.includes(t) ? null : "unknown";
-}
-
-export function needsConfirmation(remote) {
-  return gateOf(remote) !== null;
+/** Client setup needs a current first-party endpoint and a complete published address. */
+export function canSetUpClient(status, serverName, remote) {
+  if (status !== "active" || remote?.tier !== "first-party" || remote.urlUnchanged !== true ||
+      endpointMetadata(serverName, remote.url)?.deprecated) return false;
+  const address = urlState(remote.url);
+  return address.usable && address.https && !address.redacted && !/[{}]/.test(remote.url);
 }
 
 /** buildSnippets returns what the page shows for one remote: its state and, when usable, one
@@ -320,9 +312,7 @@ export function buildSnippets(serverName, remote, lang, { configName, displayNam
   const t = strings(lang).snippets;
   const state = urlState(remote?.url);
   const name = clientName(configName ?? serverName);
-  const gate = gateOf(remote);
-  const confirm = gate !== null;
-  if (!state.usable) return { name, usable: false, redacted: false, variables: new Map(), confirm, gate, snippets: [] };
+  if (!state.usable) return { name, usable: false, redacted: false, variables: new Map(), snippets: [] };
   const variables = new Map();
   // The Registry uses {variable} for URL substitution. Replace those slots with plain
   // placeholders, leaving shell-style ${...} and literal escaped braces to urlState.
@@ -341,8 +331,6 @@ export function buildSnippets(serverName, remote, lang, { configName, displayNam
     usable: true,
     redacted: state.redacted,
     variables,
-    confirm,
-    gate,
     snippets: CLIENTS.map((c) => {
       const why = c.refuse ? c.refuse(state) : null;
       const message = why ? (typeof t.refuse[why[0]] === "function" ? t.refuse[why[0]](...why.slice(1)) : t.refuse[why[0]]) : null;

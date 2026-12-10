@@ -31,7 +31,7 @@ test("fallback headings distinguish paths, ports and endpoints sharing a heading
 });
 
 test("catalog links select the matching address and never reuse a stale index by itself", () => {
-  const r = { index: 0, url: "https://example.com/one?a=1&b=%2F" };
+  const r = { index: 0, url: "https://example.com/one", urlUnchanged: true };
   const later = { ...r, index: 8 };
   const sibling = { index: 0, url: "https://example.com/two" };
   const link = endpointFragment(r, AT);
@@ -69,12 +69,24 @@ test("a stale redacted address cannot select the sole surviving sibling", () => 
   }
 });
 
+test("a cross-publication link needs unchanged URLs at both ends", () => {
+  const complete = { index: 0, url: "https://example.com/mcp", urlUnchanged: true };
+  const stripped = { index: 1, url: complete.url };
+  const oldAt = "2026-12-07T00:00:00Z";
+  const strippedLink = endpointFragment(stripped, oldAt);
+  const completeLink = endpointFragment(complete, oldAt);
+  assert.deepEqual(endpointFromFragment([complete, stripped], strippedLink, oldAt), { remote: stripped, problem: null });
+  assert.deepEqual(endpointFromFragment([complete], strippedLink, AT), { remote: null, problem: "publication" });
+  assert.deepEqual(endpointFromFragment([stripped], completeLink, AT), { remote: null, problem: "publication" });
+  assert.deepEqual(endpointFromFragment([complete], completeLink, AT), { remote: complete, problem: null });
+});
+
 test("only whole published URL parts count as redaction markers", () => {
   const oldAt = "2026-12-07T00:00:00Z";
   for (const url of ["…", "https://example.com/…/mcp", "https://example.com/mcp?…",
     "https://example.com/mcp?…=1", "https://example.com/mcp?token=…", "MCP+HTTP://example.com/…",
     "//example.com/…/mcp", "/…", "/…/mcp", "…/mcp", "a/…/mcp", "a/mcp?…"]) {
-    const remote = { index: 0, url };
+    const remote = { index: 0, url, urlUnchanged: true };
     const link = endpointFragment(remote, oldAt);
     assert.deepEqual(endpointFromFragment([remote], link, AT), { remote: null, problem: "publication" }, url);
   }
@@ -82,7 +94,7 @@ test("only whole published URL parts count as redaction markers", () => {
     "https://example.com/mcp?some…key", "https://example.com/mcp?token=like…",
     "https://example.com/mcp?token=val=…", "//example.com/mcp…beta", "/…beta/mcp",
     "…beta/mcp", "a/mcp…beta", "a/%E2%80%A6/mcp"]) {
-    const remote = { index: 0, url };
+    const remote = { index: 0, url, urlUnchanged: true };
     const link = endpointFragment(remote, oldAt);
     assert.deepEqual(endpointFromFragment([remote], link, AT), { remote, problem: null }, url);
   }
