@@ -279,7 +279,7 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
 
   <h2 id="verify">取得したファイルを確かめる</h2>
   <p><strong>呼び出し:</strong> <code>GET /v0/manifest.json</code> と <code>GET /v0/manifest.json.sigstore.json</code> を続けて取得します。 マニフェストは、<code>/v0/</code> と <code>/schema/</code> の下にある全ファイルの <code>path</code>、<code>sha256</code>、<code>size</code> を、その公開の <code>generatedAt</code> と <code>specVersion</code> と一緒に持ちます。公開するワークフローが <a href="https://docs.sigstore.dev/cosign/system_config/installation/">Sigstore の cosign</a> で鍵なし（keyless）の署名をします。取得する mcporigin の鍵はなく、アカウントも要りません。先にマニフェストを検証してから、読むファイルをそれと照合します。</p>
-<pre><code>curl -fsS --compressed --remote-name-all \
+<pre><code>curl -fsS --fail-early --compressed --remote-name-all \
   https://mcporigin.dev/v0/manifest.json https://mcporigin.dev/v0/manifest.json.sigstore.json &amp;&amp;
 cosign verify-blob --bundle manifest.json.sigstore.json \
   --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
@@ -288,9 +288,9 @@ cosign verify-blob --bundle manifest.json.sigstore.json \
 curl -fsS --compressed -o notable.json https://mcporigin.dev/v0/notable.json &amp;&amp;
 jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.json"' manifest.json \
   | sha256sum -c -</code></pre>
-  <p>コマンドは失敗した時点で止まります。最後に <code>notable.json: OK</code> と出たときだけ、そのファイルを使ってください。必要なのは cosign（3.x。2.6 もこのバンドルを読めます）、<code>jq</code>、<code>sha256sum</code> です。</p>
+  <p>コマンドは失敗した時点で止まります。最後に <code>notable.json: OK</code> と出たときだけ、そのファイルを使ってください。必要なのは <code>jq</code>、<code>sha256sum</code>、そして cosign <strong>3.1.6 以降</strong>（2.x 系なら 2.6.6 以降）です。古い cosign は使わないでください。3.1.3 と 2.6.5 より前の版では、旧形式のバンドルだと<a href="https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98">署名者の識別子が確認されないまま検証に通ることがあり</a>、どのバンドルを渡すかはファイルを配信する側が決められます。</p>
   <ul>
-    <li><strong>不一致は、公開の入れ替わりのこともあります。</strong>リクエストの間に配備でファイルが差し替わることがあり、この 2 つ以外のファイルは数分間キャッシュから返ることがあります。マニフェスト、バンドル、ファイルを、キャッシュを通さずに取り直してください。それでも一致しなければ、そのファイルは使わないでください。</li>
+    <li><strong>不一致は、公開の入れ替わりのこともあります。</strong>リクエストの間に配備でファイルが差し替わることがあります。マニフェストとバンドルの間でも起こります。また、<code>/v0/</code> のファイルは数分間、スキーマは 1 時間、キャッシュから返ることがあります。マニフェスト、バンドル、ファイルを、キャッシュを通さずに取り直してください。それでも一致しなければ、そのファイルは使わないでください。</li>
     <li><strong>対象外:</strong> 関数の応答（<code>/v0/lookup</code>、<code>/v0/servers</code>、<code>/v0/servers/{name}/versions/latest</code>）はリクエストのたびに作られるので含まれません。スクリプトを含むウェブサイトも対象外です。確かめた答えが必要なら、ファイルを読んでください。マニフェストにないパスは対象外です。</li>
     <li><strong>マニフェストがないのは合格ではありません。</strong>署名に失敗した公開は、2 つのファイルのどちらもない状態で配備され、どちらも 404 になります。検証を必須にするなら、手元のものを使い続けてください。</li>
     <li><strong>古いものは受け付けないでください。</strong>以前のマニフェストも、そのときのファイルと組み合わせれば検証に通ります。最後に受け入れた <code>generatedAt</code> を保存しておき、それより前には戻さないでください。</li>

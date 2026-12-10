@@ -279,7 +279,7 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
 
   <h2 id="verify">Check what you fetched</h2>
   <p><strong>Call</strong> <code>GET /v0/manifest.json</code> and <code>GET /v0/manifest.json.sigstore.json</code> together. The manifest lists the <code>path</code>, <code>sha256</code> and <code>size</code> of every file under <code>/v0/</code> and <code>/schema/</code>, with the publication's <code>generatedAt</code> and <code>specVersion</code>. The workflow that publishes signs it with <a href="https://docs.sigstore.dev/cosign/system_config/installation/">Sigstore cosign</a>, keyless: there is no mcporigin key to fetch, and you need no account. Verify the manifest first, then check each file you read against it:</p>
-<pre><code>curl -fsS --compressed --remote-name-all \
+<pre><code>curl -fsS --fail-early --compressed --remote-name-all \
   https://mcporigin.dev/v0/manifest.json https://mcporigin.dev/v0/manifest.json.sigstore.json &amp;&amp;
 cosign verify-blob --bundle manifest.json.sigstore.json \
   --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
@@ -288,9 +288,9 @@ cosign verify-blob --bundle manifest.json.sigstore.json \
 curl -fsS --compressed -o notable.json https://mcporigin.dev/v0/notable.json &amp;&amp;
 jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.json"' manifest.json \
   | sha256sum -c -</code></pre>
-  <p>The commands stop at the first that fails; use the file only when the last prints <code>notable.json: OK</code>. They need cosign (3.x; 2.6 reads the bundle too), <code>jq</code> and <code>sha256sum</code>.</p>
+  <p>The commands stop at the first that fails; use the file only when the last prints <code>notable.json: OK</code>. They need <code>jq</code>, <code>sha256sum</code> and cosign <strong>3.1.6 or later</strong> (on the 2.x line, 2.6.6 or later). Do not use an older cosign: before 3.1.3 and 2.6.5 a bundle in the old format <a href="https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98">could pass without the identity being checked</a>, and whoever serves you the files chooses the bundle.</p>
   <ul>
-    <li><strong>A mismatch can be a new publication.</strong> A deploy can replace the files between your requests, and every file but these two may come from a cache for a few minutes. Fetch the manifest, the bundle and the file again past your cache. If it still does not match, do not use the file.</li>
+    <li><strong>A mismatch can be a new publication.</strong> A deploy can replace the files between your requests, even between the manifest and its bundle. Files under <code>/v0/</code> may also come from a cache for a few minutes, and the schema for an hour. Fetch the manifest, the bundle and the file again past your cache. If it still does not match, do not use the file.</li>
     <li><strong>Not covered:</strong> the answers of a function (<code>/v0/lookup</code>, <code>/v0/servers</code>, <code>/v0/servers/{name}/versions/latest</code>), which are made on request, and the website, its scripts included. Read the files when you need a checked answer. A path that is not in the manifest is not covered.</li>
     <li><strong>No manifest is not a pass.</strong> When signing fails, a publication is deployed without either file, and both answer 404. If you require verification, keep what you had.</li>
     <li><strong>Refuse an older one.</strong> An earlier manifest with its own files verifies too. Keep the <code>generatedAt</code> you last accepted, and do not go back.</li>

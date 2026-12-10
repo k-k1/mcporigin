@@ -131,6 +131,19 @@ func TestManifestRefuses(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"a fragment in a name": func(t *testing.T, dir string) {
+			writeFiles(t, dir, map[string]string{"v0/extra#draft.json": "{}"})
+		},
+		"a query in a name":   func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/a?b.json": "{}"}) },
+		"an escape in a name": func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/a%20.json": "{}"}) },
+		"a space in a name":   func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/a b.json": "{}"}) },
+		"a dot file":          func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/.DS_Store": "x"}) },
+		"a temporary file":    func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/.tmp-1": "x"}) },
+		"a page":              func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/index.html": "x"}) },
+		"a page, upper case":  func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/A.HTML": "x"}) },
+		"node_modules": func(t *testing.T, dir string) {
+			writeFiles(t, dir, map[string]string{"v0/node_modules/a.json": "x"})
+		},
 		"no schema directory": func(t *testing.T, dir string) {
 			if err := os.RemoveAll(filepath.Join(dir, "schema")); err != nil {
 				t.Fatal(err)
@@ -193,17 +206,22 @@ func TestManifestHeaders(t *testing.T) {
 	}
 }
 
-// The documents give the command the workflow's own identity passes, and the same one everywhere.
+// The documents give the command the workflow's own identity passes, and the same one everywhere,
+// with a cosign that checks it: before 3.1.3 and 2.6.5 an old-format bundle skipped the identity.
 func TestVerificationCommandIsDocumented(t *testing.T) {
 	for _, rel := range []string{"SPEC.md", "site/docs/index.html", "site/ja/docs/index.html"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"cosign verify-blob --bundle manifest.json.sigstore.json", "--certificate-identity " + signerIdentity, "--certificate-oidc-issuer " + signerIssuer} {
+		for _, want := range []string{"cosign verify-blob --bundle manifest.json.sigstore.json", "--certificate-identity " + signerIdentity, "--certificate-oidc-issuer " + signerIssuer, "3.1.6", "2.6.6", "GHSA-fx35-mq7g-6g98"} {
 			if !strings.Contains(string(b), want) {
 				t.Errorf("%s lacks %q", rel, want)
 			}
+		}
+		// curl reports the last transfer only: without this a failed manifest download goes on.
+		if strings.HasSuffix(rel, ".html") && !strings.Contains(string(b), "curl -fsS --fail-early --compressed --remote-name-all") {
+			t.Errorf("%s: the two downloads do not stop at a failure", rel)
 		}
 	}
 }

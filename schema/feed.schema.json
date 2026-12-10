@@ -707,7 +707,7 @@
             "additionalProperties": false,
             "required": ["path", "sha256", "size"],
             "properties": {
-              "path": {"type": "string", "pattern": "^/(v0|schema)/"},
+              "path": {"type": "string", "pattern": "^/(v0|schema)(/[A-Za-z0-9][A-Za-z0-9._-]*)+$"},
               "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
               "size": {"type": "integer", "minimum": 0}
             }

@@ -1364,7 +1364,10 @@ requested (`/v0/notable.json`), `sha256` the lower-case hex digest and `size` th
 the file, after any transfer encoding is undone.
 
 **What it covers.** Every file the deploy serves under `/v0/` and `/schema/`: the feed. Not the
-manifest itself, nor its bundle. Not the website (pages, scripts, `urlkey.js` included), `robots.txt`,
+manifest itself, nor its bundle. Every `path` is requested as it is written: each of its segments is
+ASCII letters, digits, `.`, `_` and `-`, starting with a letter or digit. A file with another name,
+an `.html` file (the host redirects it) or one in `node_modules` (the host does not upload it) is not
+listed around: no manifest is made. Not the website (pages, scripts, `urlkey.js` included), `robots.txt`,
 the sitemap or `/server-head/`. Not the responses of a function, which are made on request:
 `/v0/lookup`, `/v0/servers` and `/v0/servers/{name}/versions/latest` (the pages under
 `/v0/servers/pages/` are files, and covered). A client that needs a checked answer reads the files.
@@ -1382,6 +1385,11 @@ cosign verify-blob --bundle manifest.json.sigstore.json \
   manifest.json
 ```
 
+It needs cosign **3.1.6 or later** (on the 2.x line, 2.6.6 or later). Before 3.1.3 and 2.6.5 a
+bundle in the old format could pass without the identity being checked
+([GHSA-fx35-mq7g-6g98](https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98)),
+and whoever serves the files chooses the bundle: what the workflow writes does not protect a client.
+
 Then each file it reads must have the `sha256` its `path` has in the verified manifest; a file that
 is not listed is not covered.
 
@@ -1391,10 +1399,11 @@ compromised; it does not certify safety. Nor does it say that the publication is
 earlier manifest with its own files verifies too, so a client keeps the `generatedAt` it last
 accepted and refuses an older one.
 
-**Two publications.** The manifest and the bundle are both revalidated on every request, so fetch
-them together; the other files may be a cached copy for a few minutes (`max-age=300`). When the
-signature does not verify, or a file does not match, a deploy may have replaced the files between
-the reads: fetch all of them again past the cache. A mismatch that stays is not to be used.
+**Two publications.** The manifest and the bundle are both revalidated on every request, so neither
+is answered from a cache unasked; a deploy between the two requests can still give one of each. The
+other files may be a cached copy: those under `/v0/` for a few minutes (`max-age=300`), the schema
+for an hour (`max-age=3600`). When the signature does not verify, or a file does not match, fetch
+all of them again past the cache. A mismatch that stays is not to be used.
 
 **When there is none.** Only a run that deploys signs. When the manifest cannot be made or signed,
 the publication is deployed with neither file, and the run reports an error: one is never published
