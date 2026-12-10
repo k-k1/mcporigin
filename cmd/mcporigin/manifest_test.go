@@ -185,6 +185,40 @@ func TestManifestRefuses(t *testing.T) {
 	}
 }
 
+// --check passes on the directory the manifest was made of, with the bundle beside it, and fails
+// when a file changed, went or appeared, writing nothing.
+func TestManifestCheck(t *testing.T) {
+	for name, spoil := range map[string]map[string]string{
+		"":        nil,
+		"changed": {"v0/servers/pages/0.json": "pagE"},
+		"added":   {"v0/new.json": "{}"},
+	} {
+		dir := manifestDist(t)
+		if err := runManifest([]string{"--dir", dir}); err != nil {
+			t.Fatal(err)
+		}
+		_, before := readManifest(t, dir)
+		writeFiles(t, dir, map[string]string{feed.ManifestBundleFile: "{}"})
+		writeFiles(t, dir, spoil)
+		if err := runManifest([]string{"--dir", dir, "--check"}); (err != nil) != (spoil != nil) {
+			t.Errorf("%q: %v", name, err)
+		}
+		if _, after := readManifest(t, dir); string(after) != string(before) {
+			t.Errorf("%q: --check wrote the manifest", name)
+		}
+	}
+	dir := manifestDist(t)
+	if err := runManifest([]string{"--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "v0", "changes.atom")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runManifest([]string{"--dir", dir, "--check"}); err == nil {
+		t.Error("a file is gone: no error")
+	}
+}
+
 // The rules of _routes.json as the host reads them: a "*" anywhere stands for any text. The
 // manifest's own two paths must reach their files too, though they are not listed.
 func TestManifestReadsTheRoutes(t *testing.T) {

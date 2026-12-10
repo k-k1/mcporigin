@@ -24,17 +24,18 @@ concurrency:
   group: readings
   cancel-in-progress: false
 
+# Three jobs, so that only the one that signs can get the OIDC token of this workflow, and it runs no
+# code of the repository: build makes the publication, sign signs its manifest, deploy puts it live.
 jobs:
-  readings:
+  build:
     runs-on: ubuntu-latest
     # The rejudge step recomputes the whole archive when the rules change, which takes minutes.
     timeout-minutes: 60
-    # id-token is for the keyless signature of the manifest and nothing else. GitHub grants it to the
-    # job, not to a step, so a run of another branch has it too; it signs nothing, and a signature
-    # made there would name that branch, which the documented verification refuses.
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      key: ${{ steps.gate.outputs.key }}
+      # The artifacts' names: a re-run of a later job has another attempt number.
+      attempt: ${{ github.run_attempt }}
+      manifest: ${{ steps.upload-manifest.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -397,44 +398,140 @@ jobs:
             data/dist.tar.gz
           retention-days: 14
 
-      # The manifest of the feed and its signature (SPEC.md, Feed, Manifest). These steps are the
-      # last to write to dist/: the manifest hashes the bytes that are deployed, so nothing that
-      # changes dist/ may come after them. They have no secret. None of them stops the deploy: the
-      # step "No manifest" takes both files out instead.
+      # What the other two jobs get (SPEC.md, Feed, Manifest), made only in a run that deploys. The
+      # manifest hashes the bytes that are deployed, so nothing that changes dist/ may come after it.
+      # A manifest that cannot be made or handed on does not stop the publication.
       - name: Manifest
         id: manifest
         if: steps.gate.outputs.key == 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: ./mcporigin manifest --dir dist
-      - name: Install cosign
-        id: cosign
+      - name: Hand the manifest to the signing job
+        id: upload-manifest
         if: steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 5
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        uses: actions/upload-artifact@v4
         with:
-          cosign-release: v3.1.6
+          name: manifest-${{ github.run_attempt }}
+          path: dist/v0/manifest.json
+          retention-days: 3
+      # Without the manifest: only a signed one reaches the deploy directory again.
+      - name: Hand the deploy directory to the deploy job
+        if: steps.gate.outputs.key == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.run_attempt }}
+          path: |
+            dist
+            !dist/v0/manifest.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  # The only job with id-token. It checks out nothing and runs no code of the repository, of Go or of
+  # npm, and has no secret: it signs the manifest the build job made, as it gets it.
+  sign:
+    needs: build
+    if: needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Get the manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: manifest-${{ needs.build.outputs.attempt }}
+          path: signed
+      # cosign itself, not an action, so that no third-party code but the pinned binary runs with the
+      # token. The digest is cosign-linux-amd64's in cosign_checksums.txt of the release
+      # https://github.com/sigstore/cosign/releases/tag/v3.1.6. To bump, change the version and the
+      # digest together (README, Deploying). A download that does not match is not run.
+      - name: Install cosign
+        timeout-minutes: 5
+        run: |
+          version=v3.1.6
+          digest=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+          dir="$RUNNER_TEMP/cosign"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --connect-timeout 20 --max-time 120 --retry 3 --retry-all-errors --retry-max-time 240 \
+            -o "$dir/download" "https://github.com/sigstore/cosign/releases/download/$version/cosign-linux-amd64"
+          echo "$digest  $dir/download" | sha256sum -c -
+          install -m 755 "$dir/download" "$dir/cosign"
+          echo "$dir" >> "$GITHUB_PATH"
       # Keyless: the certificate names this workflow and branch. The bundle is checked at once, so
       # that one which does not verify is never published.
       - name: Sign the manifest
-        id: sign
-        if: steps.gate.outputs.key == 'true' && steps.cosign.outcome == 'success'
-        continue-on-error: true
         timeout-minutes: 5
         run: |
-          cosign sign-blob --yes --bundle dist/v0/manifest.json.sigstore.json dist/v0/manifest.json
-          cosign verify-blob --bundle dist/v0/manifest.json.sigstore.json \
+          cosign sign-blob --yes --bundle signed/manifest.json.sigstore.json signed/manifest.json
+          cosign verify-blob --bundle signed/manifest.json.sigstore.json \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            dist/v0/manifest.json
+            signed/manifest.json
+      - name: Hand the signed pair to the deploy job
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ github.run_attempt }}
+          path: |
+            signed/manifest.json
+            signed/manifest.json.sigstore.json
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: [build, sign]
+    # Runs when the signing failed or was skipped too, never when the build did.
+    if: "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The Functions, the recovered rows and the program that checks the series.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
+      - name: Get the deploy directory
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ needs.build.outputs.attempt }}
+          path: dist
+      - name: Get the signed manifest
+        id: signed
+        if: needs.sign.result == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v4
+        with:
+          name: signed-${{ needs.sign.outputs.attempt }}
+          path: dist/v0
       # A manifest is never deployed without its bundle, nor a bundle without its manifest.
       - name: No manifest
-        if: steps.gate.outputs.key == 'true' && steps.sign.outcome != 'success'
+        env:
+          SIGNED: ${{ steps.signed.outcome }}
         run: |
+          if [ "$SIGNED" = success ] && [ -s dist/v0/manifest.json ] && [ -s dist/v0/manifest.json.sigstore.json ]; then
+            exit 0
+          fi
           rm -f dist/v0/manifest.json dist/v0/manifest.json.sigstore.json
           echo "::error::the manifest was not made or not signed; this publication has neither manifest.json nor its bundle (SPEC.md, Manifest)."
-          echo "**Manifest: this publication has no manifest and no signature** (see the steps \"Manifest\", \"Install cosign\" and \"Sign the manifest\")." >> "$GITHUB_STEP_SUMMARY"
+          echo "**Manifest: this publication has no manifest and no signature** (see the step \"Manifest\" of the build job and the sign job)." >> "$GITHUB_STEP_SUMMARY"
+      # What arrived here is what was hashed: anything else is not deployed at all.
+      - name: Check the deploy directory against the signed manifest
+        run: |
+          if [ -f dist/v0/manifest.json ]; then
+            ./mcporigin manifest --dir dist --check
+          fi
 
       # Cloudflare Pages at https://mcporigin.dev. Off in a fork until the project and the two secrets
       # exist: the token needs only "Cloudflare Pages: Edit" on the one account. Its secret is not
@@ -442,11 +539,10 @@ jobs:
       # before the history uses that run's workflow, which would deploy a site without it (README,
       # Deploying).
       # Only the default branch deploys: workflow_dispatch can run any branch, and its unmerged code
-      # must never replace production, so other branches never see the secrets. A secret cannot be read in an `if:`,
-      # so the step's environment carries it and the script skips without it.
+      # must never replace production, so the job does not run there (the build job's gate) and other
+      # branches never see the secrets. A secret cannot be read in an `if:`, so the step's environment
+      # carries it and the script skips without it.
       - name: Deploy to Cloudflare Pages
-        if: >-
-          steps.gate.outputs.key == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

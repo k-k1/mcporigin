@@ -1391,6 +1391,14 @@ bundle in the old format could pass without the identity being checked
 ([GHSA-fx35-mq7g-6g98](https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98)),
 and whoever serves the files chooses the bundle: what the workflow writes does not protect a client.
 
+**What the signature trusts.** The workflow runs in three jobs. The one that builds the publication
+makes the manifest. The one that signs is the only job that can obtain the workflow's identity: it
+checks out nothing and runs no code of the repository, only a cosign binary of a pinned version and
+digest, and it signs the manifest as the build job hands it over, without checking what it lists.
+The one that deploys cannot sign; before deploying it checks that the files are those the signed
+manifest lists. So a signature stands on the build as much as on the signing: whatever controls the
+build job controls what is signed.
+
 Then each file it reads must have the `sha256` its `path` has in the verified manifest; a file that
 is not listed is not covered.
 
@@ -1408,7 +1416,8 @@ all of them again past the cache. A mismatch that stays is not to be used.
 
 **When there is none.** Only a run that deploys signs. When the manifest cannot be made or signed,
 the publication is deployed with neither file, and the run reports an error: one is never published
-without the other, and both then answer 404. A client that requires verification treats that as
+without the other, and both then answer 404. (When the files to deploy are not those of the signed
+manifest, nothing is deployed.) A client that requires verification treats that as
 unverified, never as verified by an earlier manifest.
 
 ### Archive

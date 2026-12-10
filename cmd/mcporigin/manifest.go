@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -11,10 +12,12 @@ import (
 )
 
 // runManifest writes v0/manifest.json into the deploy directory (SPEC.md, Feed, Manifest). The
-// workflow runs it after everything that writes there, and signs the file.
+// workflow runs it after everything that writes there, and signs the file. With --check it writes
+// nothing and fails unless the directory still is what its manifest says, which the deploy asks.
 func runManifest(args []string) error {
 	fs := flag.NewFlagSet("manifest", flag.ExitOnError)
 	dir := fs.String("dir", "dist", "the deploy directory, complete")
+	check := fs.Bool("check", false, "write nothing; fail unless the directory's manifest is the one it would get")
 	_ = fs.Parse(args)
 
 	m, err := feed.BuildManifest(*dir)
@@ -26,6 +29,16 @@ func runManifest(args []string) error {
 		return fmt.Errorf("manifest: %w", err)
 	}
 	b = append(b, '\n')
+	if *check {
+		have, err := os.ReadFile(filepath.Join(*dir, filepath.FromSlash(feed.ManifestFile)))
+		if err != nil {
+			return fmt.Errorf("manifest: %w", err)
+		}
+		if !bytes.Equal(have, b) {
+			return fmt.Errorf("manifest: %s does not describe the files in %s", feed.ManifestFile, *dir)
+		}
+		return nil
+	}
 	if len(b) > feed.MaxFileBytes {
 		return fmt.Errorf("manifest: %w: %d bytes, over %d", feed.ErrLimit, len(b), feed.MaxFileBytes)
 	}

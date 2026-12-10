@@ -295,7 +295,7 @@ jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.jso
     <li><strong>No manifest is not a pass.</strong> When signing fails, a publication is deployed without either file, and both answer 404. If you require verification, keep what you had.</li>
     <li><strong>Refuse an older one.</strong> An earlier manifest with its own files verifies too. Keep the <code>generatedAt</code> you last accepted, and do not go back.</li>
   </ul>
-  <p><strong>What a valid signature proves:</strong> that this repository's workflow published those bytes. It does not prove that a judgement is right, nor that the repository was not compromised. It does not certify safety.</p>
+  <p><strong>What a valid signature proves:</strong> that this repository's workflow published those bytes. It does not prove that a judgement is right, nor that the repository was not compromised. It does not certify safety. Only the workflow's signing job can obtain that identity, and it signs the manifest the build job hands it without checking it: the signature trusts the build as much as the signing.</p>
 
   <h2 id="files">Every file</h2>
   <div class="table-wrap">
