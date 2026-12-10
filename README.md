@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.23-draft`. The feed and the website are live at
+> Status: **early**, specification `0.24-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -40,10 +40,10 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms, where other people get names or paths |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`) |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`), `manifest` (list the bytes of the feed in `dist/`, which the workflow signs) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
-| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the summary, the review lists, the built feed and the deploy directory, never the raw Registry snapshot or readings (`SPEC.md`, Archive) |
+| [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run, in three jobs: build, sign (the only one with the OIDC token; it runs no code of the repository) and deploy; its artifact holds the summary, the review lists, the built feed and the deploy directory, never the raw Registry snapshot or readings (`SPEC.md`, Archive) |
 
 ## The feed
 
@@ -95,6 +95,11 @@ edit of the overlay does not matter (`SPEC.md`, History).
 `mcporigin archive` keeps a run's inputs, raw in a private bucket and redacted in a public one, and
 `mcporigin rejudge` counts the archived runs again under the current rules, which a run publishes as
 `v0/history-current.json` (see Archive below and `SPEC.md`).
+
+A run that deploys then writes `v0/manifest.json`, the path, SHA-256 and size of every file under
+`v0/` and `schema/`, and signs it with Sigstore cosign, keyless, as
+`v0/manifest.json.sigstore.json`. A client verifies the manifest and then the files it reads
+(`/docs/`, Check what you fetched; `SPEC.md`, Manifest, says what that does not prove).
 
 URLs are published with every query value, and every path segment or query key that may be a
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
@@ -199,9 +204,20 @@ the next run:
   if there is none, download the `data-<attempt>` artifact of the last good run (kept 14 days;
   it has no raw inputs, which the private archive keeps), unpack `dist.tar.gz`, replace `dist/v0/history.json` with the newest good copy (the
   `history-<attempt>` artifacts are kept 90 days) and run, from the repository root,
-  `npx wrangler@4 pages deploy dist --project-name mcporigin --branch main`.
+  `npx wrangler@4 pages deploy dist --project-name mcporigin --branch main`. The artifact has no
+  manifest and nothing signs by hand, so that deploy has neither (`SPEC.md`, Manifest) until the
+  next run.
 
 A run that fails with "this run's row is already published" was a re-run: start a new run instead.
+
+A red run whose deploy job succeeded failed to sign: the site is live without a manifest (`SPEC.md`,
+Manifest), and the next run signs again.
+
+**Bumping cosign.** The sign job downloads the binary itself. In `.github/workflows/readings.yml`,
+step "Install cosign", change `version` and `digest` together: the digest is the line of
+`cosign-linux-amd64` in the release's `cosign_checksums.txt`; check it against your own download
+(`sha256sum`) and the release page. Change the version in the comment too, and the oldest version
+the verification instructions allow when the release fixes verification.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
 module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`

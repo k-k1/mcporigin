@@ -1,13 +1,20 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/k-k1/mcporigin/internal/feed"
 	"gopkg.in/yaml.v3"
 )
 
@@ -21,6 +28,9 @@ var (
 	artifactPaths = []string{
 		"public/v0/history.json", "data/summary.json", "data/overlay-candidates.json",
 		"data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
+		// What the jobs hand each other: the deploy directory, which is what is published, its
+		// manifest and the signature.
+		"dist", "!dist/v0/manifest.json", "dist/v0/manifest.json", "signed/manifest.json", "signed/manifest.json.sigstore.json",
 	}
 	// What the cache may save: the sealed readings, the public prominence list, and the
 	// timestamped results of public DNS lookups (without TXT contents).
@@ -33,7 +43,7 @@ var (
 	// the same change.
 	allowedActions = []string{
 		"actions/checkout", "actions/setup-go", "actions/setup-node", "actions/upload-artifact",
-		"actions/cache/restore", "actions/cache/save",
+		"actions/cache/restore", "actions/cache/save", "actions/download-artifact",
 	}
 )
 
@@ -51,25 +61,47 @@ type wfStep struct {
 
 func workflowSteps(t *testing.T) []wfStep { return stepsOf(t, "readings.yml") }
 
-func stepsOf(t *testing.T, file string) []wfStep {
+type wfJob struct {
+	Name        string
+	Needs       yaml.Node         `yaml:"needs"`
+	If          string            `yaml:"if"`
+	Permissions map[string]string `yaml:"permissions"`
+	Env         map[string]string `yaml:"env"`
+	Outputs     map[string]string `yaml:"outputs"`
+	Steps       []wfStep          `yaml:"steps"`
+}
+
+// jobsOf are a workflow's jobs in the order the file has them.
+func jobsOf(t *testing.T, file string) []wfJob {
 	t.Helper()
 	b, err := os.ReadFile("../../.github/workflows/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wf struct {
-		Jobs map[string]struct {
-			Env   map[string]string `yaml:"env"`
-			Steps []wfStep          `yaml:"steps"`
-		} `yaml:"jobs"`
+		Jobs yaml.Node `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
+	var jobs []wfJob
+	for i := 0; i+1 < len(wf.Jobs.Content); i += 2 {
+		j := wfJob{}
+		if err := wf.Jobs.Content[i+1].Decode(&j); err != nil {
+			t.Fatal(err)
+		}
+		j.Name = wf.Jobs.Content[i].Value
+		jobs = append(jobs, j)
+	}
+	return jobs
+}
+
+func stepsOf(t *testing.T, file string) []wfStep {
+	t.Helper()
 	var steps []wfStep
-	for name, j := range wf.Jobs {
+	for _, j := range jobsOf(t, file) {
 		if _, ok := j.Env["ARCHIVE_RAW_KEY"]; ok {
-			t.Errorf("job %s has the raw key in its environment: give it to the steps that need it", name)
+			t.Errorf("job %s has the raw key in its environment: give it to the steps that need it", j.Name)
 		}
 		steps = append(steps, j.Steps...)
 	}
@@ -306,5 +338,384 @@ func TestWorkflowRemovesBothChangesFilesAfterAFailure(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "public", "v0", "*"))
 	if len(left) != 1 || filepath.Base(left[0]) != "history.json" {
 		t.Errorf("left in public/v0: %q", left)
+	}
+}
+
+func readingsJobs(t *testing.T) map[string]wfJob {
+	t.Helper()
+	jobs := map[string]wfJob{}
+	var order []string
+	for _, j := range jobsOf(t, "readings.yml") {
+		jobs[j.Name] = j
+		order = append(order, j.Name)
+	}
+	if !slices.Equal(order, []string{"build", "sign", "deploy"}) {
+		t.Fatalf("the jobs are %q", order)
+	}
+	return jobs
+}
+
+func stepNames(j wfJob) []string {
+	var names []string
+	for _, s := range j.Steps {
+		name := s.Name
+		if name == "" {
+			name, _, _ = strings.Cut(s.Uses, "@")
+		}
+		if name == "" {
+			name = s.Run
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+func stepNamed(t *testing.T, j wfJob, name string) wfStep {
+	t.Helper()
+	i := slices.IndexFunc(j.Steps, func(s wfStep) bool { return s.Name == name })
+	if i < 0 {
+		t.Fatalf("job %s has no step %q", j.Name, name)
+	}
+	return j.Steps[i]
+}
+
+// id-token is what signing needs, and only the signing job has it. No pull request starts the
+// workflow, so a fork's pull request never does.
+func TestWorkflowPermissions(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		On          map[string]any    `yaml:"on"`
+		Permissions map[string]string `yaml:"permissions"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(wf.Permissions, map[string]string{"contents": "read"}) {
+		t.Errorf("the workflow's permissions are %v", wf.Permissions)
+	}
+	jobs := readingsJobs(t)
+	if got := jobs["sign"].Permissions; !maps.Equal(got, map[string]string{"contents": "read", "id-token": "write"}) {
+		t.Errorf("sign's permissions are %v", got)
+	}
+	for _, name := range []string{"build", "deploy"} {
+		if got := jobs[name].Permissions; got != nil {
+			t.Errorf("%s sets permissions %v: it has the workflow's", name, got)
+		}
+	}
+	if got := slices.Sorted(maps.Keys(wf.On)); !slices.Equal(got, []string{"schedule", "workflow_dispatch"}) {
+		t.Errorf("the workflow starts on %v", got)
+	}
+}
+
+// The signing job holds the identity, so it runs nothing of the repository, has no secret, and uses
+// no action but GitHub's two that move artifacts.
+func TestWorkflowSignJobRunsNoRepositoryCode(t *testing.T) {
+	sign := readingsJobs(t)["sign"]
+	want := []string{"Get the manifest", "Install cosign", "Sign the manifest", "Hand the signed pair to the deploy job"}
+	if got := stepNames(sign); !slices.Equal(got, want) {
+		t.Fatalf("the sign job's steps are %q", got)
+	}
+	if sign.If != "needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'" || sign.Needs.Value != "build" {
+		t.Errorf("sign runs when %q after %q", sign.If, sign.Needs.Value)
+	}
+	if len(sign.Env) != 0 {
+		t.Errorf("the sign job has an environment: %v", sign.Env)
+	}
+	for _, s := range sign.Steps {
+		if len(s.Env) != 0 || s.If != "" || s.ContinueOnError || strings.Contains(s.Run+fmt.Sprint(s.With), "secrets.") {
+			t.Errorf("step %q has an environment, a condition, a secret or hides its failure", s.Name)
+		}
+		if name, _, _ := strings.Cut(s.Uses, "@"); s.Uses != "" && name != "actions/download-artifact" && name != "actions/upload-artifact" {
+			t.Errorf("step %q uses %s", s.Name, s.Uses)
+		}
+		for _, cmd := range []string{"mcporigin ", "go ", "npm", "npx", "node ", "python", "./"} {
+			if strings.Contains(s.Run, cmd) {
+				t.Errorf("step %q runs %q", s.Name, cmd)
+			}
+		}
+	}
+}
+
+// The install step's script, with a stand-in for curl: only the file with the pinned digest becomes
+// cosign on the path. The download is bounded in time.
+func TestWorkflowInstallsOnlyThePinnedCosign(t *testing.T) {
+	script := stepNamed(t, readingsJobs(t)["sign"], "Install cosign").Run
+	m := regexp.MustCompile(`(?m)^version=(v3\.\d+\.\d+)\ndigest=([0-9a-f]{64})$`).FindStringSubmatch(script)
+	if m == nil {
+		t.Fatalf("no pinned version and digest: %s", script)
+	}
+	for _, flag := range []string{"curl --fail", "--max-time", "--retry-max-time", "--proto '=https'"} {
+		if !strings.Contains(script, flag) {
+			t.Errorf("the download lacks %s", flag)
+		}
+	}
+	// Not the pinned bytes, and then bytes whose digest stands in for the pinned one.
+	body := "#!/bin/sh\n"
+	sum := sha256.Sum256([]byte(body))
+	for _, c := range []struct {
+		script string
+		ok     bool
+	}{{script, false}, {strings.Replace(script, m[2], hex.EncodeToString(sum[:]), 1), true}} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nprintf '#!/bin/sh\\n' > \"$2\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", c.script)
+		cmd.Dir = dir
+		onPath := filepath.Join(dir, "path")
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "RUNNER_TEMP="+dir, "GITHUB_PATH="+onPath)
+		out, err := cmd.CombinedOutput()
+		_, installed := os.Stat(filepath.Join(dir, "cosign", "cosign"))
+		added, _ := os.ReadFile(onPath)
+		if (err == nil) != c.ok || (installed == nil) != c.ok || (len(added) != 0) != c.ok {
+			t.Errorf("matching %v: err %v, installed %v, path %q: %s", c.ok, err, installed == nil, added, out)
+		}
+	}
+}
+
+// The manifest hashes the bytes that are deployed: it is the last thing the build does to dist/, the
+// deploy directory goes on without it, and the deploy job writes nothing into dist/ but the signed
+// pair, which it checks the directory against before deploying.
+func TestWorkflowDeploysWhatWasSigned(t *testing.T) {
+	jobs := readingsJobs(t)
+	build, deploy := jobs["build"], jobs["deploy"]
+	names := stepNames(build)
+	want := []string{"Manifest", "Hand the manifest to the signing job", "Hand the deploy directory to the deploy job"}
+	if got := names[max(0, len(names)-3):]; !slices.Equal(got, want) {
+		t.Errorf("the build ends with %q", got)
+	}
+	for _, name := range want {
+		s := stepNamed(t, build, name)
+		if !strings.HasPrefix(s.If, "steps.gate.outputs.key == 'true'") || strings.Contains(s.If, "||") || len(s.Env) != 0 {
+			t.Errorf("step %q does not wait for the gate, or has an environment: %q", name, s.If)
+		}
+	}
+	for _, name := range want[:2] {
+		if s := stepNamed(t, build, name); !s.ContinueOnError || s.TimeoutMinutes == 0 || s.TimeoutMinutes > 5 {
+			t.Errorf("step %q can stop the publication", name)
+		}
+	}
+	if got := paths(stepNamed(t, build, want[2])); !slices.Equal(got, []string{"dist", "!dist/v0/manifest.json"}) {
+		t.Errorf("the deploy directory handed on is %q", got)
+	}
+	for out, from := range map[string]string{"key": "${{ steps.gate.outputs.key }}", "attempt": "${{ github.run_attempt }}", "manifest": "${{ steps.upload-manifest.outcome }}"} {
+		if build.Outputs[out] != from {
+			t.Errorf("output %s is %q", out, build.Outputs[out])
+		}
+	}
+	// A failed or skipped signing does not stop the deploy; a failed build does.
+	if deploy.If != "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true'" {
+		t.Errorf("deploy runs when %q", deploy.If)
+	}
+	var needs []string
+	if err := deploy.Needs.Decode(&needs); err != nil || !slices.Equal(needs, []string{"build", "sign"}) {
+		t.Errorf("deploy needs %q (%v)", needs, err)
+	}
+	got := stepNames(deploy)
+	tail := []string{"Get the deploy directory", "Get the signed manifest", "Manifest and bundle, or neither", "Check the deploy directory against the signed manifest", "Deploy to Cloudflare Pages"}
+	if !slices.Equal(got[max(0, len(got)-len(tail)):], tail) {
+		t.Errorf("the deploy job ends with %q", got)
+	}
+	if s := stepNamed(t, deploy, "Get the signed manifest"); s.If != "needs.sign.result == 'success'" {
+		t.Errorf("the signed pair: %+v", s)
+	}
+	// Only the deploy job has the Pages secrets.
+	for _, j := range jobs {
+		for _, s := range j.Steps {
+			if strings.Contains(fmt.Sprint(s.Env), "PAGES_DEPLOY_TOKEN") && j.Name != "deploy" {
+				t.Errorf("job %s has the deploy token", j.Name)
+			}
+		}
+	}
+}
+
+// The sign step's script, run as GitHub runs it with a stand-in for cosign: it signs the manifest
+// into the bundle beside it, checks the bundle against this workflow's identity, and fails when
+// either command does.
+func TestWorkflowSignScript(t *testing.T) {
+	script := stepNamed(t, readingsJobs(t)["sign"], "Sign the manifest").Run
+	for _, failing := range []string{"", "sign-blob", "verify-blob"} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\necho \"$@\" >> calls\n[ \"$1\" != \"$FAIL\" ]\n"
+		if err := os.WriteFile(filepath.Join(dir, "cosign"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAIL="+failing,
+			"GITHUB_SERVER_URL=https://github.com", "GITHUB_WORKFLOW_REF=k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main")
+		out, err := cmd.CombinedOutput()
+		if (err != nil) != (failing != "") {
+			t.Errorf("failing %q: err %v: %s", failing, err, out)
+		}
+		if failing != "" {
+			continue
+		}
+		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundle, manifest := "signed/"+path.Base(feed.ManifestBundleFile), "signed/"+path.Base(feed.ManifestFile)
+		want := "sign-blob --yes --bundle " + bundle + " " + manifest + "\n" +
+			"verify-blob --bundle " + bundle + " --certificate-identity " + signerIdentity +
+			" --certificate-oidc-issuer " + signerIssuer + " " + manifest + "\n"
+		if string(calls) != want {
+			t.Errorf("cosign was called with\n%s\nwant\n%s", calls, want)
+		}
+	}
+}
+
+// The deploy job puts the pair into dist/ only when both arrived from a signing that was fetched
+// whole. Otherwise dist/ gets neither, whatever the download left, and the run says so.
+func TestWorkflowKeepsTheManifestOnlyWithItsBundle(t *testing.T) {
+	step := stepNamed(t, readingsJobs(t)["deploy"], "Manifest and bundle, or neither")
+	if step.If != "" || step.ContinueOnError || step.Env["SIGNED"] != "${{ steps.signed.outcome }}" {
+		t.Fatalf("the step is conditional or reads something else: %+v", step)
+	}
+	manifest, bundle := path.Base(feed.ManifestFile), path.Base(feed.ManifestBundleFile)
+	both := []string{manifest, bundle}
+	for _, c := range []struct {
+		signed string
+		there  []string
+		empty  string
+		keep   bool
+	}{
+		{"success", both, "", true},
+		{"success", both[:1], "", false},
+		{"success", both[1:], "", false},
+		{"success", both, bundle, false},
+		{"success", both, manifest, false},
+		{"success", nil, "", false},
+		// A download that failed, a digest mismatch included, may have written both.
+		{"failure", both, "", false},
+		{"skipped", nil, "", false},
+	} {
+		dir := t.TempDir()
+		writeFiles(t, dir, map[string]string{"dist/" + feed.InfoFile: "{}"})
+		for _, name := range c.there {
+			body := "signed " + name
+			if name == c.empty {
+				body = ""
+			}
+			writeFiles(t, dir, map[string]string{"signed/" + name: body})
+		}
+		cmd := exec.Command("bash", "-e", "-c", step.Run)
+		cmd.Dir = dir
+		summary := filepath.Join(dir, "summary")
+		cmd.Env = append(os.Environ(), "GITHUB_STEP_SUMMARY="+summary, "SIGNED="+c.signed)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		left, _ := filepath.Glob(filepath.Join(dir, "dist", "v0", "*"))
+		want := 1
+		if c.keep {
+			want = 3
+			for _, name := range both {
+				if b, _ := os.ReadFile(filepath.Join(dir, "dist", "v0", name)); string(b) != "signed "+name {
+					t.Errorf("dist has %q as %s", b, name)
+				}
+			}
+		}
+		said, _ := os.ReadFile(summary)
+		if len(left) != want || strings.Contains(string(out), "::error::") == c.keep || strings.Contains(string(said), "no manifest") == c.keep {
+			t.Errorf("signed %s with %q (empty %q): left %q, output %q, summary %q", c.signed, c.there, c.empty, left, out, said)
+		}
+	}
+}
+
+// What one job hands another: each download names an artifact that a job it needs uploads, by that
+// job's own attempt, and puts it where the next step reads it. A download whose bytes are not the
+// uploaded ones fails: that stops the run, except for the signed pair, which is then left out.
+func TestWorkflowArtifactsPairUp(t *testing.T) {
+	jobs := readingsJobs(t)
+	type hand struct {
+		from, upload, to, download, artifact, dest string
+		paths                                      []string
+		mayFail                                    bool
+	}
+	hands := []hand{
+		{"build", "Hand the manifest to the signing job", "sign", "Get the manifest", "manifest", "signed",
+			[]string{"dist/v0/manifest.json"}, false},
+		{"build", "Hand the deploy directory to the deploy job", "deploy", "Get the deploy directory", "dist", "dist",
+			[]string{"dist", "!dist/v0/manifest.json"}, false},
+		{"sign", "Hand the signed pair to the deploy job", "deploy", "Get the signed manifest", "signed", "signed",
+			[]string{"signed/manifest.json", "signed/manifest.json.sigstore.json"}, true},
+	}
+	for _, h := range hands {
+		up, down := stepNamed(t, jobs[h.from], h.upload), stepNamed(t, jobs[h.to], h.download)
+		if !strings.HasPrefix(up.Uses, "actions/upload-artifact@") || up.With["name"] != h.artifact+"-${{ github.run_attempt }}" || !slices.Equal(paths(up), h.paths) {
+			t.Errorf("%s: %s uploads %q of %q", h.upload, up.Uses, up.With["name"], paths(up))
+		}
+		if jobs[h.from].Outputs["attempt"] != "${{ github.run_attempt }}" {
+			t.Errorf("job %s does not say which attempt it was", h.from)
+		}
+		var needs []string
+		if n := jobs[h.to].Needs; n.Decode(&needs) != nil {
+			needs = []string{n.Value}
+		}
+		if !slices.Contains(needs, h.from) {
+			t.Errorf("job %s does not need %s: %q", h.to, h.from, needs)
+		}
+		// Before v8 a mismatch was only a warning.
+		if down.Uses != "actions/download-artifact@v8" || down.With["digest-mismatch"] != "error" {
+			t.Errorf("%s: %s, digest-mismatch %q", h.download, down.Uses, down.With["digest-mismatch"])
+		}
+		if want := h.artifact + "-${{ needs." + h.from + ".outputs.attempt }}"; down.With["name"] != want || down.With["path"] != h.dest {
+			t.Errorf("%s gets %q into %q, want %q into %q", h.download, down.With["name"], down.With["path"], want, h.dest)
+		}
+		if down.ContinueOnError != h.mayFail {
+			t.Errorf("%s: continue-on-error %v", h.download, down.ContinueOnError)
+		}
+	}
+	n := 0
+	for _, j := range jobs {
+		for _, s := range j.Steps {
+			if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+				n++
+			}
+		}
+	}
+	if n != len(hands) {
+		t.Errorf("%d downloads, %d of them checked", n, len(hands))
+	}
+	// Without it upload-artifact leaves dot files out, and the site deployed would not be the one built.
+	if got := stepNamed(t, jobs["build"], "Hand the deploy directory to the deploy job").With["include-hidden-files"]; got != "true" {
+		t.Errorf("include-hidden-files is %q", got)
+	}
+}
+
+// The check before the deploy asks the program whether dist/ is still what the signed manifest says,
+// and stops the job when it is not. Without a manifest there is nothing to ask.
+func TestWorkflowChecksTheDeployDirectory(t *testing.T) {
+	step := stepNamed(t, readingsJobs(t)["deploy"], "Check the deploy directory against the signed manifest")
+	if step.If != "" || step.ContinueOnError {
+		t.Fatalf("the check can be skipped or ignored: %+v", step)
+	}
+	for _, signed := range []bool{true, false} {
+		dir := t.TempDir()
+		writeFiles(t, dir, map[string]string{"dist/" + feed.InfoFile: "{}"})
+		if signed {
+			writeFiles(t, dir, map[string]string{"dist/" + feed.ManifestFile: "{}"})
+		}
+		fake := "#!/bin/sh\necho \"$@\" > calls\nexit 1\n"
+		if err := os.WriteFile(filepath.Join(dir, "mcporigin"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", step.Run)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+		want := ""
+		if signed {
+			want = "manifest --dir dist --check\n"
+		}
+		if (err != nil) != signed || string(calls) != want {
+			t.Errorf("signed %v: err %v, calls %q: %s", signed, err, calls, out)
+		}
 	}
 }

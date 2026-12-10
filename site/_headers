@@ -50,6 +50,14 @@
 /v0/changes.json
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+# The manifest and its signature are both asked for again every time, so that neither is an old
+# cached copy. A deploy between the two requests can still give one of each: they do not verify.
+/v0/manifest.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/v0/manifest.json.sigstore.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mcporigin.dev/schema/feed.schema.json",
   "title": "mcporigin origin annotation",
-  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, a part of the catalog (/v0/catalog/<n>.json), notable.json, a by-name shard, the publication info, v0/history.json and v0/changes.json. See SPEC.md, Feed, History and Changes.",
+  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, a part of the catalog (/v0/catalog/<n>.json), notable.json, a by-name shard, the publication info, v0/history.json, v0/changes.json and v0/manifest.json. See SPEC.md, Feed, History, Changes and Manifest.",
   "$ref": "#/$defs/origin",
   "$defs": {
     "origin": {
@@ -684,6 +684,32 @@
             "bytes": {
               "type": "integer",
               "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "manifest": {
+      "description": "v0/manifest.json: the bytes of one publication of the feed, signed by v0/manifest.json.sigstore.json (SPEC.md, Feed, Manifest).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "specVersion", "generatedAt", "files"],
+      "properties": {
+        "schemaVersion": {"const": 3},
+        "specVersion": {"type": "string", "minLength": 1},
+        "generatedAt": {"$ref": "#/$defs/time"},
+        "files": {
+          "description": "Every file under /v0/ and /schema/ but the manifest and its bundle, sorted by path.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256", "size"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^/(v0|schema)(/[A-Za-z0-9][A-Za-z0-9._-]*)+$"},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "size": {"type": "integer", "minimum": 0}
             }
           }
         }

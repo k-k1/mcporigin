@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.23-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.24-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -822,7 +822,7 @@ with remotes, counting active remotes:
 Published as static files by `mcporigin publish`, computed from the same inputs as the judgement
 (the Registry list, the overlay and the readings). `schema/feed.schema.json` defines every object;
 its root is the object under `_meta["dev.mcporigin/origin"]`, and its `$defs` define a page, the
-catalog, the publication info, the history and the changes. `/v0/urlkeys.json` is test data, not a
+catalog, the publication info, the history, the changes and the manifest. `/v0/urlkeys.json` is test data, not a
 feed object, and is not in it. The schema is published with the feed, at its `$id`.
 
 ### Layout
@@ -845,6 +845,8 @@ feed object, and is not in it. The schema is published with the feed, at its `$i
 | `/v0/changes.json` | The remotes that differ from the publication before (`$defs/changes`, see Changes). Not written by `publish`: it needs the publication that is live. |
 | `/v0/changes.atom` | An Atom feed with one entry per publication, up to the last 30 (see Changes). Carried on from the one published before. |
 | `/schema/feed.schema.json` | The schema. |
+| `/v0/manifest.json` | The path, SHA-256 and size of every other file under `/v0/` and `/schema/` (`$defs/manifest`, see Manifest). Not written by `publish`: it is made over the deploy directory. |
+| `/v0/manifest.json.sigstore.json` | The Sigstore bundle that signs the manifest (see Manifest). Not a feed object, and not in the schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
 one that ignored `?cursor=` would send a generic client round page 1 forever. A function in front
@@ -1352,6 +1354,73 @@ content); when, a comparison having been made, its newest entry is not of the pu
 with (it is read again first); or when the file would be over the host's 25 MiB. Unlike
 `history.json`, losing it loses only old summaries, so it does not stop the run.
 
+### Manifest
+
+So that a client can check that the files it fetched are the ones the publishing workflow produced.
+`/v0/manifest.json` (named for what it is, and under `/v0/` with the files it lists) is
+`{schemaVersion, specVersion, generatedAt, files}`: the three of the publication's
+`/v0/origin.json`, and `files`, each `{path, sha256, size}`, sorted by `path`. `path` is the one
+requested (`/v0/notable.json`), `sha256` the lower-case hex digest and `size` the number of bytes of
+the file, after any transfer encoding is undone.
+
+**What it covers.** Every file the deploy serves under `/v0/` and `/schema/`: the feed. Not the
+manifest itself, nor its bundle. Every `path` is requested as it is written: each of its segments is
+ASCII letters, digits, `.`, `_` and `-`, starting with a letter or digit. A file with another name,
+an `.html` file (the host redirects it), one in `node_modules` (the host does not upload it) or one
+at a path a function answers (`_routes.json`) is not listed around: no manifest is made. Nor is one
+when a function answers the path of the manifest or of its bundle. Not the website (pages, scripts, `urlkey.js` included), `robots.txt`,
+the sitemap or `/server-head/`. Not the responses of a function, which are made on request:
+`/v0/lookup`, `/v0/servers` and `/v0/servers/{name}/versions/latest` (the pages under
+`/v0/servers/pages/` are files, and covered). A client that needs a checked answer reads the files.
+
+**The signature.** The workflow signs the manifest alone, with [Sigstore](https://www.sigstore.dev/)
+cosign, keyless, and publishes the bundle as `/v0/manifest.json.sigstore.json`. There is no key of
+mcporigin's: the certificate in the bundle names the workflow that signed, by the OIDC identity
+GitHub Actions gave the run, and the signature is entered in Sigstore's public transparency log. A
+client needs no account:
+
+```sh
+cosign verify-blob --bundle manifest.json.sigstore.json \
+  --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  manifest.json
+```
+
+It needs cosign **3.1.6 or later** (on the 2.x line, 2.6.6 or later). Before 3.1.3 and 2.6.5 a
+bundle in the old format could pass without the identity being checked
+([GHSA-fx35-mq7g-6g98](https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98)),
+and whoever serves the files chooses the bundle: what the workflow writes does not protect a client.
+
+**What the signature trusts.** The workflow runs in three jobs. The one that builds the publication
+makes the manifest. The one that signs is the only job that can obtain the workflow's identity: it
+checks out nothing and runs no code of the repository, only a cosign binary of a pinned version and
+digest, and it signs the manifest as the build job hands it over, without checking what it lists.
+The one that deploys cannot sign; before deploying it checks that the files are those the signed
+manifest lists. So a signature stands on the build as much as on the signing: whatever controls the
+build job controls what is signed.
+
+Then each file it reads must have the `sha256` its `path` has in the verified manifest; a file that
+is not listed is not covered.
+
+**What it proves, and what it does not.** A valid signature proves that this repository's workflow
+published those bytes. It does not prove that a judgement is right, nor that the repository was not
+compromised; it does not certify safety. Nor does it say that the publication is the latest: an
+earlier manifest with its own files verifies too, so a client keeps the `generatedAt` it last
+accepted and refuses an older one.
+
+**Two publications.** The manifest and the bundle are both revalidated on every request, so neither
+is answered from a cache unasked; a deploy between the two requests can still give one of each. The
+other files may be a cached copy: those under `/v0/` for a few minutes (`max-age=300`), the schema
+for an hour (`max-age=3600`). When the signature does not verify, or a file does not match, fetch
+all of them again past the cache. A mismatch that stays is not to be used.
+
+**When there is none.** Only a run that deploys signs. When the manifest cannot be made or signed,
+the publication is deployed with neither file, and the run reports an error: one is never published
+without the other, and both then answer 404. So too when the signed pair does not reach the deploy
+job as it was signed. (When the files to deploy do not reach it as they were built, or are not those
+of the signed manifest, nothing is deployed.) A client that requires verification treats that as
+unverified, never as verified by an earlier manifest.
+
 ### Archive
 
 Each run keeps its inputs, so that the series can be counted again when the rules change: the
@@ -1581,6 +1650,9 @@ catalog, `notable.json` and the Functions' answers) changed no existing field, f
 optional field, present only on a `warning` remote, so `schemaVersion` stays 3. The schema refuses it
 on another tier but does not require it on a `warning`, so that an answer published before (a cached
 one, say) still validates.
+
+Adding `/v0/manifest.json` and its Sigstore bundle (spec `0.24-draft`, which follows `0.23-draft`)
+added two files and changed no existing field, fact or tier, so `schemaVersion` stays 3.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

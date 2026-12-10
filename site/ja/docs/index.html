@@ -45,6 +45,7 @@
       <li><a href="#local-lookup">URL を送らずに調べる</a></li>
       <li><a href="#changes">前回の公開からの変化</a></li>
       <li><a href="#history">件数の推移</a></li>
+      <li><a href="#verify">取得したファイルを確かめる</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
       <li><a href="#allowlist">許可リストを作る</a></li>
@@ -276,6 +277,26 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
     <li>件数だけで、サーバー名・ドメイン・順位は含みません。サーバーごとの最新データは下のファイルにあります。</li>
   </ul>
 
+  <h2 id="verify">取得したファイルを確かめる</h2>
+  <p><strong>呼び出し:</strong> <code>GET /v0/manifest.json</code> と <code>GET /v0/manifest.json.sigstore.json</code> を続けて取得します。 マニフェストは、<code>/v0/</code> と <code>/schema/</code> の下にある全ファイルの <code>path</code>、<code>sha256</code>、<code>size</code> を、その公開の <code>generatedAt</code> と <code>specVersion</code> と一緒に持ちます。公開するワークフローが <a href="https://docs.sigstore.dev/cosign/system_config/installation/">Sigstore の cosign</a> で鍵なし（keyless）の署名をします。取得する mcporigin の鍵はなく、アカウントも要りません。先にマニフェストを検証してから、読むファイルをそれと照合します。</p>
+<pre><code>curl -fsS --fail-early --compressed --remote-name-all \
+  https://mcporigin.dev/v0/manifest.json https://mcporigin.dev/v0/manifest.json.sigstore.json &amp;&amp;
+cosign verify-blob --bundle manifest.json.sigstore.json \
+  --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  manifest.json &amp;&amp;
+curl -fsS --compressed -o notable.json https://mcporigin.dev/v0/notable.json &amp;&amp;
+jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.json"' manifest.json \
+  | sha256sum -c -</code></pre>
+  <p>コマンドは失敗した時点で止まります。最後に <code>notable.json: OK</code> と出たときだけ、そのファイルを使ってください。必要なのは <code>jq</code>、<code>sha256sum</code>、そして cosign <strong>3.1.6 以降</strong>（2.x 系なら 2.6.6 以降）です。古い cosign は使わないでください。3.1.3 と 2.6.5 より前の版では、旧形式のバンドルだと<a href="https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98">署名者の識別子が確認されないまま検証に通ることがあり</a>、どのバンドルを渡すかはファイルを配信する側が決められます。</p>
+  <ul>
+    <li><strong>不一致は、公開の入れ替わりのこともあります。</strong>リクエストの間に配備でファイルが差し替わることがあります。マニフェストとバンドルの間でも起こります。また、<code>/v0/</code> のファイルは数分間、スキーマは 1 時間、キャッシュから返ることがあります。マニフェスト、バンドル、ファイルを、キャッシュを通さずに取り直してください。それでも一致しなければ、そのファイルは使わないでください。</li>
+    <li><strong>対象外:</strong> 関数の応答（<code>/v0/lookup</code>、<code>/v0/servers</code>、<code>/v0/servers/{name}/versions/latest</code>）はリクエストのたびに作られるので含まれません。スクリプトを含むウェブサイトも対象外です。確かめた答えが必要なら、ファイルを読んでください。マニフェストにないパスは対象外です。</li>
+    <li><strong>マニフェストがないのは合格ではありません。</strong>署名に失敗した公開は、2 つのファイルのどちらもない状態で配備され、どちらも 404 になります。検証を必須にするなら、手元のものを使い続けてください。</li>
+    <li><strong>古いものは受け付けないでください。</strong>以前のマニフェストも、そのときのファイルと組み合わせれば検証に通ります。最後に受け入れた <code>generatedAt</code> を保存しておき、それより前には戻さないでください。</li>
+  </ul>
+  <p><strong>署名が正しいことで分かるのは、</strong>このリポジトリのワークフローがそのバイト列を公開した、ということです。判定が正しいことも、リポジトリが侵害されていないことも証明しません。安全性を保証するものではありません。この識別子を取得できるのはワークフローの署名ジョブだけで、署名ジョブはビルドジョブから受け取ったマニフェストを中身を確かめずに署名します。つまりこの署名は、署名だけでなくビルドも信頼することが前提です。</p>
+
   <h2 id="files">ファイル一覧</h2>
   <div class="table-wrap">
   <table>
@@ -296,6 +317,7 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
       <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
       <tr><td><code>/v0/history-backfill.json</code></td><td>その推移より前の期間: 1 日 1 行。分類と認証方式はありません。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上の JSON ファイルを検証できるスキーマ。</td></tr>
+      <tr><td><code>/v0/manifest.json</code>, <code>/v0/manifest.json.sigstore.json</code></td><td><a href="#verify">取得したファイルを確かめる</a>: ファイルのハッシュと、その署名。</td></tr>
     </tbody>
   </table>
   </div>
@@ -338,7 +360,7 @@ console.log(allowlist(await res.json(), ["notion"]));</code></pre>
     <li><strong>サーバーが要求するスコープとツールを確認します。</strong>フィードはこれらについて何も示しません（チェックではツールを呼び出しません）。公式サーバーでも、必要以上の権限を求めることがあります。</li>
     <li><strong>クライアントでの実行時の承認を残し</strong>、トークンを送る前に<a href="#meaning">サインイン時に再確認</a>してください。</li>
     <li><strong>許可リストに反映する前に、変更を確認します。</strong>新しいリストは、使用中のものと比べてください。<a href="#changes"><code>/v0/changes.json</code></a> には、1 つ前の公開から追加、削除、または判定が変わったリモートが載ります。<a href="/v0/changes.atom"><code>/v0/changes.atom</code></a> には、公開ごとの件数が載ります。予定されている公開は 1 日 1 回なので、予定どおり成功していれば変化は 1 日ほどで現れ、読み取り直しが必要な変化はさらに後になります。<a href="#changes">取りこぼしがないかも確認してください</a>。</li>
-    <li><strong>検証できていないことを把握しておきます。</strong>公開データには署名がありません。署名は計画中（<a href="https://github.com/k-k1/mcporigin/issues/113">issue #113</a>）で、まだ利用できません。</li>
+    <li><strong>元にするデータを検証します。</strong><a href="#verify">ファイルを署名付きのマニフェストと照合してください</a>。分かるのは誰がそのバイト列を公開したかで、判定が正しいことではありません。</li>
   </ul>
 
   <h2 id="shortlist">主要サービスの一覧とバッジ</h2>
