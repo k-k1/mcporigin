@@ -108,7 +108,7 @@
   }
   throw new Error("the feed kept changing; try again later");
 }</code></pre>
-  <p><strong>Read</strong> each server's <code>remotes[]</code>: <code>tier</code>, <code>relativeTo</code>, <code>auth</code> (absent when its kind is unknown), <code>readAt</code>, and the seven facts' results by letter (<code>{"N":"pass","H":"pass","R":"unknown",…}</code>, <a href="/facts/">what the letters mean</a>). Each part's <code>info.generatedAt</code> must equal <code>origin.json</code>'s <em>and</em> the parts must hold <code>origin.json</code>'s <code>servers</code> servers in all, or two publications are mixed. Use them only then; on a mismatch or a failed request, start again from <code>origin.json</code>. Values, reasons and reading outcomes are not in the catalog: they are in the lookup's answer and in <code>notable.json</code>.</p>
+  <p><strong>Read</strong> each server's <code>remotes[]</code>: <code>tier</code>, <code>relativeTo</code>, <code>auth</code> (absent when its kind is unknown), <code>readAt</code>, <code>unconfirmedBy</code> or <code>warningBy</code> (why the tier is unconfirmed or a warning), and the seven facts' results by letter (<code>{"N":"pass","H":"pass","R":"unknown",…}</code>, <a href="/facts/">what the letters mean</a>). Each part's <code>info.generatedAt</code> must equal <code>origin.json</code>'s <em>and</em> the parts must hold <code>origin.json</code>'s <code>servers</code> servers in all, or two publications are mixed. Use them only then; on a mismatch or a failed request, start again from <code>origin.json</code>. Values, reasons and reading outcomes are not in the catalog: they are in the lookup's answer and in <code>notable.json</code>.</p>
   <p>Over HTTP the Registry's own paging works too: <code>GET /v0/servers</code>, then <code>GET /v0/servers?cursor=&lt;n&gt;</code> with <code>metadata.nextCursor</code> until it is absent (100 servers a page, <code>limit</code> accepted and ignored; 400 for a malformed cursor, 404 past the last page). Every page carries its publication's <code>generatedAt</code> in <code>_meta["dev.mcporigin/origin"]</code>: when it differs from the first page's, restart from page 0. The same pages are files at <code>/v0/servers/pages/&lt;n&gt;.json</code>.</p>
 
   <h2 id="search">Search</h2>
@@ -144,6 +144,7 @@
 <pre><code>{ "index": 0,
   "url": "https://api.aard.ai/mcp",
   "tier": "warning",
+  "warningBy": "issuer",
   "auth": { "kind": "oauth" },
   "facts": { "namespace": "pass", "host": "pass", "issuer": "fail", "organisation": "n/a",
              "brandClaim": "pass", "lookalike": "pass", "status": "pass" },
@@ -160,6 +161,7 @@
       <tr><td><code>auth.kind</code></td><td>How a client signs in (<code>oauth</code>, <code>none</code>, <code>other</code>, <code>unknown</code>), not who runs the server. With <code>oauth</code>: <code>issuer</code>, <code>metadataValid</code>, <code>s256</code>, <code>registration</code>.</td></tr>
       <tr><td><code>readAt</code></td><td>When the reading was taken, as "read 2026-12-05", so that nobody mistakes it for now. Absent when the remote has not been read: say "not read yet".</td></tr>
       <tr><td><code>reasons</code></td><td>When the tier is not first-party: one line each, as text.</td></tr>
+      <tr><td><code>warningBy</code></td><td>With a <code>warning</code> tier, always, and with no other: <code>lookalike</code> (a look-alike domain), <code>deleted</code> (deleted from the Registry), <code>issuer</code> (the token issuer fails) or <code>insecure-url</code> (not <code>https</code>, or an IP literal), the first of these that holds. Unlike <code>reasons</code> it is a stable value, so a client can count, filter or block by it. An <code>unconfirmed</code> remote has <code>unconfirmedBy</code> instead.</td></tr>
       <tr><td><code>facts</code></td><td>Each of the seven by its letter, linked to its explanation: <a href="/facts/#N">N</a> namespace, <a href="/facts/#H">H</a> host, <a href="/facts/#R">R</a> issuer, <a href="/facts/#O">O</a> organisation, <a href="/facts/#C">C</a> brand claim, <a href="/facts/#L">L</a> look-alike, <a href="/facts/#S">S</a> status. A result is <code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n/a</code>. In the lookup each fact is <code>{result, detail, …values}</code> under its name (<code>namespace</code>, <code>host</code>, <code>issuer</code>, …); in the catalog and in <code>notable.json</code> it is the result alone under its letter.</td></tr>
     </tbody>
   </table>

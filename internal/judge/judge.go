@@ -66,6 +66,20 @@ const (
 	UnconfirmedHost = "host-not-in-namespace"
 )
 
+// Why a remote is a warning (Result.WarningBy), in the order of SPEC.md's warning condition, which
+// is the order tier tries them. The values are a stable interface: a client may count and filter
+// by them.
+const (
+	// WarningLookalike: L fails.
+	WarningLookalike = "lookalike"
+	// WarningDeleted: the Registry status is deleted.
+	WarningDeleted = "deleted"
+	// WarningIssuer: R fails.
+	WarningIssuer = "issuer"
+	// WarningInsecureURL: the URL is not https, or its host is an IP literal.
+	WarningInsecureURL = "insecure-url"
+)
+
 // Fact is one fact's result, a human-readable detail, and the values it was computed from. Which
 // values a fact carries is listed in SPEC.md (Feed) and schema/feed.schema.json.
 type Fact struct {
@@ -153,8 +167,11 @@ type Result struct {
 	// UnconfirmedBy is why the tier is unconfirmed, one of the Unconfirmed* values; empty for
 	// every other tier. Reasons is for people, this is the stable one.
 	UnconfirmedBy string `json:"unconfirmedBy,omitempty"`
-	Facts         Facts  `json:"facts"`
-	ReadAt        string `json:"readAt,omitempty"`
+	// WarningBy is why the tier is warning, one of the Warning* values: the first condition that
+	// holds; empty for every other tier. Stable, as UnconfirmedBy is.
+	WarningBy string `json:"warningBy,omitempty"`
+	Facts     Facts  `json:"facts"`
+	ReadAt    string `json:"readAt,omitempty"`
 }
 
 // Registrable returns the registrable domain of host (SPEC.md, Definitions): its eTLD+1 by the
@@ -406,7 +423,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	hostAccount := onPlatformAccount(ov, host)
 	pathAccount := validHost(host) && ov.PathAccount(d, host, rem.URL)
 	account := hostAccount || pathAccount
-	res.Tier, res.RelativeTo, res.Reasons = tier(f, d, account, hostVar, https, isIP, host == "")
+	res.Tier, res.RelativeTo, res.Reasons, res.WarningBy = tier(f, d, account, hostVar, https, isIP, host == "")
 	if pathAccount && !hostAccount {
 		// tier() speaks of the host, which here is the platform's own: say what holds instead.
 		for i, r := range res.Reasons {
@@ -774,33 +791,41 @@ func onlyAccount(f *Facts, account bool) bool {
 
 const hostAccountReason = "the host is an account on a hosting platform, which does not say who holds it"
 
-func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (string, string, []string) {
+func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (name, relativeTo string, reasons []string, warningBy string) {
 	var warn []string
+	// warned keeps the first condition that holds as warningBy: the order of these ifs is
+	// SPEC.md's.
+	warned := func(by, reason string) {
+		if warningBy == "" {
+			warningBy = by
+		}
+		warn = append(warn, reason)
+	}
 	if f.L.Result == Fail {
-		warn = append(warn, "look-alike: "+f.L.Detail)
+		warned(WarningLookalike, "look-alike: "+f.L.Detail)
 	}
 	if f.S.Detail == "deleted" {
-		warn = append(warn, "deleted from the Registry")
+		warned(WarningDeleted, "deleted from the Registry")
 	}
 	if f.R.Result == Fail {
-		warn = append(warn, "token issuer: "+f.R.Detail)
+		warned(WarningIssuer, "token issuer: "+f.R.Detail)
 	}
 	if !hostVar && !noHost && (!https || isIP) {
 		// H failed for the same reason, and its detail says which.
-		warn = append(warn, f.H.Detail)
+		warned(WarningInsecureURL, f.H.Detail)
 	}
 	if len(warn) > 0 {
-		return TierWarning, "", warn
+		return TierWarning, "", warn, warningBy
 	}
 	if f.C.Result == Fail {
-		return TierThirdParty, "", []string{f.C.Detail}
+		return TierThirdParty, "", []string{f.C.Detail}, ""
 	}
 	if f.S.Result == Pass {
 		if f.O.Result == Pass {
-			return TierFirstParty, f.O.Detail, nil
+			return TierFirstParty, f.O.Detail, nil, ""
 		}
 		if namespaceBinds(f, account) {
-			return TierFirstParty, d, nil
+			return TierFirstParty, d, nil, ""
 		}
 	}
 	var why []string
@@ -816,7 +841,7 @@ func tier(f *Facts, d string, account, hostVar, https, isIP, noHost bool) (strin
 	case f.H.Result != Pass:
 		why = append(why, "host: "+f.H.Detail)
 	}
-	return TierUnconfirmed, "", why
+	return TierUnconfirmed, "", why, ""
 }
 
 // unconfirmedBy says why a remote whose tier is unconfirmed is not first-party: the first of

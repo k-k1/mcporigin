@@ -20,7 +20,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.22-draft"
+const SpecVersion = "0.23-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -144,9 +144,11 @@ type RemoteOrigin struct {
 	Facts        judge.Facts `json:"facts"`
 	Reasons      []string    `json:"reasons,omitempty"`
 	// UnconfirmedBy is present exactly when Tier is unconfirmed (SPEC.md, Tiers).
-	UnconfirmedBy string   `json:"unconfirmedBy,omitempty"`
-	ReadAt        string   `json:"readAt,omitempty"`
-	Reading       *Outcome `json:"reading,omitempty"`
+	UnconfirmedBy string `json:"unconfirmedBy,omitempty"`
+	// WarningBy is present exactly when Tier is warning (SPEC.md, Tiers).
+	WarningBy string   `json:"warningBy,omitempty"`
+	ReadAt    string   `json:"readAt,omitempty"`
+	Reading   *Outcome `json:"reading,omitempty"`
 }
 
 // RelativeTo is what a first-party tier is relative to: an overlay organisation or a namespace
@@ -240,7 +242,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 	ro := RemoteOrigin{
 		Index: index, URL: publicURL, URLUnchanged: publicURL != "" && publicURL == rem.URL,
 		Tier: res.Tier, Auth: res.Auth,
-		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, ReadAt: res.ReadAt, Reading: outcome,
+		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, WarningBy: res.WarningBy, ReadAt: res.ReadAt, Reading: outcome,
 	}
 	if res.Tier == judge.TierFirstParty {
 		if res.Facts.O.Result == judge.Pass {
@@ -273,9 +275,11 @@ type CatalogRemote struct {
 	RelativeTo   *RelativeTo `json:"relativeTo,omitempty"`
 	Auth         *judge.Auth `json:"auth,omitempty"`
 	// UnconfirmedBy is why an unconfirmed remote is unconfirmed (SPEC.md, Tiers).
-	UnconfirmedBy string         `json:"unconfirmedBy,omitempty"`
-	Facts         CatalogResults `json:"facts"`
-	ReadAt        string         `json:"readAt,omitempty"`
+	UnconfirmedBy string `json:"unconfirmedBy,omitempty"`
+	// WarningBy is why a warning remote is a warning (SPEC.md, Tiers).
+	WarningBy string         `json:"warningBy,omitempty"`
+	Facts     CatalogResults `json:"facts"`
+	ReadAt    string         `json:"readAt,omitempty"`
 }
 
 // CatalogResults are the seven facts' results, keyed by SPEC.md's letters.
@@ -317,7 +321,7 @@ func catalogRemote(r RemoteOrigin) CatalogRemote {
 	f := r.Facts
 	c := CatalogRemote{
 		Index: r.Index, URL: r.URL, URLUnchanged: r.URLUnchanged, Tier: r.Tier,
-		RelativeTo: r.RelativeTo, UnconfirmedBy: r.UnconfirmedBy, ReadAt: r.ReadAt,
+		RelativeTo: r.RelativeTo, UnconfirmedBy: r.UnconfirmedBy, WarningBy: r.WarningBy, ReadAt: r.ReadAt,
 		Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
 	}
 	if r.Auth.Kind != judge.AuthUnknown {

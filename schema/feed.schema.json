@@ -86,6 +86,10 @@
           "description": "Why the tier is unconfirmed. Present exactly when tier is unconfirmed.",
           "$ref": "#/$defs/unconfirmedBy"
         },
+        "warningBy": {
+          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "$ref": "#/$defs/warningBy"
+        },
         "auth": {
           "$ref": "#/$defs/auth"
         },
@@ -144,6 +148,27 @@
             "not": {
               "required": [
                 "unconfirmedBy"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "warning"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "warningBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "warningBy"
               ]
             }
           }
@@ -956,6 +981,10 @@
           "description": "Why the tier is unconfirmed. Present exactly when tier is unconfirmed.",
           "$ref": "#/$defs/unconfirmedBy"
         },
+        "warningBy": {
+          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "$ref": "#/$defs/warningBy"
+        },
         "auth": {
           "description": "Absent when the kind is unknown.",
           "$ref": "#/$defs/auth"
@@ -1076,6 +1105,27 @@
               ]
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "warning"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "warningBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "warningBy"
+              ]
+            }
+          }
         }
       ]
     },
@@ -1109,6 +1159,10 @@
         },
         "relativeTo": {
           "$ref": "#/$defs/relativeTo"
+        },
+        "warningBy": {
+          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "$ref": "#/$defs/warningBy"
         },
         "auth": {
           "description": "Absent when the kind is unknown.",
@@ -1218,7 +1272,30 @@
             "relativeTo"
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "warning"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "warningBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "warningBy"
+              ]
+            }
+          }
+        }
+      ]
     },
     "notable": {
       "description": "v0/notable.json: every active or deprecated server with a remote whose tier is first-party, third-party or warning; only those remotes, with what a list shows of them. Version, website and each fact's values and detail are left to the page and the shard. Deleted servers are left out (info.deletedOmitted counts their remotes); pages, shards and the catalog keep them.",
@@ -1370,6 +1447,15 @@
         "not-read",
         "issuer-unknown",
         "host-not-in-namespace"
+      ]
+    },
+    "warningBy": {
+      "description": "Why a remote's tier is warning (SPEC.md, Tiers): the first that holds, in this order. A stable interface, unlike `reasons`. lookalike: L fails. deleted: the Registry status is deleted. issuer: R fails. insecure-url: the URL is not https, or its host is an IP literal (not judged for a URL with no host or a variable in the host).",
+      "enum": [
+        "lookalike",
+        "deleted",
+        "issuer",
+        "insecure-url"
       ]
     },
     "shortlist": {
