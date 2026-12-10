@@ -17,7 +17,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.22-draft`. The feed and the website are live at
+> Status: **early**, specification `0.23-draft`. The feed and the website are live at
 > https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
 > `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
 
@@ -63,6 +63,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
   parts of 10,000 servers so that no file nears the host's 25 MiB cap (read `catalog` in `origin.json`, then each part);
   an `unconfirmed` remote also says why (`unconfirmedBy`, one of `status-not-active`, `github-namespace`, `platform-account`, `not-read`, `issuer-unknown`, `host-not-in-namespace`, in the order SPEC.md tries them);
+  a `warning` one too (`warningBy`, one of `lookalike`, `deleted`, `issuer`, `insecure-url`, the first that holds);
 - `v0/shortlist.json`: the first-party remotes worth showing first, about a hundred: those of an
   overlay organisation, and those of a domain in [Tranco](https://tranco-list.eu)'s top 10,000,
   each with why it is listed (`listedBy`). Prominence selects and orders; it never changes a tier;

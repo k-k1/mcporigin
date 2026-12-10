@@ -108,7 +108,7 @@
   }
   throw new Error("the feed kept changing; try again later");
 }</code></pre>
-  <p><strong>見るところ：</strong>各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>（種類が不明な場合はなし）、<code>readAt</code>、そして 7 つの判定項目の結果を項目の文字ごとにまとめたもの（<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。文字の意味は<a href="/ja/facts/">判定の仕組み</a>）です。各ファイルの <code>info.generatedAt</code> が <code>origin.json</code> と同じで、<em>かつ</em>サーバーの合計が <code>origin.json</code> の <code>servers</code> と一致していることを確認してください。一致しなければ 2 つの時点のデータが混ざっています。一致したときだけ使い、食い違いやリクエストの失敗があれば <code>origin.json</code> からやり直します。値・理由・チェックの詳細はカタログには入っていません。lookup のレスポンスと <code>notable.json</code> にあります。</p>
+  <p><strong>見るところ：</strong>各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>（種類が不明な場合はなし）、<code>readAt</code>、<code>unconfirmedBy</code> または <code>warningBy</code>（未確認・警告の理由）、そして 7 つの判定項目の結果を項目の文字ごとにまとめたもの（<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。文字の意味は<a href="/ja/facts/">判定の仕組み</a>）です。各ファイルの <code>info.generatedAt</code> が <code>origin.json</code> と同じで、<em>かつ</em>サーバーの合計が <code>origin.json</code> の <code>servers</code> と一致していることを確認してください。一致しなければ 2 つの時点のデータが混ざっています。一致したときだけ使い、食い違いやリクエストの失敗があれば <code>origin.json</code> からやり直します。値・理由・チェックの詳細はカタログには入っていません。lookup のレスポンスと <code>notable.json</code> にあります。</p>
   <p>Registry と同じページングも使えます。<code>GET /v0/servers</code> から始めて、<code>metadata.nextCursor</code> がなくなるまで <code>GET /v0/servers?cursor=&lt;n&gt;</code> を呼びます（1 ページ 100 サーバー。<code>limit</code> は受け付けますが無視します。不正なカーソルは 400、最終ページより後は 404）。各ページの <code>_meta["dev.mcporigin/origin"]</code> にはそのデータの <code>generatedAt</code> が入っているので、最初のページと違っていたらページ 0 からやり直してください。同じページは <code>/v0/servers/pages/&lt;n&gt;.json</code> のファイルとしても取得できます。</p>
 
   <h2 id="search">検索する</h2>
@@ -144,6 +144,7 @@
 <pre><code>{ "index": 0,
   "url": "https://api.aard.ai/mcp",
   "tier": "warning",
+  "warningBy": "issuer",
   "auth": { "kind": "oauth" },
   "facts": { "namespace": "pass", "host": "pass", "issuer": "fail", "organisation": "n/a",
              "brandClaim": "pass", "lookalike": "pass", "status": "pass" },
@@ -160,6 +161,7 @@
       <tr><td><code>auth.kind</code></td><td>クライアントの認証方式（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）で、サーバーの運営元とは関係ありません。<code>oauth</code> のときは <code>issuer</code>、<code>metadataValid</code>、<code>s256</code>、<code>registration</code> もあります。</td></tr>
       <tr><td><code>readAt</code></td><td>チェックした日時を「2026-12-05 にチェック」のように表示し、現在の状態だと誤解されないようにします。未チェックのリモートには入っていないので、その場合は「未チェック」と表示します。</td></tr>
       <tr><td><code>reasons</code></td><td>ファーストパーティ以外のとき、1 行ずつテキストで表示します。</td></tr>
+      <tr><td><code>warningBy</code></td><td>分類が <code>warning</code> である理由を表す値です。ほかの分類には入りません。仕様 <code>0.23-draft</code> 以降で公開したデータでは、警告のすべてに入っています。次のうち、この順で最初に当てはまるものです。<code>lookalike</code>（<a href="/ja/facts/#L">L</a> が fail）、<code>deleted</code>（Registry で削除済み）、<code>issuer</code>（<a href="/ja/facts/#R">R</a> が fail）、<code>insecure-url</code>（URL にホストがあって変数を含まず、URL が <code>https</code> でないか、ホストが IP リテラル。IP リテラルは IP アドレスか、オーバーレイに載っている <a href="/ja/facts/#H">IP アドレス用のワイルドカード DNS サービス</a>の下の名前です）。<code>reasons</code> と違って仕様として固定しているので、件数の集計や絞り込み、ブロックに使えます。<code>unconfirmed</code> の理由は <code>unconfirmedBy</code> に入ります。</td></tr>
       <tr><td><code>facts</code></td><td>7 つの項目を文字で示し、それぞれ説明にリンクします。<a href="/ja/facts/#N">N</a> 名前空間、<a href="/ja/facts/#H">H</a> ホスト、<a href="/ja/facts/#R">R</a> 認可サーバー、<a href="/ja/facts/#O">O</a> 組織、<a href="/ja/facts/#C">C</a> ブランドの名乗り、<a href="/ja/facts/#L">L</a> 類似ドメイン、<a href="/ja/facts/#S">S</a> ステータス。結果は <code>pass</code>、<code>fail</code>、<code>unknown</code>、<code>n/a</code> のどれかです。lookup では各項目が名前（<code>namespace</code>、<code>host</code>、<code>issuer</code> など）の下に <code>{result, detail, …values}</code> として入り、カタログと <code>notable.json</code> では文字の下に結果だけが入ります。</td></tr>
     </tbody>
   </table>

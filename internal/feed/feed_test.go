@@ -1012,7 +1012,7 @@ func TestNotableIsSlim(t *testing.T) {
 		t.Fatal("no notable servers")
 	}
 	allowedServer := []string{"name", "title", "descriptionExcerpt", "status", "remotes"}
-	allowedRemote := []string{"index", "url", "urlUnchanged", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons"}
+	allowedRemote := []string{"index", "url", "urlUnchanged", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons", "warningBy"}
 	sawReasons, sawReading := false, false
 	for _, s := range raw.Servers {
 		for k := range s {
@@ -1356,6 +1356,176 @@ func TestUnconfirmedBy(t *testing.T) {
 			}
 			if ok := schema(def).Validate(inst) == nil; ok != c.ok {
 				t.Errorf("%s, %s: valid %v, want %v", def, c.what, ok, c.ok)
+			}
+		}
+	}
+}
+
+// warningBy is on a remote exactly when its tier is warning: on pages, in shards, in the catalog
+// and in notable.json, which leaves out a deleted server. The values add up to the warnings, the
+// schema lists exactly judge's, and in all three kinds of remote it refuses any other value and the
+// field on another tier, but accepts a warning without it.
+func TestWarningBy(t *testing.T) {
+	var defs struct {
+		Defs struct {
+			WarningBy struct {
+				Enum []string `json:"enum"`
+			} `json:"warningBy"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join("..", "..", "schema", "feed.schema.json"))), &defs); err != nil {
+		t.Fatal(err)
+	}
+	all := []string{judge.WarningLookalike, judge.WarningDeleted, judge.WarningIssuer, judge.WarningInsecureURL}
+	if !slices.Equal(defs.Defs.WarningBy.Enum, all) {
+		t.Errorf("schema values %v, judge values %v", defs.Defs.WarningBy.Enum, all)
+	}
+
+	entry := func(name, status, url string) registry.Entry {
+		return registry.Entry{Name: name, Version: "1", Status: status, Remotes: []registry.Remote{{Type: "streamable-http", URL: url}}}
+	}
+	es := []registry.Entry{
+		entry("com.example/first", "active", "https://mcp.example.com/open"),
+		entry("com.example/issuer", "active", "https://mcp.example.com/issuer"),
+		entry("com.example/gone", "deleted", "https://mcp.example.com/gone"),
+		entry("com.example/plain", "deprecated", "http://mcp.example.com/mcp"),
+		entry("com.notlon/mcp", "active", "https://mcp.notlon.com/mcp"),
+	}
+	rs := map[string]*reading.Reading{
+		"https://mcp.example.com/open": {At: "2026-12-05T00:00:00Z", Status: 200},
+		"https://mcp.example.com/issuer": {
+			At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
+			AuthorizationServers: []string{"https://auth.other.net"}, Issuer: "https://auth.other.net",
+		},
+	}
+	want := map[string]string{
+		"com.example/first":  "",
+		"com.example/issuer": judge.WarningIssuer,
+		"com.example/gone":   judge.WarningDeleted,
+		"com.example/plain":  judge.WarningInsecureURL,
+		"com.notlon/mcp":     judge.WarningLookalike,
+	}
+	dir := t.TempDir()
+	info := Info{SchemaVersion: SchemaVersion, SpecVersion: SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z"}
+	if err := WriteWith(dir, Build(es, loadOverlay(t), rs), info, 2, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(where, name, tier, by string) {
+		t.Helper()
+		if by != want[name] || (tier == judge.TierWarning) != (by != "") {
+			t.Errorf("%s %s: tier %s, warningBy %q, want %q", where, name, tier, by, want[name])
+		}
+	}
+	pages, shards, catalog, notable := 0, 0, 0, 0
+	for c := "0"; c != ""; {
+		p := readPage(t, dir, c)
+		for _, s := range p.Servers {
+			for _, r := range s.Meta.Origin.Remotes {
+				check("page", s.Server.Name, r.Tier, r.WarningBy)
+				pages++
+			}
+		}
+		c = p.Metadata.NextCursor
+	}
+	for name := range want {
+		var sf ShardFile
+		if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, ByNameDir, Shard(name)+".json"))), &sf); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range sf.Servers[name].Meta.Origin.Remotes {
+			check("shard", name, r.Tier, r.WarningBy)
+			shards++
+		}
+	}
+	_, parts := readCatalog(t, dir)
+	for _, d := range parts {
+		for _, s := range d.Servers {
+			for _, r := range s.Remotes {
+				check("catalog", s.Name, r.Tier, r.WarningBy)
+				catalog++
+			}
+		}
+	}
+	var nf struct {
+		Servers []NotableServer `json:"servers"`
+	}
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, NotableFile))), &nf); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range nf.Servers {
+		if s.Name == "com.example/gone" {
+			t.Error("notable.json lists a deleted server")
+		}
+		for _, r := range s.Remotes {
+			check("notable", s.Name, r.Tier, r.WarningBy)
+			notable++
+		}
+	}
+	if pages != len(es) || shards != len(es) || catalog != len(es) || notable != len(es)-1 {
+		t.Errorf("checked %d on pages, %d in shards, %d in the catalog, %d in notable.json", pages, shards, catalog, notable)
+	}
+
+	// The schema, on real remotes of the published files, changed one way each.
+	remotes := func(file string, path ...string) (warn, other map[string]any) {
+		var doc struct {
+			Servers []any `json:"servers"`
+		}
+		if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, file))), &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range doc.Servers {
+			v := s
+			for _, k := range path {
+				v = v.(map[string]any)[k]
+			}
+			for _, r := range v.(map[string]any)["remotes"].([]any) {
+				m := r.(map[string]any)
+				if m["tier"] == judge.TierWarning {
+					warn = m
+				} else {
+					other = m
+				}
+			}
+		}
+		if warn == nil || other == nil {
+			t.Fatalf("%s lacks a warning or another remote", file)
+		}
+		return warn, other
+	}
+	schema := compileSchema(t)
+	with := func(r map[string]any, by string) map[string]any {
+		c := maps.Clone(r)
+		delete(c, "warningBy")
+		if by != "" {
+			c["warningBy"] = by
+		}
+		return c
+	}
+	for _, d := range []struct {
+		def, file string
+		path      []string
+	}{
+		{"remote", filepath.Join(PagesDir, "0.json"), []string{"_meta", OriginKey}},
+		{"catalogRemote", filepath.Join(CatalogDir, "0.json"), nil},
+		{"notableRemote", NotableFile, nil},
+	} {
+		warn, other := remotes(d.file, d.path...)
+		for _, c := range []struct {
+			what string
+			r    map[string]any
+			ok   bool
+		}{
+			{"warning with its value", warn, true},
+			// A publication from before spec 0.23-draft, which the same schema URL and
+			// schemaVersion describe: the field is optional.
+			{"warning without", with(warn, ""), true},
+			{"warning with an unknown value", with(warn, "mystery"), false},
+			{"another tier without", other, true},
+			{"another tier with one", with(other, judge.WarningIssuer), false},
+		} {
+			if ok := schema(d.def).Validate(map[string]any(c.r)) == nil; ok != c.ok {
+				t.Errorf("%s, %s: valid %v, want %v", d.def, c.what, ok, c.ok)
 			}
 		}
 	}

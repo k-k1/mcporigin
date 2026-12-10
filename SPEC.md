@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.22-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.23-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -359,6 +359,24 @@ the `urlUnchanged` evidence in the fragment. Across publications, only a unique 
 match whose source and destination both carry that evidence can be selected automatically.
 A redacted address or a selection that needs its original index can be resolved in its own
 publication. Otherwise the page asks the reader to choose from the current list.
+
+### Why a remote is a warning
+
+A client may treat warnings differently: block a look-alike, only flag a token issuer. Each
+`warning` remote therefore carries `warningBy`, one value saying why. The field is absent for every
+other tier, and present for every `warning` one in a publication of spec `0.23-draft` or later
+(earlier ones lack it, so the schema does not require it). It is a stable interface, unlike `reasons`: a
+client may count and filter by it. It is a single value, not a list: the values partition the tier
+(the first that holds is the one), so a count adds up. Further conditions may hold as well; a client
+that wants them reads the facts and the URL. The first that holds, in the order of the `warning`
+row above:
+
+| `warningBy` | Condition |
+|---|---|
+| `lookalike` | L fails. |
+| `deleted` | S is `deleted`. |
+| `issuer` | R fails. |
+| `insecure-url` | The URL is not `https`, or its host is an IP literal (Definitions: a name under an IP wildcard platform is one), whatever its scheme. A URL with no host, or a variable in the host, is not judged by this rule. |
 
 ### Why a remote is unconfirmed
 
@@ -999,6 +1017,7 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
 | `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `platform-account`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
+| `warningBy` | Present exactly when `tier` is `warning` (in publications of spec `0.23-draft` or later; never on another tier): why (Tiers, Why a remote is a warning), one of `lookalike`, `deleted`, `issuer`, `insecure-url`. |
 | `readAt` | When the reading was taken; absent when the remote has not been read. |
 | `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
 
@@ -1052,7 +1071,8 @@ MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `versio
 `auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
 `{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. A remote of
 the `unconfirmed` tier also has `unconfirmedBy`, so that the catalog can say why without the pages: on
-2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. Full descriptions,
+2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. A remote of
+the `warning` tier likewise has `warningBy`. Full descriptions,
 fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
 the reasons and the reading outcome in `notable.json`.
 
@@ -1067,7 +1087,8 @@ size. An empty feed has one empty part.
 `notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
 list shows: for each server `name`, `title`, `descriptionExcerpt` and `status`, and for each notable remote what the
 catalog has (`index`, `url`, `urlUnchanged`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
-letter) plus `reasons` and `reading`; it holds no `unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
+letter) plus `reasons` and `reading`; each `warning` one has its `warningBy`, and it holds no
+`unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
 values and detail, are on its page and in its shard.
 
 The two list formats include `descriptionExcerpt` when the redacted Registry description has text.
@@ -1456,6 +1477,12 @@ tier, so `schemaVersion` stays 3.
 Shared platforms on an organisation's domain (spec `0.12-draft`) changed values, not fields:
 `hostDomain` and `issuerDomain` of a customer's host name the customer's domain, and the facts and
 tier follow. `schemaVersion` stays 3.
+
+Adding `warningBy` to a remote (spec `0.23-draft`, which follows `0.22-draft`: pages, shards, the
+catalog, `notable.json` and the Functions' answers) changed no existing field, fact or tier: it is an
+optional field, present only on a `warning` remote, so `schemaVersion` stays 3. The schema refuses it
+on another tier but does not require it on a `warning`, so that an answer published before (a cached
+one, say) still validates.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

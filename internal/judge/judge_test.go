@@ -711,3 +711,63 @@ func TestUnreadRemote(t *testing.T) {
 		}
 	}
 }
+
+// TestWarningBy holds SPEC.md's values and their order (Tiers, Why a remote is a warning): the
+// first condition that holds, of look-alike, deleted, issuer and the URL. Each case names what it
+// pins, and gives the number of conditions that hold (one reason each).
+func TestWarningBy(t *testing.T) {
+	ov := loadOverlay(t)
+	other := oauth("https://auth.other.net")
+	cases := []struct {
+		what, name, status, url string
+		rd                      *reading.Reading
+		want                    string
+		conditions              int
+	}{
+		{"look-alike", "com.notlon/mcp", "active", "https://mcp.notlon.com/mcp", open, WarningLookalike, 1},
+		{"deleted", "com.example/x", "deleted", "https://mcp.example.com/mcp", open, WarningDeleted, 1},
+		{"issuer", "com.example/x", "active", "https://mcp.example.com/mcp", other, WarningIssuer, 1},
+		{"http", "com.example/x", "active", "http://mcp.example.com/mcp", open, WarningInsecureURL, 1},
+		{"https on an IPv4 literal", "com.example/x", "active", "https://192.0.2.1/mcp", open, WarningInsecureURL, 1},
+		{"https on an IPv6 literal, unread", "com.example/x", "active", "https://[2001:db8::1]/mcp", nil, WarningInsecureURL, 1},
+		{"https on an IP wildcard name", "com.example/x", "active", "https://192-0-2-1.sslip.io/mcp", open, WarningInsecureURL, 1},
+		{"http, variable in the path", "com.example/x", "active", "http://mcp.example.com/{tenant}", nil, WarningInsecureURL, 1},
+
+		{"look-alike before deleted", "com.notlon/mcp", "deleted", "https://mcp.notlon.com/mcp", open, WarningLookalike, 2},
+		{"look-alike before issuer", "com.notlon/mcp", "active", "https://mcp.notlon.com/mcp", other, WarningLookalike, 2},
+		{"look-alike before the URL", "com.notlon/mcp", "active", "http://mcp.notlon.com/mcp", open, WarningLookalike, 2},
+		{"deleted before issuer", "com.example/x", "deleted", "https://mcp.example.com/mcp", other, WarningDeleted, 2},
+		{"deleted before the URL", "com.example/x", "deleted", "http://mcp.example.com/mcp", open, WarningDeleted, 2},
+		{"issuer before the URL", "com.example/x", "active", "http://mcp.example.com/mcp", other, WarningIssuer, 2},
+		{"all four", "com.notlon/mcp", "deleted", "http://mcp.notlon.com/mcp", other, WarningLookalike, 4},
+
+		// The URL rule does not judge these, but another condition still makes them warnings.
+		{"deleted, variable in an http host", "com.example/x", "deleted", "http://{env}.example.com/mcp", nil, WarningDeleted, 1},
+		{"deleted, no host", "com.example/x", "deleted", "http:///mcp", nil, WarningDeleted, 1},
+	}
+	for _, c := range cases {
+		e := registry.Entry{Name: c.name, Status: c.status}
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, c.rd, nil)
+		if got.Tier != TierWarning || got.WarningBy != c.want || len(got.Reasons) != c.conditions {
+			t.Errorf("%s: tier %s by %q with %d reasons %q, want warning by %q with %d", c.what, got.Tier, got.WarningBy, len(got.Reasons), got.Reasons, c.want, c.conditions)
+		}
+	}
+
+	// Any other tier has none.
+	for _, c := range []struct{ what, name, status, url, tier string }{
+		{"first-party", "com.example/x", "active", "https://mcp.example.com/mcp", TierFirstParty},
+		{"third-party", "com.insightfulpipe/notion", "active", "https://x.example.org/", TierThirdParty},
+		{"deprecated", "com.example/x", "deprecated", "https://mcp.example.com/mcp", TierUnconfirmed},
+		{"variable in an http host", "com.example/x", "active", "http://{env}.example.com/mcp", TierUnconfirmed},
+		{"no host", "com.example/x", "active", "http:///mcp", TierUnconfirmed},
+	} {
+		e := registry.Entry{Name: c.name, Status: c.status}
+		if c.tier == TierThirdParty {
+			e.Title = "Notion"
+		}
+		got := Judge(e, registry.Remote{Type: "streamable-http", URL: c.url}, ov, open, nil)
+		if got.Tier != c.tier || got.WarningBy != "" {
+			t.Errorf("%s: tier %s by %q, want %s by none", c.what, got.Tier, got.WarningBy, c.tier)
+		}
+	}
+}
