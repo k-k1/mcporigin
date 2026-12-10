@@ -444,10 +444,11 @@ jobs:
       attempt: ${{ github.run_attempt }}
     steps:
       - name: Get the manifest
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: manifest-${{ needs.build.outputs.attempt }}
           path: signed
+          digest-mismatch: error
       # cosign itself, not an action, so that no third-party code but the pinned binary runs with the
       # token. The digest is cosign-linux-amd64's in cosign_checksums.txt of the release
       # https://github.com/sigstore/cosign/releases/tag/v3.1.6. To bump, change the version and the
@@ -501,26 +502,33 @@ jobs:
         with:
           node-version: 22
       - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
+      # Every download fails when what arrived is not what was uploaded. The deploy directory: nothing
+      # is deployed then.
       - name: Get the deploy directory
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist-${{ needs.build.outputs.attempt }}
           path: dist
+          digest-mismatch: error
+      # The pair: beside dist/, because a download that fails may have written files already; the
+      # publication then goes out without it.
       - name: Get the signed manifest
         id: signed
         if: needs.sign.result == 'success'
         continue-on-error: true
         timeout-minutes: 5
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: signed-${{ needs.sign.outputs.attempt }}
-          path: dist/v0
+          path: signed
+          digest-mismatch: error
       # A manifest is never deployed without its bundle, nor a bundle without its manifest.
-      - name: No manifest
+      - name: Manifest and bundle, or neither
         env:
           SIGNED: ${{ steps.signed.outcome }}
         run: |
-          if [ "$SIGNED" = success ] && [ -s dist/v0/manifest.json ] && [ -s dist/v0/manifest.json.sigstore.json ]; then
+          if [ "$SIGNED" = success ] && [ -s signed/manifest.json ] && [ -s signed/manifest.json.sigstore.json ]; then
+            cp signed/manifest.json signed/manifest.json.sigstore.json dist/v0/
             exit 0
           fi
           rm -f dist/v0/manifest.json dist/v0/manifest.json.sigstore.json

@@ -1416,8 +1416,9 @@ all of them again past the cache. A mismatch that stays is not to be used.
 
 **When there is none.** Only a run that deploys signs. When the manifest cannot be made or signed,
 the publication is deployed with neither file, and the run reports an error: one is never published
-without the other, and both then answer 404. (When the files to deploy are not those of the signed
-manifest, nothing is deployed.) A client that requires verification treats that as
+without the other, and both then answer 404. So too when the signed pair does not reach the deploy
+job as it was signed. (When the files to deploy do not reach it as they were built, or are not those
+of the signed manifest, nothing is deployed.) A client that requires verification treats that as
 unverified, never as verified by an earlier manifest.
 
 ### Archive

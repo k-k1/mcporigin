@@ -516,11 +516,11 @@ func TestWorkflowDeploysWhatWasSigned(t *testing.T) {
 		t.Errorf("deploy needs %q (%v)", needs, err)
 	}
 	got := stepNames(deploy)
-	tail := []string{"Get the deploy directory", "Get the signed manifest", "No manifest", "Check the deploy directory against the signed manifest", "Deploy to Cloudflare Pages"}
+	tail := []string{"Get the deploy directory", "Get the signed manifest", "Manifest and bundle, or neither", "Check the deploy directory against the signed manifest", "Deploy to Cloudflare Pages"}
 	if !slices.Equal(got[max(0, len(got)-len(tail)):], tail) {
 		t.Errorf("the deploy job ends with %q", got)
 	}
-	if s := stepNamed(t, deploy, "Get the signed manifest"); s.If != "needs.sign.result == 'success'" || !s.ContinueOnError || s.With["path"] != "dist/v0" {
+	if s := stepNamed(t, deploy, "Get the signed manifest"); s.If != "needs.sign.result == 'success'" {
 		t.Errorf("the signed pair: %+v", s)
 	}
 	// Only the deploy job has the Pages secrets.
@@ -569,29 +569,39 @@ func TestWorkflowSignScript(t *testing.T) {
 	}
 }
 
-// The deploy job keeps the pair only when both arrived from a signing that was fetched whole.
-// Otherwise it leaves neither, whichever there is, touches nothing else and says so.
+// The deploy job puts the pair into dist/ only when both arrived from a signing that was fetched
+// whole. Otherwise dist/ gets neither, whatever the download left, and the run says so.
 func TestWorkflowKeepsTheManifestOnlyWithItsBundle(t *testing.T) {
-	step := stepNamed(t, readingsJobs(t)["deploy"], "No manifest")
-	if step.If != "" || step.Env["SIGNED"] != "${{ steps.signed.outcome }}" {
+	step := stepNamed(t, readingsJobs(t)["deploy"], "Manifest and bundle, or neither")
+	if step.If != "" || step.ContinueOnError || step.Env["SIGNED"] != "${{ steps.signed.outcome }}" {
 		t.Fatalf("the step is conditional or reads something else: %+v", step)
 	}
-	both := []string{feed.ManifestFile, feed.ManifestBundleFile}
+	manifest, bundle := path.Base(feed.ManifestFile), path.Base(feed.ManifestBundleFile)
+	both := []string{manifest, bundle}
 	for _, c := range []struct {
 		signed string
 		there  []string
+		empty  string
 		keep   bool
 	}{
-		{"success", both, true},
-		{"success", both[:1], false},
-		{"success", both[1:], false},
-		{"success", nil, false},
-		{"failure", both, false},
-		{"skipped", nil, false},
+		{"success", both, "", true},
+		{"success", both[:1], "", false},
+		{"success", both[1:], "", false},
+		{"success", both, bundle, false},
+		{"success", both, manifest, false},
+		{"success", nil, "", false},
+		// A download that failed, a digest mismatch included, may have written both.
+		{"failure", both, "", false},
+		{"skipped", nil, "", false},
 	} {
 		dir := t.TempDir()
-		for _, name := range append([]string{feed.InfoFile}, c.there...) {
-			writeFiles(t, filepath.Join(dir, "dist"), map[string]string{name: "{}"})
+		writeFiles(t, dir, map[string]string{"dist/" + feed.InfoFile: "{}"})
+		for _, name := range c.there {
+			body := "signed " + name
+			if name == c.empty {
+				body = ""
+			}
+			writeFiles(t, dir, map[string]string{"signed/" + name: body})
 		}
 		cmd := exec.Command("bash", "-e", "-c", step.Run)
 		cmd.Dir = dir
@@ -605,11 +615,77 @@ func TestWorkflowKeepsTheManifestOnlyWithItsBundle(t *testing.T) {
 		want := 1
 		if c.keep {
 			want = 3
+			for _, name := range both {
+				if b, _ := os.ReadFile(filepath.Join(dir, "dist", "v0", name)); string(b) != "signed "+name {
+					t.Errorf("dist has %q as %s", b, name)
+				}
+			}
 		}
 		said, _ := os.ReadFile(summary)
 		if len(left) != want || strings.Contains(string(out), "::error::") == c.keep || strings.Contains(string(said), "no manifest") == c.keep {
-			t.Errorf("signed %s with %q: left %q, output %q, summary %q", c.signed, c.there, left, out, said)
+			t.Errorf("signed %s with %q (empty %q): left %q, output %q, summary %q", c.signed, c.there, c.empty, left, out, said)
 		}
+	}
+}
+
+// What one job hands another: each download names an artifact that a job it needs uploads, by that
+// job's own attempt, and puts it where the next step reads it. A download whose bytes are not the
+// uploaded ones fails: that stops the run, except for the signed pair, which is then left out.
+func TestWorkflowArtifactsPairUp(t *testing.T) {
+	jobs := readingsJobs(t)
+	type hand struct {
+		from, upload, to, download, artifact, dest string
+		paths                                      []string
+		mayFail                                    bool
+	}
+	hands := []hand{
+		{"build", "Hand the manifest to the signing job", "sign", "Get the manifest", "manifest", "signed",
+			[]string{"dist/v0/manifest.json"}, false},
+		{"build", "Hand the deploy directory to the deploy job", "deploy", "Get the deploy directory", "dist", "dist",
+			[]string{"dist", "!dist/v0/manifest.json"}, false},
+		{"sign", "Hand the signed pair to the deploy job", "deploy", "Get the signed manifest", "signed", "signed",
+			[]string{"signed/manifest.json", "signed/manifest.json.sigstore.json"}, true},
+	}
+	for _, h := range hands {
+		up, down := stepNamed(t, jobs[h.from], h.upload), stepNamed(t, jobs[h.to], h.download)
+		if !strings.HasPrefix(up.Uses, "actions/upload-artifact@") || up.With["name"] != h.artifact+"-${{ github.run_attempt }}" || !slices.Equal(paths(up), h.paths) {
+			t.Errorf("%s: %s uploads %q of %q", h.upload, up.Uses, up.With["name"], paths(up))
+		}
+		if jobs[h.from].Outputs["attempt"] != "${{ github.run_attempt }}" {
+			t.Errorf("job %s does not say which attempt it was", h.from)
+		}
+		var needs []string
+		if n := jobs[h.to].Needs; n.Decode(&needs) != nil {
+			needs = []string{n.Value}
+		}
+		if !slices.Contains(needs, h.from) {
+			t.Errorf("job %s does not need %s: %q", h.to, h.from, needs)
+		}
+		// Before v8 a mismatch was only a warning.
+		if down.Uses != "actions/download-artifact@v8" || down.With["digest-mismatch"] != "error" {
+			t.Errorf("%s: %s, digest-mismatch %q", h.download, down.Uses, down.With["digest-mismatch"])
+		}
+		if want := h.artifact + "-${{ needs." + h.from + ".outputs.attempt }}"; down.With["name"] != want || down.With["path"] != h.dest {
+			t.Errorf("%s gets %q into %q, want %q into %q", h.download, down.With["name"], down.With["path"], want, h.dest)
+		}
+		if down.ContinueOnError != h.mayFail {
+			t.Errorf("%s: continue-on-error %v", h.download, down.ContinueOnError)
+		}
+	}
+	n := 0
+	for _, j := range jobs {
+		for _, s := range j.Steps {
+			if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+				n++
+			}
+		}
+	}
+	if n != len(hands) {
+		t.Errorf("%d downloads, %d of them checked", n, len(hands))
+	}
+	// Without it upload-artifact leaves dot files out, and the site deployed would not be the one built.
+	if got := stepNamed(t, jobs["build"], "Hand the deploy directory to the deploy job").With["include-hidden-files"]; got != "true" {
+		t.Errorf("include-hidden-files is %q", got)
 	}
 }
 
