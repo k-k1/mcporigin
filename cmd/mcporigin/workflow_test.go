@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -272,5 +274,37 @@ func TestWorkflowPublishesTheChanges(t *testing.T) {
 	}
 	if !slices.Equal(order, []string{"publish", "changes", "site"}) {
 		t.Errorf("the workflow runs %q", order)
+	}
+}
+
+// The step after a failed changes step leaves neither file, whichever the failure left, and nothing
+// else is touched. Its script is run as it is.
+func TestWorkflowRemovesBothChangesFilesAfterAFailure(t *testing.T) {
+	var script string
+	for _, s := range workflowSteps(t) {
+		if s.If == "steps.changes.outcome != 'success'" {
+			script = s.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("no step follows a failed changes step")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "public", "v0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"changes.json", "history.json"} {
+		if err := os.WriteFile(filepath.Join(dir, "public", "v0", name), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", "-e", "-c", script)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	left, _ := filepath.Glob(filepath.Join(dir, "public", "v0", "*"))
+	if len(left) != 1 || filepath.Base(left[0]) != "history.json" {
+		t.Errorf("left in public/v0: %q", left)
 	}
 }

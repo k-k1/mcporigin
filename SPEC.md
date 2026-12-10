@@ -1287,7 +1287,8 @@ too. `info` holds the publication's `schemaVersion`, `specVersion`, `generatedAt
 | `specVersionChanged`, `overlayChanged` | When it was: whether `specVersion`, or the overlay's `sha256`, differs between the two. Then a row can come from the rules and not from the server. `false` does not prove the opposite: a change of the program that did not raise `specVersion` is not marked. |
 | `rowsOmitted` | `too-large` when the rows are left out because the file would be over the host's 25 MiB (below). |
 
-**Detecting a gap.** A client keeps the `generatedAt` of the last `changes.json` it handled. When
+**Detecting a gap.** A `changes.json` that answers 404 or cannot be fetched compares nothing: the
+client reads the current state, as below, and does not take it that nothing changed. A client keeps the `generatedAt` of the last `changes.json` it handled. When
 the next one it reads has the same `generatedAt`, there is nothing new. When its
 `info.previous.generatedAt` is not the kept one, or `compared` is `false`, or `rowsOmitted` is set,
 the rows do not tell it everything that changed since: it reads the current state (the lookup, or the
@@ -1331,7 +1332,9 @@ removed). `from` equal to `to` is a change of `relativeTo`, `unconfirmedBy` or `
 of thousands (compare `specVersionChanged`). Measured on the publication of 2026-12-10 (63,893
 remotes), every remote `changed` would be about 20 MiB. Only when the file would be over the host's
 25 MiB, which would stop the deploy and every later one, are the rows left out: `changes` is empty,
-`rowsOmitted` is `too-large`, and `summary` still counts them.
+`rowsOmitted` is `too-large`, and `summary` still counts them. Neither file is ever written over the
+cap: should it be over even without the rows, or the feed with this publication's entry alone, the
+command fails, and the publication has neither file.
 
 **Redaction.** The files hold only what the feed publishes. The URLs of the publication before are
 put through the current redaction rules again, so that a rule made stricter is not undone by a

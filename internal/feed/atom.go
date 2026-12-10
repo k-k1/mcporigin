@@ -76,7 +76,8 @@ func changesLink(origin string) atomLink {
 
 // NextAtom is the feed with c's publication in front of prev's entries (prev may be nil), at most
 // AtomEntries of them, and this one alone when they would take the file over the host's cap.
-// origin is where the site is served: Atom's links are absolute here.
+// A file over the cap even so is an error (ErrLimit). origin is where the site is served: Atom's
+// links are absolute here.
 func NextAtom(prev *Atom, c *Changes, origin string) ([]byte, error) {
 	changes := changesLink(origin)
 	entry := atomEntry{
@@ -112,6 +113,9 @@ func NextAtom(prev *Atom, c *Changes, origin string) ([]byte, error) {
 	if err == nil && len(b) > MaxFileBytes {
 		a.Entries = a.Entries[:1]
 		b, err = encode()
+	}
+	if err == nil && len(b) > MaxFileBytes {
+		return nil, fmt.Errorf("%w: %s is %d bytes with one entry", ErrLimit, AtomFile, len(b))
 	}
 	return b, err
 }

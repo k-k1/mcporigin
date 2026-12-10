@@ -160,9 +160,11 @@ jobs:
         run: |
           ./mcporigin changes --out data/changes
           mv data/changes/v0/changes.json data/changes/v0/changes.atom public/v0/
+      # The two renames are two: a failure between them would leave one file in public/.
       - name: No changes files
         if: steps.changes.outcome != 'success'
         run: |
+          rm -f public/v0/changes.json public/v0/changes.atom
           echo "::error::changes.json and changes.atom were not made; this publication has neither (SPEC.md, Changes)."
       # The series of aggregates (SPEC.md, History): the live one plus this run's row. It is not
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here

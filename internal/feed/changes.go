@@ -400,7 +400,8 @@ func summarizeChanges(rows []Change) *ChangesSummary {
 
 // Encode writes c as the feed's files are. Rows that would take the file over the host's cap are
 // left out, and said to be: a file that cannot be deployed would stop every publication until the
-// one before it caught up, which it never would. The summary stays.
+// one before it caught up, which it never would. The summary stays. A file that is over the cap even
+// so is an error (ErrLimit), never returned to be published.
 func (c *Changes) Encode() ([]byte, error) {
 	encode := func() ([]byte, error) {
 		var buf bytes.Buffer
@@ -414,5 +415,8 @@ func (c *Changes) Encode() ([]byte, error) {
 		return b, err
 	}
 	c.Changes, c.Info.RowsOmitted = []Change{}, RowsTooLarge
-	return encode()
+	if b, err = encode(); err == nil && len(b) > MaxFileBytes {
+		return nil, fmt.Errorf("%w: %s is %d bytes without its rows", ErrLimit, ChangesFile, len(b))
+	}
+	return b, err
 }

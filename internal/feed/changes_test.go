@@ -3,6 +3,7 @@ package feed
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -186,6 +187,24 @@ func TestChangesRowsAreLeftOutRatherThanUndeployable(t *testing.T) {
 	b := validateChanges(t, c)
 	if len(b) > 2000 || c.Info.RowsOmitted != RowsTooLarge || len(c.Changes) != 0 || c.Summary.Added != 50 {
 		t.Errorf("%d bytes: %s", len(b), b)
+	}
+}
+
+// What is left after the rows and old entries are gone is held to the cap too: what the publication
+// before says of itself is in both files.
+func TestChangesFilesOverTheCapAreNotReturned(t *testing.T) {
+	prev := changesPublication("2026-12-09T03:00:00Z")
+	prev.Info.SpecVersion = strings.Repeat("&", 3000)
+	c := Compare(prev, changesPublication("2026-12-10T03:00:00Z"))
+	old := MaxFileBytes
+	MaxFileBytes = 4000
+	t.Cleanup(func() { MaxFileBytes = old })
+	if b, err := NextAtom(nil, c, "https://mcporigin.dev"); !errors.Is(err, ErrLimit) || b != nil {
+		t.Errorf("the feed: %d bytes, %v", len(b), err)
+	}
+	MaxFileBytes = 2000
+	if b, err := c.Encode(); !errors.Is(err, ErrLimit) || b != nil {
+		t.Errorf("changes.json: %d bytes, %v", len(b), err)
 	}
 }
 
