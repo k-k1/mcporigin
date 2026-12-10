@@ -58,6 +58,8 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   answers with just that server, or the servers that publish the URL, so a client needs no
   hashing; and the Registry's own `GET /v0/servers/{name}/versions/latest` for clients written
   for it;
+- `v0/urlkeys.json`: the test cases of URL normalisation, so that a client can look a URL up in
+  the shards itself without sending it (see `/docs/`);
 - `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
   the fields a list shows (facts reduced to their results, the reasons, the reading);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in

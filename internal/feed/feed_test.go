@@ -1080,12 +1080,13 @@ func TestDescriptionExcerpts(t *testing.T) {
 }
 
 // Any file over the cap fails the publication, not only one of a particular name, and the
-// previous publication stays. With a page a server and one part for all, a catalog part is the
-// largest file, so a cap just under it can only be hit by the part.
+// previous publication stays. With a page a server and one part for all, a catalog part of enough
+// servers is the largest file (larger than urlkeys.json, whose size is fixed), so a cap just under
+// it can only be hit by the part.
 func TestAnyFileOverCapFails(t *testing.T) {
 	withPartSize(t, 100)
 	dir := filepath.Join(t.TempDir(), "public")
-	es, rs := fixture(12)
+	es, rs := fixture(40)
 	servers := Build(es, loadOverlay(t), rs)
 	info := Info{SchemaVersion: SchemaVersion, GeneratedAt: "first"}
 	if err := Write(dir, servers[:2], info, 1, nil); err != nil {
