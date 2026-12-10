@@ -57,6 +57,31 @@ type ManifestItem struct {
 	Size   int64  `json:"size"`
 }
 
+// functionRoutes reads which paths of the deploy directory a function answers, from the host's own
+// _routes.json: an included path that is not excluded is never served from its file.
+func functionRoutes(dir string) (func(path string) bool, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "_routes.json"))
+	if err != nil {
+		return nil, err
+	}
+	var routes struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	}
+	if err := json.Unmarshal(raw, &routes); err != nil {
+		return nil, fmt.Errorf("_routes.json: %w", err)
+	}
+	match := func(patterns []string, p string) bool {
+		return slices.ContainsFunc(patterns, func(pattern string) bool {
+			if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
+				return strings.HasPrefix(p, prefix)
+			}
+			return pattern == p
+		})
+	}
+	return func(p string) bool { return match(routes.Include, p) && !match(routes.Exclude, p) }, nil
+}
+
 // BuildManifest hashes the feed in the deploy directory dir as it is, so it has to be called when
 // nothing will write there any more. The manifest and the bundle of an earlier call are left out.
 // The publication's own fields are those of its v0/origin.json.
@@ -71,6 +96,10 @@ func BuildManifest(dir string) (*Manifest, error) {
 	}
 	if _, err := time.Parse(time.RFC3339, info.GeneratedAt); err != nil || info.SpecVersion == "" || info.SchemaVersion == 0 {
 		return nil, fmt.Errorf("%s: schemaVersion, specVersion and generatedAt are required", InfoFile)
+	}
+	routed, err := functionRoutes(dir)
+	if err != nil {
+		return nil, err
 	}
 	m := &Manifest{SchemaVersion: info.SchemaVersion, SpecVersion: info.SpecVersion, GeneratedAt: info.GeneratedAt}
 	for _, top := range manifestDirs {
@@ -96,6 +125,9 @@ func BuildManifest(dir string) (*Manifest, error) {
 			// Left out, it would be served and not covered; listed, a client could not fetch it.
 			if !servedAsNamed(rel) {
 				return fmt.Errorf("%s: the host does not serve a file of this name as it is", rel)
+			}
+			if routed("/" + rel) {
+				return fmt.Errorf("%s: a function answers this path (_routes.json), not the file", rel)
 			}
 			item, err := manifestItem(p)
 			if err != nil {

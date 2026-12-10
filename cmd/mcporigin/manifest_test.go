@@ -23,10 +23,16 @@ const (
 
 const testInfo = `{"schemaVersion":3,"specVersion":"9.9-draft","generatedAt":"2026-12-10T03:17:00Z"}`
 
+// manifestDist is a deploy directory in small, with the site's own _routes.json.
 func manifestDist(t *testing.T) string {
 	t.Helper()
+	routes, err := os.ReadFile(filepath.Join("..", "..", "site", "_routes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
+		"_routes.json":            string(routes),
 		feed.InfoFile:             testInfo,
 		"v0/servers/pages/0.json": "page",
 		"v0/servers.json":         "sorts before the directory's files",
@@ -143,6 +149,24 @@ func TestManifestRefuses(t *testing.T) {
 		"a page, upper case":  func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/A.HTML": "x"}) },
 		"node_modules": func(t *testing.T, dir string) {
 			writeFiles(t, dir, map[string]string{"v0/node_modules/a.json": "x"})
+		},
+		"the lookup's path": func(t *testing.T, dir string) { writeFiles(t, dir, map[string]string{"v0/lookup": "{}"}) },
+		"the list's path": func(t *testing.T, dir string) {
+			if err := os.RemoveAll(filepath.Join(dir, "v0", "servers")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(dir, "v0", "servers.json")); err != nil {
+				t.Fatal(err)
+			}
+			writeFiles(t, dir, map[string]string{"v0/servers": "{}"})
+		},
+		"a path under the list's": func(t *testing.T, dir string) {
+			writeFiles(t, dir, map[string]string{"v0/servers/x/versions/latest": "{}"})
+		},
+		"no _routes.json": func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "_routes.json")); err != nil {
+				t.Fatal(err)
+			}
 		},
 		"no schema directory": func(t *testing.T, dir string) {
 			if err := os.RemoveAll(filepath.Join(dir, "schema")); err != nil {

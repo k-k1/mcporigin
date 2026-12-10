@@ -15,6 +15,14 @@ func TestManifestAcceptsWhatPublishWrites(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// As in the deploy directory: the pages are under a path the functions take, and excluded.
+	routes, err := os.ReadFile(filepath.Join("..", "..", "site", "_routes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "_routes.json"), routes, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	m, err := BuildManifest(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +37,8 @@ func TestManifestAcceptsWhatPublishWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Files) != n {
-		t.Errorf("%d files listed of %d", len(m.Files), n)
+	// All but _routes.json, which is not part of the feed.
+	if len(m.Files) != n-1 {
+		t.Errorf("%d files listed of %d", len(m.Files), n-1)
 	}
 }
