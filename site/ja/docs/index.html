@@ -42,6 +42,7 @@
       <li><a href="#search">検索する</a></li>
       <li><a href="#answers">レスポンスの例</a></li>
       <li><a href="#static">lookup を使わずに取得する（シャード）</a></li>
+      <li><a href="#local-lookup">URL を送らずに調べる</a></li>
       <li><a href="#history">件数の推移</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
@@ -85,7 +86,7 @@
   </ul>
   <h3 id="candidates">完全一致と候補</h3>
   <p>キーが一致しても、同じ URL とは限りません。<code>match</code> が <code>exact</code> になるのは、公開されている URL が手元の URL と同じで、マスクされた部分がない場合だけです。つまりクエリがなく（フィードはクエリの値を公開しないので、<code class="nowrap">?a=1</code> と <code class="nowrap">?a=2</code> は同じキーになります）、<code>…</code> の部分も <code>{variable}</code> もない場合です。それ以外は、キーが同じでも、<code>…</code> や変数が手元の URL の一部を代わりに表しているだけでも <code>candidate</code> です。別のリモートが同じに見えている可能性があるので、「該当する可能性がある」として表示してください。並び順は、完全一致、キーが手元と同じ候補、その他の順で、先頭の 5 件がレスポンスに入ります。あるリモートでは完全一致、別のリモートでは候補、というサーバーもあるので、<code>matches</code> の各エントリを確認してください。このため、クエリ付きの URL は、公開しているサーバーが 1 つだけでも常に候補になります。</p>
-  <p><strong>URL を調べるのに本物のトークンを送らないでください。</strong>lookup は GET なので、渡した URL はリクエストに含まれ、経路上のログにも残ります。認証情報の部分は <code>…</code> に書き換えてください（<code class="nowrap">?token=…</code>、<code>/s/…/mcp</code>）。書き換えても同じように一致します。<a href="/ja/">トップページ</a>の入力欄は、送信前にクエリの値をマスクします（<em>パス</em>に入ったトークンは入力どおり送信されます）。調べた結果へのリンクを作るときは、サーバーに送られない <code>#</code> の後ろに書きます（<code>/#check=https://mcp.notion.com/mcp</code>）。<code>/?check=com.notion/mcp</code> はサーバー名にしか使えません。ページを開いた時点でクエリがサーバーに送られてしまうためです。</p>
+  <p><strong>URL を調べるのに本物のトークンを送らないでください。</strong>lookup は GET なので、渡した URL はリクエストに含まれ、経路上のログにも残ります。認証情報の部分は <code>…</code> に書き換えてください（<code class="nowrap">?token=…</code>、<code>/s/…/mcp</code>）。書き換えても同じように一致します。<a href="#local-lookup">URL を送らずに調べる</a>こともできます。<a href="/ja/">トップページ</a>の入力欄は、送信前にクエリの値をマスクします（<em>パス</em>に入ったトークンは入力どおり送信されます）。調べた結果へのリンクを作るときは、サーバーに送られない <code>#</code> の後ろに書きます（<code>/#check=https://mcp.notion.com/mcp</code>）。<code>/?check=com.notion/mcp</code> はサーバー名にしか使えません。ページを開いた時点でクエリがサーバーに送られてしまうためです。</p>
 
   <h2 id="everything">全件を取得する</h2>
   <p><strong>呼び出す：</strong><code>GET /v0/origin.json</code> を取得し、<code>catalog</code> に載っているファイルをすべて取得します。全サーバーがフラットな配列で入っていて、合計で<span data-live="catalog-total">…</span> です（ホストが圧縮する前のサイズ。<code class="nowrap">Accept-Encoding</code> を付けて取得してください）。</p>
@@ -193,6 +194,62 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
+  <h2 id="local-lookup">URL を送らずに調べる</h2>
+  <p><code>GET /v0/lookup?url=</code> では URL がリクエストに含まれ、ホスト側のログに残る可能性があります。クライアントは静的ファイルを使って同じことを自分で調べられます。キーも追加のエンドポイントも要りません。ルールは <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#feed"><code>SPEC.md</code></a> の Feed にある <em lang="en">By URL</em>（<em lang="en">Normalisation</em> と <em lang="en">Matching</em>）と <em lang="en">Lookup</em> のとおりです。このページの説明はそれを短くしたものなので、細部は仕様の記述が優先します。</p>
+  <ol>
+    <li><strong>最初に適合テストを通します。</strong><a href="/v0/urlkeys.json"><code>/v0/urlkeys.json</code></a> の <code>cases</code> は、<code>input</code> ごとに期待する <code>host</code> と <code>key</code> を持っています。<code>ok: false</code> の場合はキーがありません。また、どの <code>key</code> も正規化すると同じ値になります。結果を信用する前に、すべてのケースを通してください。IDNA、NFKC、<code>%XX</code> の扱いが 1 文字違うだけで別のキーや別のシャードになり、載っている URL が「見つからない」になります。ケースが確かめるのは <em lang="en">Normalisation</em> だけで、<em lang="en">Matching</em> は含みません。<code>/v0/origin.json</code> の <code>specVersion</code> が変わったら、もう一度実行してください。</li>
+    <li><strong>URL を正規化します。</strong><em lang="en">Normalisation</em> のとおりに処理してください。参照実装は <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>（<code>normaliseURL</code>）です。キーにならない URL はインデックスにないので、そこで終了して何も送りません。</li>
+    <li><strong>URL のシャードを取得します。</strong><code>&lt;xx&gt;</code> は、キーの<em>ホスト</em>だけ（スキーム、ポート、パスを含まない）の SHA-256 を小文字の 16 進で表した先頭 2 文字です。<code>GET /v0/by-url/&lt;xx&gt;.json</code> を取得します。</li>
+    <li><strong>照合します。</strong>手元のキーを、<em lang="en">Matching</em> のとおりに <code>urls</code> と照合します（<code>refsFor</code> がこの処理です）。照合は同じホストの中だけで行い、スキーム、ホスト、ポート、パスの区切り数、クエリの項目数が一致する必要があります。インデックス側のキーの <code>…</code> や <code>{variable}</code> の部分は、任意の 1 区切りに一致します。クエリ項目の <code>…</code> は任意の 1 項目に、<code>…=…</code> は値を持つ任意の項目に一致します。一致は <code>exact</code> か、可能性を示すだけの <code>candidate</code> です（<a href="#candidates">前述</a>）。候補は「該当する可能性がある」として表示してください。一致がなければ、ここで終了です。</li>
+    <li><strong>一致したサーバーを読みます。</strong><a href="#static">名前のシャード</a>から読み、同じシャードは 1 回だけ取得します。lookup が読むのは先頭の 5 件の名前です。プラットフォームの URL は 1,000 件に一致することもあります。</li>
+    <li><strong>ファイル同士の整合を確かめます。</strong><em lang="en">Lookup</em> のとおり、すべての名前のシャードの <code>info.generatedAt</code> が URL のシャードと同じで、一致した名前がすべて存在し、一致した各リモートが <code>index</code> の位置にあって、その URL のキーがインデックスのキーと同じであることを確かめます。違っていれば、読み込みの途中でデプロイがあったので、手順 3 からキャッシュを使わずに取り直してください。</li>
+  </ol>
+  <p><code>urlkey.js</code> の 3 つの関数を使うと、JavaScript では次のようになります。</p>
+<pre id="local-lookup-code"><code>import { normaliseURL, shardOf, refsFor } from "./urlkey.js"; // your copy of /assets/urlkey.js
+
+async function lookUpLocally(input, base = "https://mcporigin.dev") {
+  const norm = normaliseURL(input);
+  if (!norm) return null; // no key: nothing is sent
+  const get = async (path) =&gt; {
+    // no Referer (your page's address may hold the URL) and no cookies
+    const res = await fetch(base + path, { cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit" });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res.json();
+  };
+  for (let attempt = 0; attempt &lt; 3; attempt++) {
+    try {
+      const index = await get(`/v0/by-url/${await shardOf(norm.host)}.json`);
+      const refs = refsFor(index.urls, norm.key);
+      const names = [...new Set(refs.map((r) =&gt; r.name))];
+      const shown = names.slice(0, 5); // as the lookup does
+      const shards = await Promise.all(shown.map((name) =&gt; shardOf(name)));
+      const files = new Map();
+      for (const shard of new Set(shards)) files.set(shard, await get(`/v0/by-name/${shard}.json`));
+      const servers = shown.map((name, i) =&gt; files.get(shards[i]).servers[name]);
+      const matches = refs.filter((r) =&gt; shown.includes(r.name));
+      const agree =
+        [...files.values()].every((f) =&gt; f.info.generatedAt === index.info.generatedAt) &amp;&amp;
+        matches.every((r) =&gt; {
+          const remotes = servers[shown.indexOf(r.name)]?._meta["dev.mcporigin/origin"].remotes;
+          const remote = remotes?.find((x) =&gt; x.index === r.index);
+          return remote !== undefined &amp;&amp; normaliseURL(remote.url)?.key === r.key;
+        });
+      if (agree) return { url: norm.key, total: names.length, servers, matches };
+    } catch {} // a failed request or a broken file: the same as a mismatch
+    // a new publication replaced the files while we read: start again
+  }
+  throw new Error("the feed kept changing; try again later");
+}</code></pre>
+  <h3 id="local-lookup-privacy">クライアントの外に出る情報</h3>
+  <ul>
+    <li>URL のシャード名 1 つ。URL のホストだけで決まる、256 個の区分のうちの 1 つです。</li>
+    <li>一致があった場合は、一致したサーバーを読むために取得する名前のシャード名。サーバー名で決まります。</li>
+    <li>URL そのものは送りません。例のシャード取得のリクエストには、ホスト、パス、クエリ、含まれるトークンのどれも入りません。</li>
+  </ul>
+  <p><strong>送る情報は減りますが、何を調べたかが隠れるわけではありません。</strong>リクエストには、通常の HTTP と同じ情報（IP アドレス、時刻、ヘッダー。別のオリジンの Web ページから呼ぶ場合はそのオリジンも）が付きます。それらに URL が混ざらないようにするのはクライアント側の役目です。ブラウザーの既定では、同じオリジンへのリクエストの <code>Referer</code> に呼び出し元ページのアドレス全体が入るため、例では <code>no-referrer</code> を指定しています。別の HTTP ライブラリ、プロキシ、拡張機能、エラー収集の仕組みなどは、このページでは分からない情報を追加したり記録したりする可能性があります。ファイルは公開されているので、両方の種類のリクエストを見られる人は、その名前のシャードにあるサーバーのうち、その URL のシャードに URL を持つものを割り出せます。数件のことが多く、1 件に絞れる場合もあります。それも避けたい場合は、2 種類のシャードを 256 個ずつ先にすべてダウンロードして、手元のコピー（同じ公開回のもの）で調べてください。そうすれば、どのリクエストも URL に左右されません。</p>
+  <h3>一括 lookup は提供しません</h3>
+  <p>多数の URL を受け取る <code>POST</code> は、追加する予定がありません。結局すべての URL を送ることになり、URL 1 件につき最大 6 回の読み込み（URL のシャード 1 つと名前のシャード最大 5 つ）がかかるためです。設定全体を調べるには、URL ごとに上の手順を繰り返し、同じ公開回のものである限り、取得済みのシャードを使い回してください。</p>
+
   <h2 id="history">件数の推移</h2>
   <p><strong>呼び出し:</strong> <code>GET /v0/history.json</code>。 公開 1 回につき 1 行の件数を、古い順に持っています（CC0-1.0）。<a href="/ja/stats/">推移のページ</a>はこれをグラフにしたものです。<code>GET /v0/history-backfill.json</code> は、それより前の期間を Registry の日付から後で数えた 1 日 1 行で、チェックが必要な項目はありません。</p>
 <pre><code>curl -s https://mcporigin.dev/v0/history.json \
@@ -213,6 +270,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/servers/{name}/versions/latest</code></td><td>同じエントリを Registry と同じ形で取得する（関数）。</td></tr>
       <tr><td><code>/v0/by-name/&lt;shard&gt;.json</code></td><td>全サーバーを名前で引けるようにした 256 個のファイル。lookup が読んでいます。</td></tr>
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>リモートの URL から公開しているサーバーを引くための、256 個の小さなファイル。</td></tr>
+      <tr><td><code>/v0/urlkeys.json</code></td><td>自作の URL 正規化をテストする（<a href="#local-lookup">URL を送らずに調べる</a>ためのもの）。</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>全サーバーを Registry の API と同じ形でページングする（<code>/v0/servers/pages/&lt;n&gt;.json</code> を読む関数）。</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
       <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補（サイトでの名前は<em>主要サービス</em>）。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>

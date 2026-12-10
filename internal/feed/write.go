@@ -3,6 +3,7 @@ package feed
 import (
 	"bytes"
 	"cmp"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ const (
 	CatalogDir  = "v0/catalog"       // <n>.json, the catalog's parts, listed in origin.json
 	NotableFile = "v0/notable.json"
 	InfoFile    = "v0/origin.json"
+	URLKeysFile = "v0/urlkeys.json" // the conformance cases of URL normalisation (SPEC.md, By URL)
 )
 
 // PagePath is where page n of the servers is published.
@@ -79,6 +81,12 @@ type ShardFile struct {
 // swapHook runs between moving the previous publication aside and moving the new one in. Tests
 // use it to fail there.
 var swapHook = func() error { return nil }
+
+// urlKeyCases are the cases both normalisers are tested with, published as they are so that a client
+// that normalises URLs itself can test against them.
+//
+//go:embed testdata/urlkeys.json
+var urlKeyCases []byte
 
 // Write builds the published directory in a temporary sibling of dir and swaps it into place.
 // A failed run leaves the previous publication as it was. The swap is two renames: dir to
@@ -282,6 +290,9 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		info.Shortlist = &ShortlistInfo{Path: "/" + ShortlistFile, Servers: len(out.Servers), Remotes: remotes, Bytes: n}
 	}
 	if _, err := w.json(InfoFile, info); err != nil {
+		return err
+	}
+	if err := w.bytes(URLKeysFile, urlKeyCases); err != nil {
 		return err
 	}
 	for rel, b := range extra {

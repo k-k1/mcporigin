@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"os"
@@ -250,5 +251,30 @@ func TestSitemapNeedsADatedPublicationAndIsNeverShadowed(t *testing.T) {
 	writeFiles(t, site, map[string]string{"sitemap.xml": "stale"})
 	if _, err := assemble(filepath.Join(dir, "dist2"), site, pub); err == nil || !strings.Contains(err.Error(), "sitemap.xml") {
 		t.Errorf("err = %v, want a collision on sitemap.xml", err)
+	}
+}
+
+// The docs name /v0/urlkeys.json as the conformance suite of a client that normalises URLs itself:
+// the deploy directory must hold the very cases this repository is tested with.
+func TestAssembledSiteServesTheURLKeyCases(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("..", "..", "internal", "feed", "testdata", "urlkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := filepath.Join(t.TempDir(), "public")
+	info := feed.Info{SchemaVersion: feed.SchemaVersion, SpecVersion: feed.SpecVersion, GeneratedAt: "2026-12-06T00:00:00Z"}
+	if err := feed.Write(pub, nil, info, 100, nil); err != nil {
+		t.Fatal(err)
+	}
+	dist := filepath.Join(t.TempDir(), "dist")
+	if _, err := assemble(dist, filepath.Join("..", "..", "site"), pub); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dist, "v0", "urlkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("v0/urlkeys.json is %d bytes and differs from internal/feed/testdata/urlkeys.json (%d bytes)", len(got), len(want))
 	}
 }

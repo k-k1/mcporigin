@@ -42,6 +42,7 @@
       <li><a href="#search">Search</a></li>
       <li><a href="#answers">What an answer looks like</a></li>
       <li><a href="#static">Without the lookup: the shards</a></li>
+      <li><a href="#local-lookup">Look a URL up without sending it</a></li>
       <li><a href="#history">Changes over time</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
@@ -85,7 +86,7 @@
   </ul>
   <h3 id="candidates">Exact and candidate matches</h3>
   <p>A match of keys is not yet the same URL. <code>match</code> is <code>exact</code> only where the published URL is yours and nothing in it was redacted: no query (the feed never publishes a query value, so <code class="nowrap">?a=1</code> and <code class="nowrap">?a=2</code> are one key), no <code>…</code> segment, no <code>{variable}</code>. Otherwise it is <code>candidate</code>, whether the keys are equal or a <code>…</code> or a variable stands for what your URL has: another remote could look the same, so show it as "may be". Order: exact matches, then candidates whose key is yours, then the others; the first five fill the answer. A server can be an exact match in one remote and a candidate in another; read each <code>matches</code> entry. A URL with a query is therefore always a candidate, even when only one server publishes it.</p>
-  <p><strong>Do not send a real token to check a URL.</strong> The lookup is a GET: the URL you give is in the request, and so in any log on the way. Put <code>…</code> where a secret is (<code class="nowrap">?token=…</code>, <code>/s/…/mcp</code>); it matches the same. The check box on the <a href="/">home page</a> replaces query values before it sends anything (a token in the <em>path</em> it still sends, as typed). To link to a check, put it after a <code>#</code>, which a server never receives: <code>/#check=https://mcp.notion.com/mcp</code>. <code>/?check=com.notion/mcp</code> works for a server name only, because the query of a page request is already in the server's hands.</p>
+  <p><strong>Do not send a real token to check a URL.</strong> The lookup is a GET: the URL you give is in the request, and so in any log on the way. Put <code>…</code> where a secret is (<code class="nowrap">?token=…</code>, <code>/s/…/mcp</code>); it matches the same. Or <a href="#local-lookup">look it up without sending it</a>. The check box on the <a href="/">home page</a> replaces query values before it sends anything (a token in the <em>path</em> it still sends, as typed). To link to a check, put it after a <code>#</code>, which a server never receives: <code>/#check=https://mcp.notion.com/mcp</code>. <code>/?check=com.notion/mcp</code> works for a server name only, because the query of a page request is already in the server's hands.</p>
 
   <h2 id="everything">Get everything</h2>
   <p><strong>Call</strong> <code>GET /v0/origin.json</code>, then every part it lists in <code>catalog</code>. The parts hold every server, flat: <span data-live="catalog-total">…</span> in all, before the host compresses them (send <code class="nowrap">Accept-Encoding</code>).</p>
@@ -193,6 +194,62 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>The matching rules that go past equality (a <code>…</code> segment standing for any segment) are in <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>, which the website and the lookup run, and in <code>SPEC.md</code>.</p>
 
+  <h2 id="local-lookup">Look a URL up without sending it</h2>
+  <p><code>GET /v0/lookup?url=</code> puts the URL in a request, which a host may log. A client can answer the same question itself from the static files, with no key and no other endpoint. The rules are those of <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#feed"><code>SPEC.md</code></a>, Feed: <em>By URL</em> (<em>Normalisation</em> and <em>Matching</em>) and <em>Lookup</em>. Where this page is shorter than they are, they hold.</p>
+  <ol>
+    <li><strong>Pass the conformance suite first.</strong> <a href="/v0/urlkeys.json"><code>/v0/urlkeys.json</code></a> holds <code>cases</code>: each <code>input</code> gives that <code>host</code> and <code>key</code>, or, with <code>ok: false</code>, no key; and every <code>key</code> normalises to itself. Make every case pass before you rely on an answer: one character of difference in IDNA, NFKC or <code>%XX</code> handling gives another key, or another shard, and a URL that is there is reported as not found. The cases cover <em>Normalisation</em> only, not <em>Matching</em>. Run them again when <code>specVersion</code> in <code>/v0/origin.json</code> changes.</li>
+    <li><strong>Normalise</strong> the URL exactly as <em>Normalisation</em> says. <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> is the reference implementation (<code>normaliseURL</code>). A URL with no key is not in the index: stop, and send nothing.</li>
+    <li><strong>Fetch the by-url shard.</strong> <code>&lt;xx&gt;</code> is the first two lower-case hex digits of the SHA-256 of the key's <em>host</em> alone (no scheme, port or path): <code>GET /v0/by-url/&lt;xx&gt;.json</code>.</li>
+    <li><strong>Match</strong> your key against <code>urls</code> as <em>Matching</em> says (<code>refsFor</code> does). Matching stays within one host: scheme, host, port, number of path segments and number of query items must be equal. A <code>…</code> or <code>{variable}</code> segment in an indexed key matches any one segment; a query item <code>…</code> matches any one item, and <code>…=…</code> any item with a value. A match is <code>exact</code> or only a <code>candidate</code> (<a href="#candidates">above</a>): show a candidate as "may be". With no match, you are done.</li>
+    <li><strong>Read the matched servers</strong> from their <a href="#static">by-name shards</a>, each shard once. The lookup reads the first five names; a platform's URL can match a thousand.</li>
+    <li><strong>Check that the files agree</strong>, as <em>Lookup</em> says: every by-name shard's <code>info.generatedAt</code> equals the by-url shard's, every matched name is there, and each matched remote is at its <code>index</code> with a URL whose key is the indexed one. Otherwise a deploy replaced the files between your reads: fetch them again, past your cache, from step 3.</li>
+  </ol>
+  <p>The same in JavaScript, with the three functions of <code>urlkey.js</code>:</p>
+<pre id="local-lookup-code"><code>import { normaliseURL, shardOf, refsFor } from "./urlkey.js"; // your copy of /assets/urlkey.js
+
+async function lookUpLocally(input, base = "https://mcporigin.dev") {
+  const norm = normaliseURL(input);
+  if (!norm) return null; // no key: nothing is sent
+  const get = async (path) =&gt; {
+    // no Referer (your page's address may hold the URL) and no cookies
+    const res = await fetch(base + path, { cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit" });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res.json();
+  };
+  for (let attempt = 0; attempt &lt; 3; attempt++) {
+    try {
+      const index = await get(`/v0/by-url/${await shardOf(norm.host)}.json`);
+      const refs = refsFor(index.urls, norm.key);
+      const names = [...new Set(refs.map((r) =&gt; r.name))];
+      const shown = names.slice(0, 5); // as the lookup does
+      const shards = await Promise.all(shown.map((name) =&gt; shardOf(name)));
+      const files = new Map();
+      for (const shard of new Set(shards)) files.set(shard, await get(`/v0/by-name/${shard}.json`));
+      const servers = shown.map((name, i) =&gt; files.get(shards[i]).servers[name]);
+      const matches = refs.filter((r) =&gt; shown.includes(r.name));
+      const agree =
+        [...files.values()].every((f) =&gt; f.info.generatedAt === index.info.generatedAt) &amp;&amp;
+        matches.every((r) =&gt; {
+          const remotes = servers[shown.indexOf(r.name)]?._meta["dev.mcporigin/origin"].remotes;
+          const remote = remotes?.find((x) =&gt; x.index === r.index);
+          return remote !== undefined &amp;&amp; normaliseURL(remote.url)?.key === r.key;
+        });
+      if (agree) return { url: norm.key, total: names.length, servers, matches };
+    } catch {} // a failed request or a broken file: the same as a mismatch
+    // a new publication replaced the files while we read: start again
+  }
+  throw new Error("the feed kept changing; try again later");
+}</code></pre>
+  <h3 id="local-lookup-privacy">What leaves your client</h3>
+  <ul>
+    <li>The name of one by-url shard: 1 of 256 buckets, chosen by the URL's host alone.</li>
+    <li>When something matches, the names of the by-name shards you read for the matches, chosen by those servers' names.</li>
+    <li>Not the URL: no shard request of the example holds its host, path or query, or any token in it.</li>
+  </ul>
+  <p><strong>This discloses less; it does not hide what you looked up.</strong> Each request still carries what any HTTP request does (your IP address, the time, your headers, and from a web page on another origin, that origin). Keep the URL out of those yourself: a browser's default <code>Referer</code> holds the calling page's whole address on its own origin, which is why the example asks for <code>no-referrer</code>, and another HTTP library, a proxy, an extension or error reporting in your environment can add or record more than this page knows of. The files are public, so whoever sees both kinds of request can work out which servers in those by-name shards publish a URL in that by-url shard: often a few, possibly one. If that is too much, download all 256 shards of both kinds beforehand and look up in your copy (of one publication): then no request depends on the URL.</p>
+  <h3>No batch lookup</h3>
+  <p>A <code>POST</code> that takes many URLs is not planned. It would still send every URL, and cost up to six reads for each (one by-url shard and up to five by-name shards). To check a whole configuration, repeat the steps for each URL and reuse the shards you hold, as long as they are of one publication.</p>
+
   <h2 id="history">Changes over time</h2>
   <p><strong>Call</strong> <code>GET /v0/history.json</code>. It holds one row of counts for each publication, oldest first, under CC0-1.0. <a href="/stats/">The statistics page</a> charts it. <code>GET /v0/history-backfill.json</code> holds a row a day for the time before, counted afterwards from the Registry's dates, without anything that needs a reading.</p>
 <pre><code>curl -s https://mcporigin.dev/v0/history.json \
@@ -213,6 +270,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/servers/{name}/versions/latest</code></td><td>The same entry in the Registry's own shape (function).</td></tr>
       <tr><td><code>/v0/by-name/&lt;shard&gt;.json</code></td><td>256 files holding every server by name: what the lookup reads.</td></tr>
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>256 small files mapping each remote URL to the servers that publish it.</td></tr>
+      <tr><td><code>/v0/urlkeys.json</code></td><td>Test your own URL normalisation, to <a href="#local-lookup">look a URL up without sending it</a>.</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>Page through every server in the Registry's API shape (function over <code>/v0/servers/pages/&lt;n&gt;.json</code>).</td></tr>
       <tr><td><code>/v0/notable.json</code></td><td>Show what matters: <span data-live="notable-total">…</span>.</td></tr>
       <tr><td><code>/v0/shortlist.json</code></td><td>Show first (the site&#39;s <em>Well-known</em> list): about a hundred first-party remotes, of an overlay organisation or of a domain in Tranco's top 10,000, each with why it is listed (<code>listedBy</code>). Popularity selects them; it does not make a server more trustworthy, and it never changes a tier.</td></tr>

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { normaliseURL, keyMatches, shardOf } from "../site/assets/urlkey.js";
+import { normaliseURL, keyMatches, refsFor, shardOf } from "../site/assets/urlkey.js";
 import { canSetUpClient } from "../site/assets/snippets.js";
 import { endpointFragment, endpointFromFragment } from "../site/assets/remote-display.js";
 import { onRequest as lookup } from "./v0/lookup.js";
@@ -439,3 +439,64 @@ test("a publication whose index or entries are not what the contract says is a 5
   const res = await lookup({ request: new Request(ORIGIN + "/v0/lookup?name=com.notion%2Fmcp"), env: memEnv(files) });
   assert.equal(res.status, 502);
 });
+
+// The docs' client-side lookup, run as the page prints it, in both languages: it must answer what
+// the Function answers while asking for nothing but shards.
+async function guideLookup(page, fetchImpl) {
+  const html = await readFile(new URL(page, import.meta.url), "utf8");
+  const block = /<pre id="local-lookup-code"><code>([\s\S]*?)<\/code><\/pre>/.exec(html);
+  assert.ok(block, `${page} has no client-side lookup example`);
+  const code = block[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&").replace(/^import .*$/m, "");
+  return new Function("normaliseURL", "shardOf", "refsFor", "fetch", `${code}\nreturn lookUpLocally;`)(normaliseURL, shardOf, refsFor, fetchImpl);
+}
+
+for (const page of ["../site/docs/index.html", "../site/ja/docs/index.html"]) {
+  test(`the lookup of ${page} answers like the Function and sends only shard names`, { skip }, async () => {
+    const asked = [];
+    const local = await guideLookup(page, async (url, init) => {
+      asked.push(url);
+      // By default a browser sends the calling page's address (which may hold the URL being looked
+      // up) as Referer to its own origin, and that origin's cookies.
+      assert.equal(init?.referrerPolicy, "no-referrer", url);
+      assert.equal(init?.credentials, "omit", url);
+      return new Response(await readFile(join(feed, new URL(url).pathname)));
+    });
+    for (const input of [
+      "https://mcp.notion.com/mcp",
+      "https://mcp.leaky.example/?token=s3cr3t-value",
+      "https://mcp.pathleak.example/s/6ad23d0865b8be2f3839b7cd/mcp",
+      "https://wild.example/s/acme/mcp",
+      "https://shared.example/mcp?tools=y",
+    ]) {
+      asked.length = 0;
+      const got = await local(input, ORIGIN);
+      const want = (await call(lookup, "/v0/lookup?url=" + encodeURIComponent(input))).body;
+      assert.deepEqual({ url: got.url, total: got.total, servers: got.servers, matches: got.matches.map(({ name, index, match }) => ({ name, index, match })) }, { url: want.url, total: want.total, servers: want.servers, matches: want.matches }, input);
+      for (const url of asked) assert.match(url, /^https:\/\/mcporigin\.test\/v0\/by-(url|name)\/[0-9a-f]{2}\.json$/, input);
+    }
+    asked.length = 0;
+    assert.equal((await local("https://nobody.example/mcp", ORIGIN)).total, 0);
+    assert.equal(asked.length, 1, "without a match only the by-url shard is read");
+    asked.length = 0;
+    assert.equal(await local("ftp://mcp.notion.com/mcp", ORIGIN), null);
+    assert.equal(asked.length, 0, "a URL without a key sends nothing");
+  });
+
+  test(`the lookup of ${page} reads again when two publications mix`, { skip }, async () => {
+    const indexShard = await shardOf("mcp.notion.com");
+    let stale = 1, reads = 0;
+    const local = await guideLookup(page, async (url) => {
+      const path = new URL(url).pathname;
+      const doc = JSON.parse(await readFile(join(feed, path), "utf8"));
+      if (path === `/v0/by-url/${indexShard}.json`) {
+        reads++;
+        if (stale-- > 0) doc.info.generatedAt = "2000-01-01T00:00:00Z";
+      }
+      return Response.json(doc);
+    });
+    assert.equal((await local("https://mcp.notion.com/mcp", ORIGIN)).total, 1);
+    assert.equal(reads, 2);
+    stale = 100;
+    await assert.rejects(local("https://mcp.notion.com/mcp", ORIGIN));
+  });
+}
