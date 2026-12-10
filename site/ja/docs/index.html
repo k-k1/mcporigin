@@ -195,13 +195,13 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
   <h2 id="changes">前回の公開からの変化</h2>
-  <p><strong>呼び出し:</strong> 公開のたびに 1 回、<code>GET /v0/changes.json</code>。 1 つ前の公開から追加、削除、または判定が変わったリモートの一覧です。フィードリーダーやチャットで追うには <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a> を購読してください。公開 1 回につき件数を載せたエントリが 1 つで、直近 30 回分があります。Webhook はありません。</p>
+  <p><strong>呼び出し:</strong> 公開のたびに 1 回、<code>GET /v0/changes.json</code>。 1 つ前の公開から追加、削除、または判定が変わったリモートの一覧です。フィードリーダーやチャットで追うには <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a> を購読してください。公開 1 回につき件数を載せたエントリが 1 つで、最大で直近 30 回分があります。Webhook はありません。</p>
 <pre><code>curl -s --compressed https://mcporigin.dev/v0/changes.json \
   | jq -r '.changes[] | select(.before.tier == "first-party" and .after.tier != "first-party")
            | [.name, .url, .after.tier // "removed"] | @tsv'</code></pre>
   <p><strong>読むところ:</strong> <code>changes[]</code>。 <code>name</code>、<code>url</code>、<code>change</code>（<code>added</code>、<code>removed</code>、<code>changed</code>）と、<code>before</code> と <code>after</code>（<code>index</code>、<code>version</code>、<code>tier</code>、<code>relativeTo</code>、<code>unconfirmedBy</code>、<code>warningBy</code>）があります。<code>changed</code> は、後ろの 4 つのどれかが変わったという意味です。<code>summary</code> は行の件数で、前後の分類の組ごとの件数もあります。</p>
   <ul>
-    <li><strong>即時ではありません。</strong>予定されている公開は 1 日 1 回なので、Registry の変更が現れるまで最大で 1 日かかります。サーバー側の変化は、次に読み取った後で現れます。読み取りの間隔は、オーバーレイの組織のサーバーが毎日、ファーストパーティの候補が毎週、それ以外は 1 か月以上です。</li>
+    <li><strong>即時ではありません。</strong>予定されている公開は 1 日 1 回なので、予定どおり成功していれば、Registry の変更は 1 日ほどで現れます。実行が失敗するとその分遅れ、手動で実行すれば早く公開されます。サーバー側の変化は、次に読み取った後で現れます。読み取りの間隔は、オーバーレイの組織のサーバーが毎日、ファーストパーティの候補が毎週、それ以外は 1 か月以上です。</li>
     <li><strong>取りこぼしがないか確認してください。</strong><code>info.generatedAt</code> を保存しておきます。次に取得したとき、<code>info.previous.generatedAt</code> がその値になっているはずです（<code>info.generatedAt</code> が同じままなら、新しい公開はありません）。どちらでもない場合や、<code>info.compared</code> が <code>false</code> の場合、<code>info.rowsOmitted</code> がある場合は、一覧がすべてではありません。監視しているサーバーを lookup で調べてください。<strong><code>compared: false</code> の空の一覧は、変化がないという意味ではありません。</strong></li>
     <li><code>info.specVersionChanged</code> か <code>info.overlayChanged</code> が <code>true</code> のときは、行がサーバーではなく mcporigin の判定ルールの変更によるものかもしれず、数千行になることもあります。</li>
     <li>リモートは、名前、<code>index</code>、公開している URL で対応づけます。サーバーの新しいバージョンではリモートの順序や URL が変わることがあります。同じアドレスだと確かめられない場合は、<code>removed</code> と <code>added</code> になります。</li>
@@ -233,10 +233,10 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
       <tr><td><code>/v0/changes.json</code></td><td>1 つ前の公開から変わったリモート。</td></tr>
-      <tr><td><code>/v0/changes.atom</code></td><td>フィードリーダーで公開を追う: 直近 30 回分の件数。</td></tr>
+      <tr><td><code>/v0/changes.atom</code></td><td>フィードリーダーで公開を追う: 最大で直近 30 回分の件数。</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
       <tr><td><code>/v0/history-backfill.json</code></td><td>その推移より前の期間: 1 日 1 行。分類と認証方式はありません。</td></tr>
-      <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
+      <tr><td><code>/schema/feed.schema.json</code></td><td>上の JSON ファイルを検証できるスキーマ。</td></tr>
     </tbody>
   </table>
   </div>

@@ -36,12 +36,15 @@ var (
 )
 
 type wfStep struct {
-	Name string            `yaml:"name"`
-	ID   string            `yaml:"id"`
-	If   string            `yaml:"if"`
-	Uses string            `yaml:"uses"`
-	With map[string]string `yaml:"with"`
-	Env  map[string]string `yaml:"env"`
+	Name            string            `yaml:"name"`
+	ID              string            `yaml:"id"`
+	If              string            `yaml:"if"`
+	Uses            string            `yaml:"uses"`
+	With            map[string]string `yaml:"with"`
+	Env             map[string]string `yaml:"env"`
+	Run             string            `yaml:"run"`
+	ContinueOnError bool              `yaml:"continue-on-error"`
+	TimeoutMinutes  int               `yaml:"timeout-minutes"`
 }
 
 func workflowSteps(t *testing.T) []wfStep { return stepsOf(t, "readings.yml") }
@@ -242,19 +245,30 @@ func TestSnapshotStepsHoldOnlyWhatTheyNeed(t *testing.T) {
 }
 
 // changes compares what publish just wrote with what is live, so it runs after publish and before
-// the site is assembled and deployed.
+// the site is assembled and deployed. Nothing needs its files, so it must not stop the publication,
+// and it writes outside public/ so that a step cut off leaves nothing partial there.
 func TestWorkflowPublishesTheChanges(t *testing.T) {
 	var order []string
-	b, err := os.ReadFile("../../.github/workflows/readings.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for l := range strings.SplitSeq(string(b), "\n") {
+	found := false
+	for _, s := range workflowSteps(t) {
 		for _, cmd := range []string{"publish", "changes", "site"} {
-			if strings.Contains(l, "run: ./mcporigin "+cmd) {
+			if strings.Contains(s.Run, "./mcporigin "+cmd+" ") {
 				order = append(order, cmd)
 			}
 		}
+		if s.ID != "changes" {
+			continue
+		}
+		found = true
+		if !s.ContinueOnError || s.TimeoutMinutes == 0 || s.TimeoutMinutes > 5 {
+			t.Errorf("the changes step can stop the run, or take long: %+v", s)
+		}
+		if !strings.Contains(s.Run, "--out data/changes") || !strings.Contains(s.Run, "mv data/changes/v0/changes.json data/changes/v0/changes.atom public/v0/") {
+			t.Errorf("the changes are not made outside public/: %q", s.Run)
+		}
+	}
+	if !found {
+		t.Error("no step has the id changes")
 	}
 	if !slices.Equal(order, []string{"publish", "changes", "site"}) {
 		t.Errorf("the workflow runs %q", order)

@@ -42,7 +42,7 @@
       <li><a href="#search">Search</a></li>
       <li><a href="#answers">What an answer looks like</a></li>
       <li><a href="#static">Without the lookup: the shards</a></li>
-      <li><a href="#changes">What changed since yesterday</a></li>
+      <li><a href="#changes">What changed since the last publication</a></li>
       <li><a href="#history">Changes over time</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
@@ -194,14 +194,14 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>The matching rules that go past equality (a <code>…</code> segment standing for any segment) are in <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a>, which the website and the lookup run, and in <code>SPEC.md</code>.</p>
 
-  <h2 id="changes">What changed since yesterday</h2>
-  <p><strong>Call</strong> <code>GET /v0/changes.json</code>, once after each publication: it lists the remotes that were added, removed or judged differently since the publication before. To follow in a feed reader or a chat, subscribe to <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a>: one entry per publication with the counts, the last 30. There are no webhooks.</p>
+  <h2 id="changes">What changed since the last publication</h2>
+  <p><strong>Call</strong> <code>GET /v0/changes.json</code>, once after each publication: it lists the remotes that were added, removed or judged differently since the publication before. To follow in a feed reader or a chat, subscribe to <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a>: one entry per publication with the counts, up to the last 30. There are no webhooks.</p>
 <pre><code>curl -s --compressed https://mcporigin.dev/v0/changes.json \
   | jq -r '.changes[] | select(.before.tier == "first-party" and .after.tier != "first-party")
            | [.name, .url, .after.tier // "removed"] | @tsv'</code></pre>
   <p><strong>Read</strong> <code>changes[]</code>: <code>name</code>, <code>url</code>, <code>change</code> (<code>added</code>, <code>removed</code> or <code>changed</code>), and <code>before</code> and <code>after</code> with <code>index</code>, <code>version</code>, <code>tier</code>, <code>relativeTo</code>, <code>unconfirmedBy</code> and <code>warningBy</code>. <code>changed</code> means one of the last four differs. <code>summary</code> counts the rows, also by the tier before and after.</p>
   <ul>
-    <li><strong>It is not live.</strong> One publication a day is scheduled, so a change in the Registry appears up to a day after it happens. A change at a server shows only after it is read again: daily for an overlay organisation's, weekly for a first-party candidate, monthly or later for the rest.</li>
+    <li><strong>It is not live.</strong> One publication a day is scheduled, so while the scheduled runs succeed a change in the Registry appears up to about a day after it happens; a failed run delays it, and a run by hand publishes sooner. A change at a server shows only after it is read again: daily for an overlay organisation's, weekly for a first-party candidate, monthly or later for the rest.</li>
     <li><strong>Check that you missed nothing.</strong> Keep <code>info.generatedAt</code>. Next time, <code>info.previous.generatedAt</code> should be that value (or <code>info.generatedAt</code> still is: nothing new). When it is neither, or <code>info.compared</code> is <code>false</code>, or <code>info.rowsOmitted</code> is set, the rows are not the whole story: look up the servers you watch. <strong>An empty list with <code>compared: false</code> does not mean nothing changed.</strong></li>
     <li>When <code>info.specVersionChanged</code> or <code>info.overlayChanged</code> is <code>true</code>, rows can come from mcporigin's rules rather than the server, and there can be thousands.</li>
     <li>A remote is matched by its name, <code>index</code> and published URL. A server's new version can reorder its remotes or change a URL; where the same address cannot be told for sure, you see it <code>removed</code> and <code>added</code>.</li>
@@ -233,10 +233,10 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>Search every server: <span data-live="catalog-total">…</span>.</td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>The publication info alone: when it was generated, the counts, the overlay it was judged with, the sizes of <code>notable.json</code> and <code>shortlist.json</code> and the catalog's parts.</td></tr>
       <tr><td><code>/v0/changes.json</code></td><td>The remotes that differ from the publication before.</td></tr>
-      <tr><td><code>/v0/changes.atom</code></td><td>Follow publications in a feed reader: the counts of the last 30.</td></tr>
+      <tr><td><code>/v0/changes.atom</code></td><td>Follow publications in a feed reader: the counts of up to the last 30.</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>Follow the counts over time: one row per publication.</td></tr>
       <tr><td><code>/v0/history-backfill.json</code></td><td>The time before that series: one row a day, without tiers or authentication.</td></tr>
-      <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the above.</td></tr>
+      <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the JSON above.</td></tr>
     </tbody>
   </table>
   </div>

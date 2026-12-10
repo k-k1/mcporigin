@@ -71,9 +71,9 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   parts and sizes `notable.json` and `shortlist.json`, and the schema.
 
 `mcporigin changes` then writes `v0/changes.json`, the remotes that were added, removed or judged
-differently since the publication that is live, and `v0/changes.atom`, one entry for each of the last
-30 publications (`SPEC.md`, Changes). One publication a day is scheduled, so a change appears up to a
-day after it happens, or later when it needs a new reading.
+differently since the publication that is live, and `v0/changes.atom`, one entry for each of up to
+the last 30 publications (`SPEC.md`, Changes). One publication a day is scheduled, so while the runs
+succeed a change appears up to about a day after it happens, or later when it needs a new reading.
 
 `mcporigin history` then writes `v0/history.json`: one row of counts for each run, appended to the
 series that is live, which is the only lasting copy of it (the run commits nothing; see Deploying).

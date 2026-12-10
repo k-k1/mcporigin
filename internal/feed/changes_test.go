@@ -2,10 +2,12 @@ package feed
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -198,6 +200,16 @@ func TestReadPublication(t *testing.T) {
 	if len(p.Servers) != p.Info.Servers || len(p.Info.Catalog) < 2 {
 		t.Fatalf("%d servers of %d in %d parts", len(p.Servers), p.Info.Servers, len(p.Info.Catalog))
 	}
+	twins := changesPublication("2026-12-09T03:00:00Z", server("com.twin/x", unconfirmed(0, "https://a.example/mcp"), unconfirmed(0, "https://a.example/mcp")))
+	twins.Info.Catalog = []CatalogPart{{Path: "/v0/catalog/0.json", Servers: 1}}
+	if _, err := ReadPublication(func(path string) ([]byte, error) {
+		if path == "/v0/origin.json" {
+			return json.Marshal(twins.Info)
+		}
+		return json.Marshal(Dump{Info: twins.Info, Servers: twins.Servers})
+	}); err == nil {
+		t.Error("two remotes of one index: read as a publication")
+	}
 	for name, edit := range map[string]func(path string, b []byte) []byte{
 		"a part of another publication": func(path string, b []byte) []byte {
 			if path == "/v0/catalog/1.json" {
@@ -214,15 +226,45 @@ func TestReadPublication(t *testing.T) {
 		"a path that is not a part": func(path string, b []byte) []byte {
 			return bytes.Replace(b, []byte(`"/v0/catalog/0.json"`), []byte(`"//elsewhere.example/0.json"`), 1)
 		},
+		"a remote without its index": func(path string, b []byte) []byte {
+			return bytes.Replace(b, []byte(`"index":0,`), nil, 1)
+		},
+		"a negative index": func(path string, b []byte) []byte {
+			return bytes.Replace(b, []byte(`"index":0,`), []byte(`"index":-1,`), 1)
+		},
+		"a server without its version": func(path string, b []byte) []byte {
+			return regexp.MustCompile(`("name":"[^"]*",)"version":"[^"]*",`).ReplaceAll(b, []byte("$1"))
+		},
+		"a first-party remote without relativeTo": func(path string, b []byte) []byte {
+			return bytes.Replace(b, []byte(`"relativeTo":`), []byte(`"was":`), 1)
+		},
+		"an unconfirmed remote without its reason": func(path string, b []byte) []byte {
+			return bytes.Replace(b, []byte(`"unconfirmedBy":`), []byte(`"was":`), 1)
+		},
+		"a part with another count than listed": func(path string, b []byte) []byte {
+			return bytes.Replace(b, []byte(`"path":"/v0/catalog/0.json","servers":5`), []byte(`"path":"/v0/catalog/0.json","servers":4`), 1)
+		},
+		"a part of the same second under other rules": func(path string, b []byte) []byte {
+			if path == "/v0/catalog/1.json" {
+				return bytes.Replace(b, []byte(`"specVersion":"`), []byte(`"specVersion":"x`), 1)
+			}
+			return b
+		},
 		"another schema": func(path string, b []byte) []byte {
 			return bytes.Replace(b, []byte(`"schemaVersion":3`), []byte(`"schemaVersion":4`), 1)
 		},
 		"not JSON": func(path string, b []byte) []byte { return []byte("<!DOCTYPE html>") },
 	} {
+		edited := false
 		_, err := ReadPublication(func(path string) ([]byte, error) {
 			b, err := get(path)
-			return edit(path, b), err
+			after := edit(path, b)
+			edited = edited || !bytes.Equal(after, b)
+			return after, err
 		})
+		if !edited {
+			t.Errorf("%s: nothing was edited", name)
+		}
 		if err == nil {
 			t.Errorf("%s: read as a publication", name)
 		}
@@ -244,7 +286,7 @@ func TestAtom(t *testing.T) {
 		if b, err = NextAtom(prev, c, origin); err != nil {
 			t.Fatal(err)
 		}
-		if prev, err = ParseAtom(b); err != nil {
+		if prev, err = ParseAtom(b, origin); err != nil {
 			t.Fatal(err)
 		}
 		if i == 1 {
@@ -274,10 +316,34 @@ func TestAtom(t *testing.T) {
 			t.Errorf("the feed lacks %s", want)
 		}
 	}
-	for _, bad := range []string{"", "<!DOCTYPE html><html></html>", `<rss></rss>`, `<feed xmlns="http://www.w3.org/2005/Atom"></feed>`,
-		`<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>x</id><updated>soon</updated></entry></feed>`} {
-		if _, err := ParseAtom([]byte(bad)); err == nil {
-			t.Errorf("parsed %q", bad)
+	// Only an entry of this feed's own shape is carried on.
+	good := string(b)
+	for name, bad := range map[string]string{
+		"empty": "", "HTML": "<!DOCTYPE html><html></html>", "RSS": `<rss></rss>`,
+		"no entries":    `<feed xmlns="http://www.w3.org/2005/Atom"></feed>`,
+		"no time":       strings.Replace(good, "<updated>2026-11-01T03:00:00Z</updated>", "<updated>soon</updated>", 1),
+		"another id":    strings.Replace(good, "changes/2026-11-01T03:00:00Z", "changes/x", 1),
+		"no title":      strings.Replace(good, "<title>2026-11-01T03:00:00Z: 0 changed, 1 added, 0 removed</title>", "", 1),
+		"xhtml content": strings.Replace(good, `<content type="text">`, `<content type="xhtml">`, 1),
+		"other link":    strings.Replace(good, `<link rel="alternate" type="application/json" href="`+origin+`/v0/changes.json"></link>`+"\n    <content", `<link rel="alternate" type="application/json" href="https://elsewhere.example/"></link>`+"\n    <content", 1),
+	} {
+		if bad == good {
+			t.Errorf("%s: nothing was edited", name)
 		}
+		if _, err := ParseAtom([]byte(bad), origin); err == nil {
+			t.Errorf("%s: parsed", name)
+		}
+	}
+
+	// Entries that would take the file over the cap are dropped, not published.
+	old := MaxFileBytes
+	MaxFileBytes = 4000
+	t.Cleanup(func() { MaxFileBytes = old })
+	b, err := NextAtom(prev, NotCompared(changesPublication("2026-12-01T00:00:00Z").Info, PreviousUnreadable), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err := ParseAtom(b, origin); err != nil || len(a.Entries) != 1 || len(b) > 4000 {
+		t.Errorf("over the cap: %d bytes, %v", len(b), err)
 	}
 }

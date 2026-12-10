@@ -12,7 +12,7 @@ import (
 // AtomEntries is how many publications v0/changes.atom keeps, newest first (SPEC.md, Changes).
 const AtomEntries = 30
 
-const atomNamespace = "http://www.w3.org/2005/Atom"
+const atomEntryID = "tag:mcporigin.dev,2026:changes/"
 
 // Atom is v0/changes.atom (RFC 4287), as much of it as is written here.
 type Atom struct {
@@ -49,8 +49,10 @@ type atomContent struct {
 	Text string `xml:",chardata"`
 }
 
-// ParseAtom reads a published changes.atom, to carry its entries on.
-func ParseAtom(b []byte) (*Atom, error) {
+// ParseAtom reads a published changes.atom, to carry its entries on. Only entries of the shape
+// written here are taken: of any other, what is not read would be dropped on the way out, and what
+// was left need not be a valid feed. origin is where the site is served, as for NextAtom.
+func ParseAtom(b []byte, origin string) (*Atom, error) {
 	var a Atom
 	if err := xml.Unmarshal(b, &a); err != nil {
 		return nil, err
@@ -58,20 +60,27 @@ func ParseAtom(b []byte) (*Atom, error) {
 	if len(a.Entries) == 0 {
 		return nil, errors.New("a feed without entries")
 	}
+	link := changesLink(origin)
 	for _, e := range a.Entries {
-		if _, err := time.Parse(time.RFC3339, e.Updated); err != nil || e.ID == "" {
-			return nil, errors.New("an entry without an id or a time")
+		if _, err := time.Parse(time.RFC3339, e.Updated); err != nil || e.ID != atomEntryID+e.Updated ||
+			e.Title == "" || e.Link != link || e.Content.Type != "text" || e.Content.Text == "" {
+			return nil, fmt.Errorf("an entry that is not one of this feed's (%q)", e.ID)
 		}
 	}
 	return &a, nil
 }
 
+func changesLink(origin string) atomLink {
+	return atomLink{Rel: "alternate", Type: "application/json", Href: origin + "/" + ChangesFile}
+}
+
 // NextAtom is the feed with c's publication in front of prev's entries (prev may be nil), at most
-// AtomEntries of them. origin is where the site is served: Atom's links are absolute here.
+// AtomEntries of them, and this one alone when they would take the file over the host's cap.
+// origin is where the site is served: Atom's links are absolute here.
 func NextAtom(prev *Atom, c *Changes, origin string) ([]byte, error) {
-	changes := atomLink{Rel: "alternate", Type: "application/json", Href: origin + "/" + ChangesFile}
+	changes := changesLink(origin)
 	entry := atomEntry{
-		ID:      "tag:mcporigin.dev,2026:changes/" + c.Info.GeneratedAt,
+		ID:      atomEntryID + c.Info.GeneratedAt,
 		Title:   entryTitle(c),
 		Updated: c.Info.GeneratedAt,
 		Link:    changes,
@@ -94,11 +103,17 @@ func NextAtom(prev *Atom, c *Changes, origin string) ([]byte, error) {
 		}
 	}
 	a.Entries = a.Entries[:min(len(a.Entries), AtomEntries)]
-	b, err := xml.MarshalIndent(a, "", "  ")
-	if err != nil {
-		return nil, err
+	encode := func() ([]byte, error) {
+		b, err := xml.MarshalIndent(a, "", "  ")
+		return slices.Concat([]byte(xml.Header), b, []byte("\n")), err
 	}
-	return slices.Concat([]byte(xml.Header), b, []byte("\n")), nil
+	b, err := encode()
+	// Escaping can make what was read within the cap larger than it.
+	if err == nil && len(b) > MaxFileBytes {
+		a.Entries = a.Entries[:1]
+		b, err = encode()
+	}
+	return b, err
 }
 
 func entryTitle(c *Changes) string {

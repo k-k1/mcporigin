@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
 )
@@ -73,7 +74,7 @@ func TestChangesCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		a, err := feed.ParseAtom(b)
+		a, err := feed.ParseAtom(b, siteOrigin)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,5 +124,49 @@ func TestChangesCommand(t *testing.T) {
 		if !c.Info.Compared || len(a.Entries) != 1 {
 			t.Errorf("feed %d: %+v, %d entries", status, c.Info, len(a.Entries))
 		}
+	}
+
+	// A feed of another publication than the one compared with (a cache, a deploy in between) is not
+	// carried on.
+	stale := publication(t, "2026-12-09T03:00:00Z", "com.a/x")
+	b, err := os.ReadFile(filepath.Join(first, "v0", "changes.atom"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stale, "v0", "changes.atom"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, a = run(t, publication(t, "2026-12-10T03:00:00Z", "com.a/x"), stale, nil)
+	if !c.Info.Compared || len(a.Entries) != 1 {
+		t.Errorf("a feed of another publication: %+v, %d entries", c.Info, len(a.Entries))
+	}
+}
+
+// A host that does not answer costs the comparison, within one budget for all the reads.
+func TestChangesCommandGivesUpOnAHostThatDoesNotAnswer(t *testing.T) {
+	oldBudget, oldWait := changesBudget, historyRetryWait
+	changesBudget, historyRetryWait = 200*time.Millisecond, 0
+	t.Cleanup(func() { changesBudget, historyRetryWait = oldBudget, oldWait })
+	s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer s.Close()
+	dir, out := publication(t, "2026-12-10T03:00:00Z", "com.a/x"), t.TempDir()
+	start := time.Now()
+	if err := runChanges(context.Background(), []string{"-public", dir, "-live", s.URL, "-out", out}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %s", d)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "v0", "changes.json"))
+	if err != nil || !strings.Contains(string(b), `"notComparedReason":"previous-unreadable"`) {
+		t.Errorf("%v: %s", err, b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "v0", "changes.json")); !os.IsNotExist(err) {
+		t.Error("written into the publication, not --out")
 	}
 }

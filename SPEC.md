@@ -841,7 +841,7 @@ catalog, the publication info, the history and the changes. The schema is publis
 | `/v0/history-backfill.json` | Rows for the time before that series (`$defs/history`, see History: backfill). |
 | `/v0/history-current.json` | The runs whose inputs are archived, counted again under the current rules (`$defs/history`, see History: current rules). Absent while no run is archived. |
 | `/v0/changes.json` | The remotes that differ from the publication before (`$defs/changes`, see Changes). Not written by `publish`: it needs the publication that is live. |
-| `/v0/changes.atom` | An Atom feed with one entry per publication, the last 30 (see Changes). Carried on from the one published before. |
+| `/v0/changes.atom` | An Atom feed with one entry per publication, up to the last 30 (see Changes). Carried on from the one published before. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -1263,8 +1263,8 @@ warning), so that it need not download `notable.json` or the catalog and compare
 files are made by `mcporigin changes`, after `publish`, from the publication just written and the
 one that is live. There are no webhooks: the feed stays static and account-free.
 
-**Latency.** One run a day is scheduled, so a change in the Registry or the overlay appears up to a
-day after it is made. A change at a server (its issuer, its metadata) appears only after the remote
+**Latency.** One run a day is scheduled, so while the scheduled runs succeed a change in the Registry
+or the overlay appears up to about a day after it is made. A change at a server (its issuer, its metadata) appears only after the remote
 is read again: daily for an overlay organisation's, weekly for a first-party candidate, monthly or
 later for the rest (Readings). A run that fails publishes nothing.
 
@@ -1289,10 +1289,15 @@ catalog), or compares publications of the public archive (Archive).
 
 **A comparison that was not made** has no `summary` and an empty `changes`. That does not mean
 nothing changed. The publication before is used only whole: `origin.json` of the same
-`schemaVersion`, every catalog part it lists, each with its `generatedAt`, and together exactly its
-`servers` and `remotes`, which must not be none. A read that finds two publications mixed is tried
-again. Nothing about the publication before fails the run, so a run never reports every remote as
-added because it could not read, and never stops for it.
+`schemaVersion`; every catalog part it lists, each with its `generatedAt`, `schemaVersion`,
+`specVersion` and `overlay`, and the number of servers it lists for the part; together exactly its
+`servers` and `remotes`, neither of them none; and every server and remote with what is compared as
+the catalog's schema requires it (`name`, `version`, a remote's `url`, `tier`, `relativeTo`,
+`unconfirmedBy`, `warningBy`, and an `index` that is there, not negative and no other's in the
+server). A read that finds two publications mixed is tried again. All the reads of what is published
+share three minutes. Nothing about the publication before fails the run, so a run never reports
+every remote as added because it could not read, and never stops for it. Nor does the command's own
+failure: the two files are then missing from that publication, and the run reports an error.
 
 **The rows.** `changes` holds every remote that was `added`, `removed` or `changed`, of every server,
 deleted ones included, from the fields of the catalog. A row is `changed` when `tier`,
@@ -1327,12 +1332,16 @@ put through the current redaction rules again, so that a rule made stricter is n
 `removed` row.
 
 **The Atom feed.** `/v0/changes.atom` (RFC 4287) has one entry per publication, newest first, the
-last **30**. An entry's `id` is `tag:mcporigin.dev,2026:changes/<generatedAt>`, its title and text
+last **30** (fewer at first, and after the feed starts again). An entry's `id` is `tag:mcporigin.dev,2026:changes/<generatedAt>`, its title and text
 give the counts, the moves between tiers, and whether the spec version or overlay changed, or that no
 comparison was made; it links `/v0/changes.json`, which holds only the latest publication's rows.
-The entries are carried on from the feed published before. A 404, or a feed that cannot be read or
-parsed, starts it again with this publication's entry alone: unlike `history.json`, losing it loses
-only old summaries, so it does not stop the run.
+The entries are carried on from the feed published before, which is served with `Cache-Control:
+no-store`; `changes.json` is revalidated on every request (`max-age=0, must-revalidate`). It starts
+again with this publication's entry alone on a 404; when it cannot be read or parsed; when an entry
+is not of the shape written here (its `id` and time, a title, the link to `changes.json`, `text`
+content); when, a comparison having been made, its newest entry is not of the publication compared
+with (it is read again first); or when the file would be over the host's 25 MiB. Unlike
+`history.json`, losing it loses only old summaries, so it does not stop the run.
 
 ### Archive
 

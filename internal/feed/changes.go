@@ -88,22 +88,43 @@ func ReadPublication(get func(path string) ([]byte, error)) (*Publication, error
 		if !catalogPath.MatchString(part.Path) {
 			return nil, fmt.Errorf("%q is not a catalog part", part.Path)
 		}
-		var d Dump
-		if err := read(part.Path, &d); err != nil {
+		b, err := get(part.Path)
+		if err != nil {
 			return nil, err
 		}
-		if d.Info.GeneratedAt != i.GeneratedAt {
-			return nil, fmt.Errorf("%w: %s is of %s, origin.json of %s", ErrMixed, part.Path, d.Info.GeneratedAt, i.GeneratedAt)
+		var d Dump
+		// A missing index would read as 0, and pair the remote with another.
+		var indexes struct {
+			Servers []struct {
+				Remotes []struct {
+					Index *int `json:"index"`
+				} `json:"remotes"`
+			} `json:"servers"`
 		}
-		for _, s := range d.Servers {
-			if s.Name == "" || names[s.Name] {
-				return nil, fmt.Errorf("%s: a server without a name, or twice", part.Path)
+		if err := errors.Join(json.Unmarshal(b, &d), json.Unmarshal(b, &indexes)); err != nil {
+			return nil, fmt.Errorf("%s: %w", part.Path, err)
+		}
+		// generatedAt has whole seconds, so what else names the publication is compared too.
+		if d.Info.GeneratedAt != i.GeneratedAt || d.Info.SchemaVersion != i.SchemaVersion ||
+			d.Info.SpecVersion != i.SpecVersion || d.Info.Overlay != i.Overlay {
+			return nil, fmt.Errorf("%w: %s is of %s %s, origin.json of %s %s", ErrMixed, part.Path,
+				d.Info.GeneratedAt, d.Info.SpecVersion, i.GeneratedAt, i.SpecVersion)
+		}
+		if len(d.Servers) != part.Servers {
+			return nil, fmt.Errorf("%s holds %d servers, origin.json says %d", part.Path, len(d.Servers), part.Servers)
+		}
+		for n, s := range d.Servers {
+			if s.Name == "" || s.Version == "" || len(s.Remotes) == 0 || names[s.Name] {
+				return nil, fmt.Errorf("%s: a server without a name, version or remote, or twice (%q)", part.Path, s.Name)
 			}
 			names[s.Name] = true
-			for _, r := range s.Remotes {
-				if r.URL == "" || !knownTier(r.Tier) {
-					return nil, fmt.Errorf("%s: a remote of %q without a url or a known tier", part.Path, s.Name)
+			seen := map[int]bool{}
+			for m, r := range s.Remotes {
+				index := indexes.Servers[n].Remotes[m].Index
+				if index == nil || *index < 0 || seen[*index] || !wholeRemote(r) {
+					return nil, fmt.Errorf("%s: a remote of %q lacks what a comparison reads, or its index is another's", part.Path, s.Name)
 				}
+				seen[*index] = true
 			}
 			remotes += len(s.Remotes)
 		}
@@ -113,6 +134,16 @@ func ReadPublication(get func(path string) ([]byte, error)) (*Publication, error
 		return nil, fmt.Errorf("the catalog holds %d servers and %d remotes, origin.json says %d and %d", len(p.Servers), remotes, i.Servers, i.Remotes)
 	}
 	return p, nil
+}
+
+// wholeRemote reports whether r has what the catalog's schema requires of the fields compared.
+func wholeRemote(r CatalogRemote) bool {
+	firstParty := r.Tier == judge.TierFirstParty
+	return r.URL != "" && knownTier(r.Tier) &&
+		firstParty == (r.RelativeTo != nil) &&
+		(r.RelativeTo == nil || (r.RelativeTo.Organisation != "") != (r.RelativeTo.Domain != "")) &&
+		(r.Tier == judge.TierUnconfirmed) == (r.UnconfirmedBy != "") &&
+		(r.WarningBy == "" || r.Tier == judge.TierWarning)
 }
 
 // tierOrder is the order the summary lists tiers in; "" (no remote) comes first.
