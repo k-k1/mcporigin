@@ -1650,6 +1650,10 @@ catalog, `notable.json` and the Functions' answers) changed no existing field, f
 optional field, present only on a `warning` remote, so `schemaVersion` stays 3. The schema refuses it
 on another tier but does not require it on a `warning`, so that an answer published before (a cached
 one, say) still validates.
+`0.23-draft` also added `/v0/urlkeys.json` (test data, CC0; see Layout) and `/v0/changes.json` and
+`/v0/changes.atom` (see Changes), and changed no existing field, fact or tier either, so
+`schemaVersion` stays 3. No publication was made under `0.23-draft`: `0.24-draft` is the first
+published version with these files and `warningBy`.
 
 Adding `/v0/manifest.json` and its Sigstore bundle (spec `0.24-draft`, which follows `0.23-draft`)
 added two files and changed no existing field, fact or tier, so `schemaVersion` stays 3.
