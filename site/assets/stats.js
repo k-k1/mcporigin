@@ -120,7 +120,7 @@ function render(rows, earlier, asPublished, published) {
   for (const target of document.querySelectorAll("[data-chart]")) {
     const group = target.getAttribute("data-chart");
     const of = group === "registry" ? long : group === "registryDNS" ? registryDNSRows(published) : rows;
-    if (of.length === 0) {
+    if (group === "registryDNS" && of.length === 0) {
       target.replaceChildren(h("p", { class: "muted", text: S.noRegistryDNS }));
       continue;
     }

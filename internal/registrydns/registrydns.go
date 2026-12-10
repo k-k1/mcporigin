@@ -133,12 +133,17 @@ func hasKey(records []string) bool {
 type lookupTXT func(context.Context, string) ([]string, error)
 
 func check(ctx context.Context, lookup lookupTXT, domain string) Observation {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	txt, err := lookup(ctx, domain+".")
+	txt, err := lookup(queryCtx, domain+".")
 	result := Absent
 	var dnsErr *net.DNSError
 	if err != nil && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound) {
+		// An interrupted sweep leaves the previous observation in place. A timeout
+		// of the individual lookup still counts as a DNS error.
+		if ctx.Err() != nil {
+			return Observation{}
+		}
 		result = Failed
 	} else if err == nil && hasKey(txt) {
 		result = Published
@@ -180,6 +185,9 @@ func Observe(ctx context.Context, domains map[string]struct{}, previous Observat
 		workers.Go(func() {
 			for domain := range jobs {
 				r := check(ctx, lookup, domain)
+				if r.CheckedAt.IsZero() {
+					continue
+				}
 				mu.Lock()
 				observations[domain] = r
 				mu.Unlock()

@@ -49,8 +49,9 @@ and its time, discards domains outside the eligible set, and holds no TXT data.
 
 The daily sweep starts with domains awaiting a lookup, then refreshes the least recently
 checked domains. Ties use a stable hash of the domain. The default budget is 6,000 lookups
-or five minutes per run, with at most 24 in flight. An observation counts for seven days from
-its check time. A server with a recent positive observation has an optional
+or five minutes per run, with at most 24 in flight. A lookup interrupted by the run budget
+keeps the domain's previous observation, if any. An observation counts for seven days from its
+check time. A server with a recent positive observation has an optional
 `registryDNSKey: {domain, checkedAt}` in its origin annotation. The server detail page shows
 the badge, domain and time.
 

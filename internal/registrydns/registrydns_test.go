@@ -100,3 +100,40 @@ func TestObserveBoundedRefresh(t *testing.T) {
 		t.Errorf("NXDOMAIN or NODATA counted as %s", missing.Result)
 	}
 }
+
+func TestInterruptedSweepKeepsPreviousObservation(t *testing.T) {
+	domains := map[string]struct{}{"example.com": {}}
+	now := time.Now().UTC()
+	published := Observation{Result: Published, CheckedAt: now.Add(-time.Hour)}
+	for _, tt := range []struct {
+		name     string
+		previous Observations
+		want     Counts
+	}{
+		{"with a prior observation", Observations{"example.com": published}, Counts{Published: 1}},
+		{"without a prior observation", nil, Counts{NotChecked: 1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			called := false
+			got := Observe(ctx, domains, tt.previous, 1, func(queryCtx context.Context, name string) ([]string, error) {
+				called = true
+				cancel()
+				return nil, queryCtx.Err()
+			})
+			if !called || got["example.com"] != tt.previous["example.com"] {
+				t.Fatalf("interrupted sweep returned %+v, want %+v after the lookup", got, tt.previous)
+			}
+			if counts := got.Count(domains, now); counts != tt.want {
+				t.Errorf("counts = %+v, want %+v", counts, tt.want)
+			}
+		})
+	}
+	got := Observe(context.Background(), domains, nil, 1, func(context.Context, string) ([]string, error) {
+		return nil, context.DeadlineExceeded
+	})
+	if got["example.com"].Result != Failed {
+		t.Errorf("individual lookup timeout produced %+v, want DNS error", got)
+	}
+}
