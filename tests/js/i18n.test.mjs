@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATALOGUES, langOf, langOfPath, pathFor, strings } from "../../site/assets/i18n/index.js";
-import { PLACEHOLDER, buildSnippets } from "../../site/assets/snippets.js";
+import { buildSnippets } from "../../site/assets/snippets.js";
 import { readFileSync } from "node:fs";
 import { authLabel, factsTable, formatBytes, remoteBlock, reportLink, serverHref, tierBadge, tierLabel, unconfirmedLabel, UNCONFIRMED_BY } from "../../site/assets/common.js";
 import { createSnippetDialog } from "../../site/assets/snippet-panel.js";
@@ -40,7 +40,9 @@ class FakeElement extends FakeNode {
   set value(v) {
     this.selectedValue = v;
   }
-  showModal() {}
+  showModal() {
+    this.open = true;
+  }
   setAttribute(k, v) {
     this.attrs[k] = v;
   }
@@ -240,11 +242,11 @@ test("links of a page stay in its language", () => {
 
 test("the snippet panel is translated, and what it copies is byte-identical", () => {
   const panel = (lang, r) => render(lang, () => {
-    const dialog = createSnippetDialog();
+    const dialog = createSnippetDialog("active");
     dialog.open(null, "com.example/my-mcp", r, "My MCP");
     return shown(dialog.element);
   });
-  const cases = [remote(), remote({ tier: "warning", reasons: ["a"] }), remote({ url: "https://h.example/s/…/mcp?k=…" }), remote({ url: "https://h.example:8443/mcp" }), remote({ url: "https://h.example/$HOME/mcp" })];
+  const cases = [remote(), remote({ url: "https://h.example:8443/mcp" }), remote({ url: "https://h.example/$HOME/mcp" })];
   for (const r of cases) {
     const en = render("en", () => buildSnippets("com.example/my-mcp", r));
     const ja = render("ja", () => buildSnippets("com.example/my-mcp", r));
@@ -254,16 +256,34 @@ test("the snippet panel is translated, and what it copies is byte-identical", ()
       assert.notEqual(s.where, en.snippets[i].where, `${s.id} where`);
       if (s.blocked) assert.notEqual(s.blocked, en.snippets[i].blocked, `${s.id} blocked`);
     }
-    if (r.tier !== "warning") assert.deepEqual(panel("ja", r).code, panel("en", r).code, r.url);
+    assert.deepEqual(panel("ja", r).code, panel("en", r).code, r.url);
   }
-  const ja = panel("ja", remote({ url: "https://h.example/s/…/mcp" }));
+  const ja = panel("ja", remote());
   const text = [...ja.text, ...ja.attrs].join("|");
   for (const w of ["Add this server", "Copy", "Client", "Snippets hold only", "placeholder"]) assert.ok(!text.includes(w), `ja leaks "${w}"`);
-  assert.ok(text.includes(PLACEHOLDER), "the placeholder the snippet holds is named in the note");
-  const warn = panel("ja", remote({ tier: "warning", reasons: ["a"] }));
-  assert.ok(warn.text.includes(CATALOGUES.ja.snippets.showAnyway));
-  assert.deepEqual(warn.hrefs, []);
-  assert.ok(!warn.text.includes("ChatGPT"), "the warning precedes all client options");
+  assert.ok(text.includes(CATALOGUES.ja.snippets.clientsLabel));
+});
+
+test("the setup dialog only opens and creates client actions for eligible endpoints", () => {
+  for (const lang of ["en", "ja"]) {
+    render(lang, () => {
+      const server = "com.example/my-mcp";
+      const open = (status, r) => {
+        const dialog = createSnippetDialog(status);
+        dialog.open(null, server, r, "My MCP");
+        return dialog.element;
+      };
+      assert.equal(open("active", remote()).open, true);
+      const unavailable = [remote({ tier: "warning" }), remote({ tier: "unconfirmed", url: "https://h.example/?tools=…" }),
+        remote({ tier: "third-party" }), remote({ url: "https://h.example/?tools=…" }), remote({ url: "https://h.example/{tenant}" })];
+      const blocked = [open("deprecated", remote()), ...unavailable.map((r) => open("active", r))];
+      for (const dialog of blocked) {
+        assert.ok(!dialog.open);
+        assert.equal(dialog.querySelector("select"), null);
+        assert.deepEqual(shown(dialog).hrefs, []);
+      }
+    });
+  }
 });
 
 test("the sizes and counts on the docs page follow the language, with the same numbers", () => {
@@ -293,14 +313,9 @@ test("a fact's value labels are translated, and the feed's own prose is marked a
   assert.ok(jaText.includes("unheard of"), "an unknown key still shows, as words");
   assert.ok(en.text.join("|").includes("namespace domain"));
   assert.equal(ja.langs.filter((l) => l === "div:en").length, 2, "each detail is marked lang=en");
-  // The reasons of a remote, in the why block and in the snippet panel's warning box.
+  // The remote's reasons in the why block are feed text.
   const r = remote({ tier: "warning", reasons: ["a reason"] });
   assert.ok(render("ja", () => shown(remoteBlock(r, { open: true }))).langs.includes("li:en"));
-  assert.ok(render("ja", () => {
-    const dialog = createSnippetDialog();
-    dialog.open(null, "a/b", r, "Example");
-    return shown(dialog.element);
-  }).langs.includes("li:en"));
 });
 
 // ---- why a remote is unconfirmed (SPEC.md, Tiers) ---------------------------------------------

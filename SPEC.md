@@ -347,6 +347,11 @@ The first tier whose condition holds:
 A client must show which domain or organisation a `first-party` tier is relative to. The tier
 describes bindings, not reputation.
 
+The server detail page offers client setup for an active Registry entry's `first-party` endpoint
+with a usable HTTPS address free of redaction markers and URL placeholders. A provider's
+catalogued deprecation makes its endpoint ineligible. The endpoint URL, tier, supporting
+facts, report link and any catalogued provider documentation remain available for inspection.
+
 ### Why a remote is unconfirmed
 
 `unconfirmed` is the tier of everything the facts do not settle, and most of the Registry is in it.

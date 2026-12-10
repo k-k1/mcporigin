@@ -83,7 +83,7 @@ test("a Well-known remote that is first-party relative to an organisation has it
 test("the server page's endpoint and its client setup dialog follow the same rule", () => {
   render("en", () => {
     const dialog = (remote, listedBy) => {
-      const d = createSnippetDialog();
+      const d = createSnippetDialog("active");
       d.open(null, "com.stripe/mcp", remote, "Stripe", "stripe", listedBy);
       return d.element;
     };

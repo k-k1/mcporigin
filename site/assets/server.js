@@ -95,10 +95,12 @@ function endpointBrowser(server, remotes, dialog, publishedAt) {
     if (info?.deprecated && retired) retired.open = true;
     for (const [index, { button }] of controls) button.setAttribute("aria-pressed", String(index === r.index));
     const title = labels.get(r.index);
-    const add = h("button", { class: "primary endpoint-add", type: "button", "aria-haspopup": "dialog", text: S.snippets.heading,
-      onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index), entryFor(shortlist, server.name, r)?.listedBy) });
     const block = remoteBlock(r, { tag: "div", listedBy: entryFor(shortlist, server.name, r)?.listedBy });
-    block.insertBefore(add, block.querySelector("details.why"));
+    const add = dialog.canOpen(server.name, r)
+      ? h("button", { class: "primary endpoint-add", type: "button", "aria-haspopup": "dialog", text: S.snippets.heading,
+          onclick: () => dialog.open(add, server.name, r, remotes.length === 1 && !info ? (server.title || server.name) : title, names.get(r.index), entryFor(shortlist, server.name, r)?.listedBy) })
+      : null;
+    if (add) block.insertBefore(add, block.querySelector("details.why"));
     block.append(reportLink(server.name, r));
     inspector.replaceChildren(...h("div", {},
       h("h3", { id: "endpoint-title", tabindex: "-1", text: title }),
@@ -112,7 +114,7 @@ function endpointBrowser(server, remotes, dialog, publishedAt) {
       history.replaceState(null, "", endpointFragment(r, publishedAt));
       refreshSwitch();
       const button = controls.get(r.index).button;
-      if (list.hidden) add.focus();
+      if (list.hidden) (add || inspector.querySelector("h3")).focus();
       else if (document.activeElement === button) keepInView(button);
     }
   }
@@ -206,7 +208,7 @@ async function main() {
   const others = s.remotes.map((r, i) => ({ ...r, i })).filter((r) => !judged.has(r.i));
   const registryURL = `${REGISTRY}/v0.1/servers/${encodeURIComponent(s.name)}/versions/${encodeURIComponent(s.version)}`;
 
-  const dialog = createSnippetDialog();
+  const dialog = createSnippetDialog(official.status);
   const endpoints = endpointBrowser(s, origin.remotes, dialog, shard.info.generatedAt);
 
   // replaceChildren would print a skipped (null) part as "null"; h() skips them, so wrap.
