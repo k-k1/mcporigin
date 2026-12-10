@@ -1012,7 +1012,7 @@ func TestNotableIsSlim(t *testing.T) {
 		t.Fatal("no notable servers")
 	}
 	allowedServer := []string{"name", "title", "descriptionExcerpt", "status", "remotes"}
-	allowedRemote := []string{"index", "url", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons"}
+	allowedRemote := []string{"index", "url", "urlUnchanged", "tier", "relativeTo", "auth", "facts", "readAt", "reading", "reasons"}
 	sawReasons, sawReading := false, false
 	for _, s := range raw.Servers {
 		for k := range s {

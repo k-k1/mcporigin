@@ -266,11 +266,12 @@ type CatalogServer struct {
 // CatalogRemote is one remote in a catalog part: the facts are reduced to their results, and auth is
 // left out when its kind is unknown.
 type CatalogRemote struct {
-	Index      int         `json:"index"`
-	URL        string      `json:"url"`
-	Tier       string      `json:"tier"`
-	RelativeTo *RelativeTo `json:"relativeTo,omitempty"`
-	Auth       *judge.Auth `json:"auth,omitempty"`
+	Index        int         `json:"index"`
+	URL          string      `json:"url"`
+	URLUnchanged bool        `json:"urlUnchanged,omitempty"`
+	Tier         string      `json:"tier"`
+	RelativeTo   *RelativeTo `json:"relativeTo,omitempty"`
+	Auth         *judge.Auth `json:"auth,omitempty"`
 	// UnconfirmedBy is why an unconfirmed remote is unconfirmed (SPEC.md, Tiers).
 	UnconfirmedBy string         `json:"unconfirmedBy,omitempty"`
 	Facts         CatalogResults `json:"facts"`
@@ -315,7 +316,8 @@ func descriptionExcerpt(description string) string {
 func catalogRemote(r RemoteOrigin) CatalogRemote {
 	f := r.Facts
 	c := CatalogRemote{
-		Index: r.Index, URL: r.URL, Tier: r.Tier, RelativeTo: r.RelativeTo, UnconfirmedBy: r.UnconfirmedBy, ReadAt: r.ReadAt,
+		Index: r.Index, URL: r.URL, URLUnchanged: r.URLUnchanged, Tier: r.Tier,
+		RelativeTo: r.RelativeTo, UnconfirmedBy: r.UnconfirmedBy, ReadAt: r.ReadAt,
 		Facts: CatalogResults{N: f.N.Result, H: f.H.Result, R: f.R.Result, O: f.O.Result, C: f.C.Result, L: f.L.Result, S: f.S.Result},
 	}
 	if r.Auth.Kind != judge.AuthUnknown {

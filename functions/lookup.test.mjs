@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { normaliseURL, keyMatches, shardOf } from "../site/assets/urlkey.js";
 import { canSetUpClient } from "../site/assets/snippets.js";
+import { endpointFragment, endpointFromFragment } from "../site/assets/remote-display.js";
 import { onRequest as lookup } from "./v0/lookup.js";
 import { onRequest as registry } from "./v0/servers/[[path]].js";
 import { onRequest as servers } from "./v0/servers.js";
@@ -114,6 +115,13 @@ test("published setup availability distinguishes a complete URL from removed cre
   assert.doesNotMatch(text, /setup-fixture|fixture-secret/);
   assert.equal(canSetUpClient(status, server.name, full), true);
   assert.equal(canSetUpClient(status, server.name, redacted), false);
+  for (const path of ["v0/catalog/0.json", "v0/notable.json"]) {
+    const dump = JSON.parse(await readFile(join(feed, path), "utf8"));
+    const { remotes } = dump.servers.find((entry) => entry.name === server.name);
+    const later = "2026-12-07T00:00:00Z";
+    assert.deepEqual(endpointFromFragment([full], endpointFragment(remotes[0], dump.info.generatedAt), later), { remote: full, problem: null });
+    assert.deepEqual(endpointFromFragment([full], endpointFragment(remotes[1], dump.info.generatedAt), later), { remote: null, problem: "publication" });
+  }
 });
 
 test("lookup by name: not found, bad queries", { skip }, async () => {

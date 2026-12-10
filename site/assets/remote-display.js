@@ -52,10 +52,11 @@ export function endpointLabels(name, remotes, fallback) {
 }
 
 // Keep the endpoint in the fragment so sharing a selection sends only the server name to the
-// site. Only a publication's own index can disambiguate identical published URLs.
+// site. The index belongs to one publication, and an unchanged URL can match across publications.
 export function endpointFragment(remote, publishedAt) {
   const params = new URLSearchParams({ remote: remote.index, url: remote.url });
   if (publishedAt) params.set("at", publishedAt);
+  if (remote.urlUnchanged === true) params.set("urlUnchanged", "1");
   return "#" + params.toString();
 }
 
@@ -69,9 +70,11 @@ export function endpointFromFragment(remotes, hash, publishedAt) {
   if (matches.length === 0) return { remote: null, problem: "missing" };
   const samePublication = Boolean(publishedAt) && params.get("at") === publishedAt;
   if (matches.length === 1) {
-    // A sole match today may be the surviving sibling of yesterday's redacted address.
-    if (hasRedactedURLParts(url) && !samePublication) return { remote: null, problem: "publication" };
-    return { remote: matches[0], problem: null };
+    const remote = matches[0];
+    // Redaction can make two addresses identical, including when it removes user information.
+    const unchanged = params.get("urlUnchanged") === "1" && remote.urlUnchanged === true && !hasRedactedURLParts(url);
+    if (!samePublication && !unchanged) return { remote: null, problem: "publication" };
+    return { remote, problem: null };
   }
   const exact = samePublication && matches.find((r) => String(r.index) === index);
   if (exact) return { remote: exact, problem: null };

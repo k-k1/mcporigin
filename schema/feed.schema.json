@@ -938,6 +938,9 @@
         "url": {
           "$ref": "#/$defs/redactedUrl"
         },
+        "urlUnchanged": {
+          "$ref": "#/$defs/remote/properties/urlUnchanged"
+        },
         "tier": {
           "enum": [
             "warning",
@@ -1093,6 +1096,9 @@
         },
         "url": {
           "$ref": "#/$defs/redactedUrl"
+        },
+        "urlUnchanged": {
+          "$ref": "#/$defs/remote/properties/urlUnchanged"
         },
         "tier": {
           "enum": [
@@ -1469,6 +1475,9 @@
         },
         "url": {
           "$ref": "#/$defs/catalogRemote/properties/url"
+        },
+        "urlUnchanged": {
+          "$ref": "#/$defs/catalogRemote/properties/urlUnchanged"
         },
         "relativeTo": {
           "$ref": "#/$defs/catalogRemote/properties/relativeTo"

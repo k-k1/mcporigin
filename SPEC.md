@@ -354,6 +354,12 @@ without leaving a marker. A provider's catalogued deprecation makes its endpoint
 The endpoint URL, tier, supporting facts, report link and any catalogued provider documentation
 remain available for inspection.
 
+An endpoint link carries its published address, index, publication time and, when available,
+the `urlUnchanged` evidence in the fragment. Across publications, only a unique exact address
+match whose source and destination both carry that evidence can be selected automatically.
+A redacted address or a selection that needs its original index can be resolved in its own
+publication. Otherwise the page asks the reader to choose from the current list.
+
 ### Why a remote is unconfirmed
 
 `unconfirmed` is the tier of everything the facts do not settle, and most of the Registry is in it.
@@ -1042,7 +1048,7 @@ The catalog is for clients that want every server at once, to search them. The R
 repeats much (each name and URL twice, the official metadata, descriptions of up to a few hundred
 bytes): on 2026-12-06 it came to 33 MiB even without facts and descriptions, over the host's 25
 MiB. So the catalog is flat: `{info, servers}`, each server with `name`, `version`, `title`,
-`descriptionExcerpt`, `websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `tier`, `relativeTo`,
+`descriptionExcerpt`, `websiteUrl`, `status` and `remotes`, each remote with `index`, `url`, `urlUnchanged` (when present), `tier`, `relativeTo`,
 `auth` (absent when its kind is `unknown`), `readAt`, and `facts`, each fact's result by letter:
 `{"N":"pass","H":"pass","R":"unknown","O":"n/a","C":"pass","L":"pass","S":"pass"}`. A remote of
 the `unconfirmed` tier also has `unconfirmedBy`, so that the catalog can say why without the pages: on
@@ -1060,7 +1066,7 @@ size. An empty feed has one empty part.
 
 `notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
 list shows: for each server `name`, `title`, `descriptionExcerpt` and `status`, and for each notable remote what the
-catalog has (`index`, `url`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
+catalog has (`index`, `url`, `urlUnchanged`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
 letter) plus `reasons` and `reading`; it holds no `unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
 values and detail, are on its page and in its shard.
 

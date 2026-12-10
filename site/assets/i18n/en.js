@@ -245,7 +245,7 @@ export default {
     selectionProblem: {
       missing: "The linked endpoint is absent from this publication. Choose an endpoint to view its details.",
       ambiguous: "Several endpoints share the linked address. Choose the endpoint you intended to open.",
-      publication: "A redacted address can only be matched within its original publication. Choose an endpoint from the current list.",
+      publication: "Choose an endpoint from the current list to resolve this link across publications.",
     },
     otherRemotes: (n) => `Other transports (${n})`,
     onlyStreamable: "mcporigin judges streamable-http remotes only.",
