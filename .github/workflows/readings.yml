@@ -29,6 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     # The rejudge step recomputes the whole archive when the rules change, which takes minutes.
     timeout-minutes: 60
+    # id-token is for the keyless signature of the manifest and nothing else. GitHub grants it to the
+    # job, not to a step, so a run of another branch has it too; it signs nothing, and a signature
+    # made there would name that branch, which the documented verification refuses.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -390,6 +396,45 @@ jobs:
             data/public.tar.gz
             data/dist.tar.gz
           retention-days: 14
+
+      # The manifest of the feed and its signature (SPEC.md, Feed, Manifest). These steps are the
+      # last to write to dist/: the manifest hashes the bytes that are deployed, so nothing that
+      # changes dist/ may come after them. They have no secret. None of them stops the deploy: the
+      # step "No manifest" takes both files out instead.
+      - name: Manifest
+        id: manifest
+        if: steps.gate.outputs.key == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: ./mcporigin manifest --dir dist
+      - name: Install cosign
+        id: cosign
+        if: steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      # Keyless: the certificate names this workflow and branch. The bundle is checked at once, so
+      # that one which does not verify is never published.
+      - name: Sign the manifest
+        id: sign
+        if: steps.gate.outputs.key == 'true' && steps.cosign.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          cosign sign-blob --yes --bundle dist/v0/manifest.json.sigstore.json dist/v0/manifest.json
+          cosign verify-blob --bundle dist/v0/manifest.json.sigstore.json \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            dist/v0/manifest.json
+      # A manifest is never deployed without its bundle, nor a bundle without its manifest.
+      - name: No manifest
+        if: steps.gate.outputs.key == 'true' && steps.sign.outcome != 'success'
+        run: |
+          rm -f dist/v0/manifest.json dist/v0/manifest.json.sigstore.json
+          echo "::error::the manifest was not made or not signed; this publication has neither manifest.json nor its bundle (SPEC.md, Manifest)."
+          echo "**Manifest: this publication has no manifest and no signature** (see the steps \"Manifest\", \"Install cosign\" and \"Sign the manifest\")." >> "$GITHUB_STEP_SUMMARY"
 
       # Cloudflare Pages at https://mcporigin.dev. Off in a fork until the project and the two secrets
       # exist: the token needs only "Cloudflare Pages: Edit" on the one account. Its secret is not

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/k-k1/mcporigin/internal/feed"
 	"gopkg.in/yaml.v3"
 )
 
@@ -34,6 +38,8 @@ var (
 	allowedActions = []string{
 		"actions/checkout", "actions/setup-go", "actions/setup-node", "actions/upload-artifact",
 		"actions/cache/restore", "actions/cache/save",
+		// Takes a version, no path of the repository or of data/.
+		"sigstore/cosign-installer",
 	}
 )
 
@@ -306,5 +312,162 @@ func TestWorkflowRemovesBothChangesFilesAfterAFailure(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "public", "v0", "*"))
 	if len(left) != 1 || filepath.Base(left[0]) != "history.json" {
 		t.Errorf("left in public/v0: %q", left)
+	}
+}
+
+// id-token is what signing needs, and only this job has it. No pull request starts the workflow, so
+// a fork's pull request never does.
+func TestWorkflowPermissions(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		On          map[string]any    `yaml:"on"`
+		Permissions map[string]string `yaml:"permissions"`
+		Jobs        map[string]struct {
+			Permissions map[string]string `yaml:"permissions"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(wf.Permissions, map[string]string{"contents": "read"}) {
+		t.Errorf("the workflow's permissions are %v", wf.Permissions)
+	}
+	if got := wf.Jobs["readings"].Permissions; !maps.Equal(got, map[string]string{"contents": "read", "id-token": "write"}) {
+		t.Errorf("the job's permissions are %v", got)
+	}
+	if got := slices.Sorted(maps.Keys(wf.On)); !slices.Equal(got, []string{"schedule", "workflow_dispatch"}) {
+		t.Errorf("the workflow starts on %v", got)
+	}
+}
+
+// The manifest hashes the bytes that are deployed: it is made after everything that writes dist/,
+// and between it and the deploy there are only the steps that sign it or take it out. They run only
+// where the run deploys, have no secret and never stop the deploy.
+func TestWorkflowSignsTheManifestJustBeforeTheDeploy(t *testing.T) {
+	steps := workflowSteps(t)
+	at := func(name string) int {
+		i := slices.IndexFunc(steps, func(s wfStep) bool { return s.Name == name })
+		if i < 0 {
+			t.Fatalf("no step %q", name)
+		}
+		return i
+	}
+	first, deploy := at("Manifest"), at("Deploy to Cloudflare Pages")
+	var names []string
+	for _, s := range steps[first:deploy] {
+		names = append(names, s.Name)
+	}
+	if want := []string{"Manifest", "Install cosign", "Sign the manifest", "No manifest"}; !slices.Equal(names, want) {
+		t.Fatalf("from the manifest to the deploy the steps are %q, want %q", names, want)
+	}
+	for _, s := range steps[first:deploy] {
+		if !strings.HasPrefix(s.If, "steps.gate.outputs.key == 'true'") || strings.Contains(s.If, "||") {
+			t.Errorf("step %q does not wait for the gate: %q", s.Name, s.If)
+		}
+		if len(s.Env) != 0 || strings.Contains(s.Run, "secrets.") || strings.Contains(fmt.Sprint(s.With), "secrets.") {
+			t.Errorf("step %q is given an environment or a secret", s.Name)
+		}
+		if s.Name != "No manifest" && (!s.ContinueOnError || s.TimeoutMinutes == 0 || s.TimeoutMinutes > 5) {
+			t.Errorf("step %q can stop the run, or take long", s.Name)
+		}
+	}
+	for _, s := range steps[:first] {
+		if strings.Contains(s.Run, "cosign ") || strings.HasPrefix(s.Uses, "sigstore/") {
+			t.Errorf("step %q signs before the manifest", s.Name)
+		}
+	}
+	install := steps[at("Install cosign")]
+	if !regexp.MustCompile(`^sigstore/cosign-installer@[0-9a-f]{40}$`).MatchString(install.Uses) || !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(install.With["cosign-release"]) {
+		t.Errorf("cosign is not pinned: %s %v", install.Uses, install.With)
+	}
+	if install.If != "steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success'" {
+		t.Errorf("install runs without a manifest: %q", install.If)
+	}
+	if got := steps[at("Sign the manifest")].If; got != "steps.gate.outputs.key == 'true' && steps.cosign.outcome == 'success'" {
+		t.Errorf("sign: %q", got)
+	}
+	if got := steps[at("No manifest")].If; got != "steps.gate.outputs.key == 'true' && steps.sign.outcome != 'success'" {
+		t.Errorf("no manifest: %q", got)
+	}
+}
+
+// The sign step's script, run as GitHub runs it with a stand-in for cosign: it signs the manifest
+// into the bundle beside it, checks the bundle against this workflow's identity, and fails when
+// either command does.
+func TestWorkflowSignScript(t *testing.T) {
+	var script string
+	for _, s := range workflowSteps(t) {
+		if s.ID == "sign" {
+			script = s.Run
+		}
+	}
+	for _, failing := range []string{"", "sign-blob", "verify-blob"} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\necho \"$@\" >> calls\n[ \"$1\" != \"$FAIL\" ]\n"
+		if err := os.WriteFile(filepath.Join(dir, "cosign"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAIL="+failing,
+			"GITHUB_SERVER_URL=https://github.com", "GITHUB_WORKFLOW_REF=k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main")
+		out, err := cmd.CombinedOutput()
+		if (err != nil) != (failing != "") {
+			t.Errorf("failing %q: err %v: %s", failing, err, out)
+		}
+		if failing != "" {
+			continue
+		}
+		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "sign-blob --yes --bundle dist/" + feed.ManifestBundleFile + " dist/" + feed.ManifestFile + "\n" +
+			"verify-blob --bundle dist/" + feed.ManifestBundleFile + " --certificate-identity " + signerIdentity +
+			" --certificate-oidc-issuer " + signerIssuer + " dist/" + feed.ManifestFile + "\n"
+		if string(calls) != want {
+			t.Errorf("cosign was called with\n%s\nwant\n%s", calls, want)
+		}
+	}
+}
+
+// The step after a failed signature leaves neither the manifest nor the bundle, whichever there is,
+// touches nothing else and says so. Its script is run as it is.
+func TestWorkflowRemovesTheManifestAndItsBundleAfterAFailure(t *testing.T) {
+	var script string
+	for _, s := range workflowSteps(t) {
+		if s.Name == "No manifest" {
+			script = s.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("no step follows a failed signature")
+	}
+	for _, there := range [][]string{{feed.ManifestFile}, {feed.ManifestBundleFile}, {feed.ManifestFile, feed.ManifestBundleFile}, nil} {
+		dir := t.TempDir()
+		for _, name := range append([]string{feed.InfoFile}, there...) {
+			writeFiles(t, filepath.Join(dir, "dist"), map[string]string{name: "{}"})
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		summary := filepath.Join(dir, "summary")
+		cmd.Env = append(os.Environ(), "GITHUB_STEP_SUMMARY="+summary)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		left, _ := filepath.Glob(filepath.Join(dir, "dist", "v0", "*"))
+		if len(left) != 1 || filepath.Base(left[0]) != "origin.json" {
+			t.Errorf("with %q, left in dist/v0: %q", there, left)
+		}
+		if !strings.Contains(string(out), "::error::") {
+			t.Errorf("no error line: %s", out)
+		}
+		if b, _ := os.ReadFile(summary); !strings.Contains(string(b), "no manifest") {
+			t.Errorf("summary: %q", b)
+		}
 	}
 }

@@ -45,6 +45,7 @@
       <li><a href="#local-lookup">Look a URL up without sending it</a></li>
       <li><a href="#changes">What changed since the last publication</a></li>
       <li><a href="#history">Changes over time</a></li>
+      <li><a href="#verify">Check what you fetched</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
       <li><a href="#allowlist">Building an allowlist</a></li>
@@ -276,6 +277,26 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
     <li>It holds counts only, with no server, domain or rank. The per-server data of today is in the files below.</li>
   </ul>
 
+  <h2 id="verify">Check what you fetched</h2>
+  <p><strong>Call</strong> <code>GET /v0/manifest.json</code> and <code>GET /v0/manifest.json.sigstore.json</code> together. The manifest lists the <code>path</code>, <code>sha256</code> and <code>size</code> of every file under <code>/v0/</code> and <code>/schema/</code>, with the publication's <code>generatedAt</code> and <code>specVersion</code>. The workflow that publishes signs it with <a href="https://docs.sigstore.dev/cosign/system_config/installation/">Sigstore cosign</a>, keyless: there is no mcporigin key to fetch, and you need no account. Verify the manifest first, then check each file you read against it:</p>
+<pre><code>curl -fsS --compressed --remote-name-all \
+  https://mcporigin.dev/v0/manifest.json https://mcporigin.dev/v0/manifest.json.sigstore.json &amp;&amp;
+cosign verify-blob --bundle manifest.json.sigstore.json \
+  --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  manifest.json &amp;&amp;
+curl -fsS --compressed -o notable.json https://mcporigin.dev/v0/notable.json &amp;&amp;
+jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.json"' manifest.json \
+  | sha256sum -c -</code></pre>
+  <p>The commands stop at the first that fails; use the file only when the last prints <code>notable.json: OK</code>. They need cosign (3.x; 2.6 reads the bundle too), <code>jq</code> and <code>sha256sum</code>.</p>
+  <ul>
+    <li><strong>A mismatch can be a new publication.</strong> A deploy can replace the files between your requests, and every file but these two may come from a cache for a few minutes. Fetch the manifest, the bundle and the file again past your cache. If it still does not match, do not use the file.</li>
+    <li><strong>Not covered:</strong> the answers of a function (<code>/v0/lookup</code>, <code>/v0/servers</code>, <code>/v0/servers/{name}/versions/latest</code>), which are made on request, and the website, its scripts included. Read the files when you need a checked answer. A path that is not in the manifest is not covered.</li>
+    <li><strong>No manifest is not a pass.</strong> When signing fails, a publication is deployed without either file, and both answer 404. If you require verification, keep what you had.</li>
+    <li><strong>Refuse an older one.</strong> An earlier manifest with its own files verifies too. Keep the <code>generatedAt</code> you last accepted, and do not go back.</li>
+  </ul>
+  <p><strong>What a valid signature proves:</strong> that this repository's workflow published those bytes. It does not prove that a judgement is right, nor that the repository was not compromised. It does not certify safety.</p>
+
   <h2 id="files">Every file</h2>
   <div class="table-wrap">
   <table>
@@ -296,6 +317,7 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
       <tr><td><code>/v0/history.json</code></td><td>Follow the counts over time: one row per publication.</td></tr>
       <tr><td><code>/v0/history-backfill.json</code></td><td>The time before that series: one row a day, without tiers or authentication.</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>Validate any of the JSON above.</td></tr>
+      <tr><td><code>/v0/manifest.json</code>, <code>/v0/manifest.json.sigstore.json</code></td><td><a href="#verify">Check what you fetched</a>: the hashes of the files, and the signature over them.</td></tr>
     </tbody>
   </table>
   </div>
@@ -338,7 +360,7 @@ console.log(allowlist(await res.json(), ["notion"]));</code></pre>
     <li><strong>Review the scopes and tools a server asks for.</strong> The feed says nothing about them: its readings make no tool calls. An official server can ask for far more than you need.</li>
     <li><strong>Keep runtime approval in the client</strong>, and <a href="#meaning">check again at sign-in</a> before a token is sent.</li>
     <li><strong>Review changes before they reach your allowlist.</strong> Compare each new list with the one you use. <a href="#changes"><code>/v0/changes.json</code></a> lists the remotes that were added, removed or judged differently since the publication before, and <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a> counts them for each publication. One publication a day is scheduled, so while the runs succeed a change appears there up to about a day after it happens, later when it needs a new reading; <a href="#changes">check that you missed none</a>.</li>
-    <li><strong>Know what you have not verified.</strong> The publication is not signed. Signing it is planned (<a href="https://github.com/k-k1/mcporigin/issues/113">issue #113</a>) and is not available yet.</li>
+    <li><strong>Verify what you build from.</strong> <a href="#verify">Check the files against the signed manifest</a>. That shows who published the bytes, not that a judgement is right.</li>
   </ul>
 
   <h2 id="shortlist">The Well-known list and its badge</h2>

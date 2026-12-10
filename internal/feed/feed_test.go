@@ -875,8 +875,8 @@ func TestSchemaLookalike(t *testing.T) {
 		t.Fatal(err)
 	}
 	ms := regexp.MustCompile(`"schemaVersion":\s*\{\s*"const":\s*(\d+)`).FindAllSubmatch(b, -1)
-	if len(ms) != 2 {
-		t.Errorf("schema states schemaVersion in %d places, want 2", len(ms))
+	if len(ms) != 3 {
+		t.Errorf("schema states schemaVersion in %d places, want 3", len(ms))
 	}
 	for _, m := range ms {
 		if string(m[1]) != fmt.Sprint(SchemaVersion) {
