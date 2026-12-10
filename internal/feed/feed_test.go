@@ -1363,7 +1363,8 @@ func TestUnconfirmedBy(t *testing.T) {
 
 // warningBy is on a remote exactly when its tier is warning: on pages, in shards, in the catalog
 // and in notable.json, which leaves out a deleted server. The values add up to the warnings, the
-// schema lists exactly judge's, and it holds all three kinds of remote to them.
+// schema lists exactly judge's, and in all three kinds of remote it refuses any other value and the
+// field on another tier, but accepts a warning without it.
 func TestWarningBy(t *testing.T) {
 	var defs struct {
 		Defs struct {
@@ -1516,7 +1517,9 @@ func TestWarningBy(t *testing.T) {
 			ok   bool
 		}{
 			{"warning with its value", warn, true},
-			{"warning without", with(warn, ""), false},
+			// A publication from before spec 0.23-draft, which the same schema URL and
+			// schemaVersion describe: the field is optional.
+			{"warning without", with(warn, ""), true},
 			{"warning with an unknown value", with(warn, "mystery"), false},
 			{"another tier without", other, true},
 			{"another tier with one", with(other, judge.WarningIssuer), false},

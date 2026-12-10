@@ -364,7 +364,8 @@ publication. Otherwise the page asks the reader to choose from the current list.
 
 A client may treat warnings differently: block a look-alike, only flag a token issuer. Each
 `warning` remote therefore carries `warningBy`, one value saying why. The field is absent for every
-other tier, and present for every `warning` one. It is a stable interface, unlike `reasons`: a
+other tier, and present for every `warning` one in a publication of spec `0.23-draft` or later
+(earlier ones lack it, so the schema does not require it). It is a stable interface, unlike `reasons`: a
 client may count and filter by it. It is a single value, not a list: the values partition the tier
 (the first that holds is the one), so a count adds up. Further conditions may hold as well; a client
 that wants them reads the facts and the URL. The first that holds, in the order of the `warning`
@@ -1016,7 +1017,7 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 | `facts` | `namespace` (N), `host` (H), `issuer` (R), `organisation` (O), `brandClaim` (C), `lookalike` (L), `status` (S). |
 | `reasons` | Why the tier is not `first-party`, for people. Not a stable interface. |
 | `unconfirmedBy` | Present exactly when `tier` is `unconfirmed`: why (Tiers, Why a remote is unconfirmed), one of `status-not-active`, `github-namespace`, `platform-account`, `not-read`, `issuer-unknown`, `host-not-in-namespace`. |
-| `warningBy` | Present exactly when `tier` is `warning`: why (Tiers, Why a remote is a warning), one of `lookalike`, `deleted`, `issuer`, `insecure-url`. |
+| `warningBy` | Present exactly when `tier` is `warning` (in publications of spec `0.23-draft` or later; never on another tier): why (Tiers, Why a remote is a warning), one of `lookalike`, `deleted`, `issuer`, `insecure-url`. |
 | `readAt` | When the reading was taken; absent when the remote has not been read. |
 | `reading` | What the reading got: the tools/list's HTTP `status`, and an `error` with the `stage` it stopped at (`remote`, `protectedResourceMetadata`, `authorizationServerMetadata`), a `kind` from a closed list, and for an unexpected HTTP status that `status`. Absent when not read. |
 
@@ -1479,7 +1480,9 @@ tier follow. `schemaVersion` stays 3.
 
 Adding `warningBy` to a remote (spec `0.23-draft`, which follows `0.22-draft`: pages, shards, the
 catalog, `notable.json` and the Functions' answers) changed no existing field, fact or tier: it is an
-optional field, present only on a `warning` remote, so `schemaVersion` stays 3.
+optional field, present only on a `warning` remote, so `schemaVersion` stays 3. The schema refuses it
+on another tier but does not require it on a `warning`, so that an answer published before (a cached
+one, say) still validates.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

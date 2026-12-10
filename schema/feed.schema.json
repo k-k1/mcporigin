@@ -87,7 +87,7 @@
           "$ref": "#/$defs/unconfirmedBy"
         },
         "warningBy": {
-          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "description": "Why the tier is warning. Never on another tier. On every warning remote of a publication of spec 0.23-draft or later; optional here, as earlier publications of this schemaVersion lack it.",
           "$ref": "#/$defs/warningBy"
         },
         "auth": {
@@ -159,11 +159,6 @@
                 "const": "warning"
               }
             }
-          },
-          "then": {
-            "required": [
-              "warningBy"
-            ]
           },
           "else": {
             "not": {
@@ -982,7 +977,7 @@
           "$ref": "#/$defs/unconfirmedBy"
         },
         "warningBy": {
-          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "description": "Why the tier is warning. Never on another tier. On every warning remote of a publication of spec 0.23-draft or later; optional here, as earlier publications of this schemaVersion lack it.",
           "$ref": "#/$defs/warningBy"
         },
         "auth": {
@@ -1114,11 +1109,6 @@
               }
             }
           },
-          "then": {
-            "required": [
-              "warningBy"
-            ]
-          },
           "else": {
             "not": {
               "required": [
@@ -1161,7 +1151,7 @@
           "$ref": "#/$defs/relativeTo"
         },
         "warningBy": {
-          "description": "Why the tier is warning. Present exactly when tier is warning.",
+          "description": "Why the tier is warning. Never on another tier. On every warning remote of a publication of spec 0.23-draft or later; optional here, as earlier publications of this schemaVersion lack it.",
           "$ref": "#/$defs/warningBy"
         },
         "auth": {
@@ -1281,11 +1271,6 @@
                 "const": "warning"
               }
             }
-          },
-          "then": {
-            "required": [
-              "warningBy"
-            ]
           },
           "else": {
             "not": {
