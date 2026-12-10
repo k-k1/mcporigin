@@ -453,8 +453,12 @@ async function guideLookup(page, fetchImpl) {
 for (const page of ["../site/docs/index.html", "../site/ja/docs/index.html"]) {
   test(`the lookup of ${page} answers like the Function and sends only shard names`, { skip }, async () => {
     const asked = [];
-    const local = await guideLookup(page, async (url) => {
+    const local = await guideLookup(page, async (url, init) => {
       asked.push(url);
+      // By default a browser sends the calling page's address (which may hold the URL being looked
+      // up) as Referer to its own origin, and that origin's cookies.
+      assert.equal(init?.referrerPolicy, "no-referrer", url);
+      assert.equal(init?.credentials, "omit", url);
       return new Response(await readFile(join(feed, new URL(url).pathname)));
     });
     for (const input of [

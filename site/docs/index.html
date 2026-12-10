@@ -211,7 +211,8 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   const norm = normaliseURL(input);
   if (!norm) return null; // no key: nothing is sent
   const get = async (path) =&gt; {
-    const res = await fetch(base + path, { cache: "no-store" });
+    // no Referer (your page's address may hold the URL) and no cookies
+    const res = await fetch(base + path, { cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit" });
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
     return res.json();
   };
@@ -243,9 +244,9 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   <ul>
     <li>The name of one by-url shard: 1 of 256 buckets, chosen by the URL's host alone.</li>
     <li>When something matches, the names of the by-name shards you read for the matches, chosen by those servers' names.</li>
-    <li>Not the URL: no request holds its host, path or query, or any token in it.</li>
+    <li>Not the URL: no shard request of the example holds its host, path or query, or any token in it.</li>
   </ul>
-  <p><strong>This discloses less; it does not hide what you looked up.</strong> Each request still carries what any HTTP request does (your IP address, the time, your headers). The files are public, so whoever sees both kinds of request can work out which servers in those by-name shards publish a URL in that by-url shard: often a few, possibly one. If that is too much, download all 256 shards of both kinds beforehand and look up in your copy (of one publication): then no request depends on the URL.</p>
+  <p><strong>This discloses less; it does not hide what you looked up.</strong> Each request still carries what any HTTP request does (your IP address, the time, your headers, and from a web page on another origin, that origin). Keep the URL out of those yourself: a browser's default <code>Referer</code> holds the calling page's whole address on its own origin, which is why the example asks for <code>no-referrer</code>, and another HTTP library, a proxy, an extension or error reporting in your environment can add or record more than this page knows of. The files are public, so whoever sees both kinds of request can work out which servers in those by-name shards publish a URL in that by-url shard: often a few, possibly one. If that is too much, download all 256 shards of both kinds beforehand and look up in your copy (of one publication): then no request depends on the URL.</p>
   <h3>No batch lookup</h3>
   <p>A <code>POST</code> that takes many URLs is not planned. It would still send every URL, and cost up to six reads for each (one by-url shard and up to five by-name shards). To check a whole configuration, repeat the steps for each URL and reuse the shards you hold, as long as they are of one publication.</p>
 

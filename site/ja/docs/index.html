@@ -211,7 +211,8 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   const norm = normaliseURL(input);
   if (!norm) return null; // no key: nothing is sent
   const get = async (path) =&gt; {
-    const res = await fetch(base + path, { cache: "no-store" });
+    // no Referer (your page's address may hold the URL) and no cookies
+    const res = await fetch(base + path, { cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit" });
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
     return res.json();
   };
@@ -243,9 +244,9 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   <ul>
     <li>URL のシャード名 1 つ。URL のホストだけで決まる、256 個の区分のうちの 1 つです。</li>
     <li>一致があった場合は、一致したサーバーを読むために取得する名前のシャード名。サーバー名で決まります。</li>
-    <li>URL そのものは送りません。ホスト、パス、クエリ、含まれるトークンは、どのリクエストにも入りません。</li>
+    <li>URL そのものは送りません。例のシャード取得のリクエストには、ホスト、パス、クエリ、含まれるトークンのどれも入りません。</li>
   </ul>
-  <p><strong>送る情報は減りますが、何を調べたかが隠れるわけではありません。</strong>リクエストには、通常の HTTP と同じ情報（IP アドレス、時刻、ヘッダー）が付きます。ファイルは公開されているので、両方の種類のリクエストを見られる人は、その名前のシャードにあるサーバーのうち、その URL のシャードに URL を持つものを割り出せます。数件のことが多く、1 件に絞れる場合もあります。それも避けたい場合は、2 種類のシャードを 256 個ずつ先にすべてダウンロードして、手元のコピー（同じ公開回のもの）で調べてください。そうすれば、どのリクエストも URL に左右されません。</p>
+  <p><strong>送る情報は減りますが、何を調べたかが隠れるわけではありません。</strong>リクエストには、通常の HTTP と同じ情報（IP アドレス、時刻、ヘッダー。別のオリジンの Web ページから呼ぶ場合はそのオリジンも）が付きます。それらに URL が混ざらないようにするのはクライアント側の役目です。ブラウザーの既定では、同じオリジンへのリクエストの <code>Referer</code> に呼び出し元ページのアドレス全体が入るため、例では <code>no-referrer</code> を指定しています。別の HTTP ライブラリ、プロキシ、拡張機能、エラー収集の仕組みなどは、このページでは分からない情報を追加したり記録したりする可能性があります。ファイルは公開されているので、両方の種類のリクエストを見られる人は、その名前のシャードにあるサーバーのうち、その URL のシャードに URL を持つものを割り出せます。数件のことが多く、1 件に絞れる場合もあります。それも避けたい場合は、2 種類のシャードを 256 個ずつ先にすべてダウンロードして、手元のコピー（同じ公開回のもの）で調べてください。そうすれば、どのリクエストも URL に左右されません。</p>
   <h3>一括 lookup は提供しません</h3>
   <p>多数の URL を受け取る <code>POST</code> は、追加する予定がありません。結局すべての URL を送ることになり、URL 1 件につき最大 6 回の読み込み（URL のシャード 1 つと名前のシャード最大 5 つ）がかかるためです。設定全体を調べるには、URL ごとに上の手順を繰り返し、同じ公開回のものである限り、取得済みのシャードを使い回してください。</p>
 
