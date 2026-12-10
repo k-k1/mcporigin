@@ -100,16 +100,56 @@ func TestFunctions(t *testing.T) {
 	if _, err := assemble(dist, filepath.Join("..", "..", "site"), dir); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(node, "--test", "functions/lookup.test.mjs", "functions/site.test.mjs", "functions/server-page.test.mjs")
-	cmd.Dir = filepath.Join("..", "..")
-	cmd.Env = append(os.Environ(), "MCPORIGIN_FEED="+dir, "MCPORIGIN_DIST="+dist)
-	out, err := cmd.CombinedOutput()
+	out, noneSkipped, err := runNodeTests(node, filepath.Join("..", ".."), []string{"MCPORIGIN_FEED=" + dir, "MCPORIGIN_DIST=" + dist},
+		"functions/lookup.test.mjs", "functions/site.test.mjs", "functions/server-page.test.mjs")
 	if err != nil {
 		t.Fatalf("node --test functions/: %v\n%s", err, out)
 	}
 	// A test that skips itself (for want of the feed) would pass without testing anything.
-	if !strings.Contains(string(out), "# skipped 0") {
+	if !noneSkipped {
 		t.Errorf("a test was skipped:\n%s", out)
+	}
+}
+
+// runNodeTests runs the files with node's test runner in dir and reports whether its summary says
+// that no test was skipped. The summary line it looks for is the TAP reporter's, which node does not
+// use by default everywhere (24 prints spec to a pipe), so it is asked for; NODE_OPTIONS is emptied
+// because node refuses to start when a second reporter named there has no destination.
+func runNodeTests(node, dir string, env []string, files ...string) (out []byte, noneSkipped bool, err error) {
+	cmd := exec.Command(node, append([]string{"--test", "--test-reporter=tap"}, files...)...)
+	cmd.Dir = dir
+	cmd.Env = append(append(os.Environ(), "NODE_OPTIONS="), env...)
+	out, err = cmd.CombinedOutput()
+	return out, strings.Contains(string(out), "# skipped 0"), err
+}
+
+// The skip check of TestFunctions must see a skip, and must not depend on the reporter that node or
+// the caller's environment would choose.
+func TestRunNodeTestsSkips(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	t.Setenv("NODE_OPTIONS", "--test-reporter=spec")
+	for _, c := range []struct {
+		name, body  string
+		noneSkipped bool
+	}{
+		{"run.test.mjs", "test('runs', () => {});", true},
+		{"skip.test.mjs", "test('skips itself', (t) => t.skip());", false},
+	} {
+		dir := t.TempDir()
+		src := "import test from 'node:test';\n" + c.body + "\n"
+		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, noneSkipped, err := runNodeTests(node, dir, nil, c.name)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.name, err, out)
+		}
+		if noneSkipped != c.noneSkipped {
+			t.Errorf("%s: noneSkipped = %v, want %v:\n%s", c.name, noneSkipped, c.noneSkipped, out)
+		}
 	}
 }
 
