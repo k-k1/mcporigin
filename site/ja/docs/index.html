@@ -46,6 +46,7 @@
       <li><a href="#history">件数の推移</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
+      <li><a href="#allowlist">許可リストを作る</a></li>
       <li><a href="#shortlist">主要サービスの一覧とバッジ</a></li>
       <li><a href="#redaction">マスク処理</a></li>
       <li><a href="#schema">スキーマとバージョン</a></li>
@@ -288,6 +289,41 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   <p>分類が表すのは<strong>対応関係であって、安全性やおすすめ度ではありません</strong>。<code class="nowrap">first-party</code> と判定されたリモートは、チェックの結果、公開名・ホスト・OAuth の認可サーバーが揃っていた（同じドメイン、オーバーレイの同じ組織、またはオーバーレイに載っている委任先の ID プロバイダー）もので、<code>relativeTo</code> が示すドメインまたは組織が基準です。サーバーがファーストパーティと判定されたときは、その基準のドメインまたは組織を必ず表示してください。提供元や MCP プロジェクトがサーバーを保証しているわけでも、サーバーが安全なわけでもありません。<code class="nowrap">third-party</code> と判定されるのは、他の組織のブランドを名乗っているのに、その組織のものではないホストで動いているサーバーです。<code>warning</code> と判定されるのは、類似ドメイン、別ドメインの認可サーバー、削除済みのエントリ、HTTPS でない URL のいずれかに当てはまるものです。<code>unconfirmed</code> と判定されるのは上のどの条件でも決まらなかったもので、<code>deprecated</code> のエントリや、ほかに問題のない未チェックのリモートなどです。各判定項目（N、H、R、O、C、L、S）と各分類の意味は、実例とあわせて<a href="/ja/facts/">判定の仕組み</a>で説明しています。</p>
   <p><code>auth.kind</code>（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）はクライアントの認証方式を表すもので、サーバーの運営元とは関係ありません。OAuth のサーバーはどの分類にもなりえます。</p>
   <p><strong>トークンの送り先を決めるクライアントは、サインインの時点で必ずもう一度確認してください。</strong>フィードは過去のチェック結果です。日時は <code>readAt</code> で分かり、リモートは種類に応じて毎日・毎週・毎月チェックし直しています。トークンを送る前に、リモートの Protected Resource Metadata と認可サーバーのメタデータを自分で取得し、フィードの内容と今も一致しているか確認してください。</p>
+
+  <h2 id="allowlist">許可リストを作る</h2>
+  <p>「<code class="nowrap">first-party</code> ならすべて許可する」では、信頼するサービスの許可リストになりません。サイトのトップには<q>ファーストパーティは運営元についての判定です。 安全性の保証やおすすめを意味しません。</q>と、このページには<q>ファーストパーティと判定されたサーバーでも、おすすめという意味ではありません。</q>と書いています。<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers"><code>SPEC.md</code></a> の Tiers には<q lang="en">The tier describes bindings, not reputation.</q>（分類が表すのは対応関係で、評判ではない）とあり、<a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#what-first-party-does-and-does-not-filter"><em lang="en">What first-party does and does not filter</em></a> には<q lang="en"><code class="nowrap">first-party</code> alone does not separate well-known services from everything else; it separates "run by whoever published it" from "run by someone else".</q>（ファーストパーティだけでは有名なサービスを選び分けられず、分けているのは「公開した本人が運営」か「ほかの人が運営」かである）とあります。昨日誰かが登録したドメインのサーバーでも、そのドメインを基準にファーストパーティになり得ます。</p>
+  <h3>フィードで分かること</h3>
+  <ul>
+    <li><strong>食い違いやなりすましを見つける。</strong><code>warning</code> の理由は <code>warningBy</code> に入ります（<code>lookalike</code>、<code>deleted</code>、<code>issuer</code>（サーバーと結び付かないトークンの発行元）、<code>insecure-url</code>。<a href="#answers">最初に当てはまるもの</a>が入ります）。<code class="nowrap">third-party</code> は、外部の者がブランドを名乗っている状態です。分かるのはチェックした範囲だけで、あらゆる偽装を検出できるわけではありません。</li>
+    <li><strong>ファーストパーティの基準を示す。</strong>ファーストパーティのリモートには、overlay の組織が基準（O が pass）なら <code>relativeTo.organisation</code> が、そうでなければ <code>relativeTo.domain</code> が入ります。ほかの分類には <code>relativeTo</code> がありません。仕様には<q lang="en">The organisations in the overlay, and the brand claims and look-alikes measured against them, are what pick out the services people mean.</q>（人々が指しているサービスを選び出すのは、overlay の組織と、それを基準に調べたブランドの名乗りや類似ドメインである）とあります。</li>
+    <li><strong>独自の人気のしきい値を使う。</strong><code>relativeTo.registrableDomain</code> で調べます（<a href="#popularity">人気で絞り込む</a>）。人気があることは、信頼できるという意味ではありません。</li>
+  </ul>
+  <h3>例：組織で選ぶ</h3>
+  <p><a href="https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json">overlay</a> の <code>id</code> で組織を選び、そのリモートを <code>/v0/notable.json</code> から取り出します。このファイルには、active なサーバーのファーストパーティのリモートがすべて入っています。</p>
+<pre id="allowlist-code"><code>// trusted: the overlay ids of the organisations you chose, such as ["notion"]
+function allowlist(notable, trusted) {
+  return notable.servers
+    .filter((s) =&gt; s.status === "active")
+    .flatMap((s) =&gt;
+      s.remotes
+        .filter((r) =&gt; trusted.includes(r.relativeTo?.organisation)) // not r.tier alone
+        .filter((r) =&gt; r.urlUnchanged === true &amp;&amp; !r.url.includes("{")) // a whole, literal address
+        .map((r) =&gt; ({ name: s.name, url: r.url, organisation: r.relativeTo.organisation })),
+    );
+}
+
+const res = await fetch("https://mcporigin.dev/v0/notable.json");
+if (!res.ok) throw new Error(`HTTP ${res.status}`); // keep the list you have
+console.log(allowlist(await res.json(), ["notion"]));</code></pre>
+  <p>フィードがマスクしたアドレスや <code>{variable}</code> を含むアドレスは、そのまま許可できる完全なアドレスではないため、例では除外します。そのため、<code>urlUnchanged</code> を持たない公開回では結果が空になります。さらに絞るには、代わりに <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> を読み、<code>listedBy.organisation</code> で選びます。ここに入るのは、組織のリモートのうち <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#shortlist"><code>SPEC.md</code></a> の Shortlist にあるほかの条件（最近チェックしたことなど）も満たすもので、公開回によってはファイル自体がありません。</p>
+  <h3>利用者側で必要なこと</h3>
+  <ul>
+    <li><strong>信頼する組織を自分で選びます。</strong>overlay は、ドメインごとの根拠を付けて手作業で管理しています。OV や EV の証明書のような組織の実在認証ではなく、「確認済み」という分類は意図的に設けていません。</li>
+    <li><strong>サーバーが要求するスコープとツールを確認します。</strong>フィードはこれらについて何も示しません（チェックではツールを呼び出しません）。公式サーバーでも、必要以上の権限を求めることがあります。</li>
+    <li><strong>クライアントでの実行時の承認を残し</strong>、トークンを送る前に<a href="#meaning">サインイン時に再確認</a>してください。</li>
+    <li><strong>許可リストに反映する前に、変更を確認します。</strong>新しいリストは、使用中のものと比べてください。変更一覧の公開は計画中（<a href="https://github.com/k-k1/mcporigin/issues/114">issue #114</a>）で、まだ利用できません。</li>
+    <li><strong>検証できていないことを把握しておきます。</strong>公開データには署名がありません。署名は計画中（<a href="https://github.com/k-k1/mcporigin/issues/113">issue #113</a>）で、まだ利用できません。</li>
+  </ul>
 
   <h2 id="shortlist">主要サービスの一覧とバッジ</h2>
   <p>サイトでは <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> を<em>主要サービス</em>の一覧と呼びます。<a href="/ja/">カタログ</a>とサーバーのページでは、一覧に載っているリモートに <strong>★ 主要サービス</strong> のバッジを付けます。載った理由は、バッジのツールチップと本文の 1 行で確認できます（サーバーのページではバッジの横、カタログでは<em>判定の根拠</em>の中）。文言は <code>listedBy</code> から作っています。</p>

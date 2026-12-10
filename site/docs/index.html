@@ -46,6 +46,7 @@
       <li><a href="#history">Changes over time</a></li>
       <li><a href="#files">Every file</a></li>
       <li><a href="#meaning">What a tier means</a></li>
+      <li><a href="#allowlist">Building an allowlist</a></li>
       <li><a href="#shortlist">The Well-known list and its badge</a></li>
       <li><a href="#redaction">Redaction</a></li>
       <li><a href="#schema">Schema and versions</a></li>
@@ -288,6 +289,41 @@ async function lookUpLocally(input, base = "https://mcporigin.dev") {
   <p>Tiers describe <strong>bindings, not safety or endorsement</strong>. <code class="nowrap">first-party</code> means the published name, the host and the OAuth issuer are tied together by what was read (one domain, one organisation in the overlay, or a delegated identity provider the overlay lists), relative to a domain or an organisation that <code>relativeTo</code> names; always show which. It does not mean a vendor or the MCP project vouches for the server, or that the server is safe. <code class="nowrap">third-party</code> means the server claims another organisation's brand from someone else's host; <code>warning</code> means a look-alike, a foreign issuer, a deleted entry or a URL without HTTPS; <code>unconfirmed</code> means anything else that no condition above decides, such as a <code>deprecated</code> entry or a remote not read yet with nothing else against it. <a href="/facts/">What each fact (N, H, R, O, C, L, S) and each tier means</a>, with real examples, is explained on its own page.</p>
   <p><code>auth.kind</code> (<code>oauth</code>, <code>none</code>, <code>other</code>, <code>unknown</code>) describes how a client authenticates, not who runs the server: an OAuth server can be in any tier.</p>
   <p><strong>A client that decides where tokens go must check again at sign-in.</strong> The feed is a reading taken earlier: <code>readAt</code> says when, and a remote is re-read daily, weekly or monthly depending on its class. Before sending a token, fetch the remote's protected-resource metadata and the issuer's metadata yourself and confirm they still match what the feed says.</p>
+
+  <h2 id="allowlist">Building an allowlist</h2>
+  <p>"Allow whatever is <code class="nowrap">first-party</code>" is not an allowlist of services you trust. The site says: <q>First-party describes who runs the server. It does not certify safety.</q> This page says: <q>First-party is not an endorsement.</q> <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#tiers"><code>SPEC.md</code></a>, Tiers: <q>The tier describes bindings, not reputation.</q> And under <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#what-first-party-does-and-does-not-filter"><em>What first-party does and does not filter</em></a>: <q><code class="nowrap">first-party</code> alone does not separate well-known services from everything else; it separates "run by whoever published it" from "run by someone else".</q> A server on a domain anyone registered yesterday can be first-party relative to that domain.</p>
+  <h3>What the feed can do for you</h3>
+  <ul>
+    <li><strong>Point out mismatches and impersonation.</strong> <code>warning</code> says why in <code>warningBy</code> (<code>lookalike</code>, <code>deleted</code>, <code>issuer</code>: a token issuer not tied to the server, or <code>insecure-url</code>; <a href="#answers">the first that holds</a>), and <code class="nowrap">third-party</code> is a brand claimed from outside. These are what was measured, not every way to deceive.</li>
+    <li><strong>Say who a first-party remote is relative to.</strong> A first-party remote has <code>relativeTo.organisation</code> when it is first-party relative to an organisation of the overlay (O passes), and <code>relativeTo.domain</code> when not; no other tier has <code>relativeTo</code>. <q>The organisations in the overlay, and the brand claims and look-alikes measured against them, are what pick out the services people mean.</q></li>
+    <li><strong>Let you set your own prominence threshold</strong> on <code>relativeTo.registrableDomain</code> (<a href="#popularity">Filtering by popularity</a>). Popular is not trustworthy.</li>
+  </ul>
+  <h3>An example: by organisation</h3>
+  <p>Choose the organisations, by their <code>id</code> in <a href="https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json">the overlay</a>, and take their remotes from <code>/v0/notable.json</code>, which holds every first-party remote of an active server:</p>
+<pre id="allowlist-code"><code>// trusted: the overlay ids of the organisations you chose, such as ["notion"]
+function allowlist(notable, trusted) {
+  return notable.servers
+    .filter((s) =&gt; s.status === "active")
+    .flatMap((s) =&gt;
+      s.remotes
+        .filter((r) =&gt; trusted.includes(r.relativeTo?.organisation)) // not r.tier alone
+        .filter((r) =&gt; r.urlUnchanged === true &amp;&amp; !r.url.includes("{")) // a whole, literal address
+        .map((r) =&gt; ({ name: s.name, url: r.url, organisation: r.relativeTo.organisation })),
+    );
+}
+
+const res = await fetch("https://mcporigin.dev/v0/notable.json");
+if (!res.ok) throw new Error(`HTTP ${res.status}`); // keep the list you have
+console.log(allowlist(await res.json(), ["notion"]));</code></pre>
+  <p>An address the feed redacted, or one with a <code>{variable}</code> in it, is not a whole address to allow, so the example leaves it out. A publication without <code>urlUnchanged</code> therefore gives an empty list. For a shorter list, read <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> and select by <code>listedBy.organisation</code> instead: it holds the organisations' remotes that also meet the other conditions of <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#shortlist"><code>SPEC.md</code></a>, Shortlist (read recently, among others), and a publication can be without it.</p>
+  <h3>What you still have to do</h3>
+  <ul>
+    <li><strong>Choose the organisations you trust.</strong> The overlay is curated by hand with evidence for each domain. It is not an organisation validation like OV or EV certificates, and there is no "verified" tier, on purpose.</li>
+    <li><strong>Review the scopes and tools a server asks for.</strong> The feed says nothing about them: its readings make no tool calls. An official server can ask for far more than you need.</li>
+    <li><strong>Keep runtime approval in the client</strong>, and <a href="#meaning">check again at sign-in</a> before a token is sent.</li>
+    <li><strong>Review changes before they reach your allowlist.</strong> Compare each new list with the one you use. A published list of changes is planned (<a href="https://github.com/k-k1/mcporigin/issues/114">issue #114</a>) and is not available yet.</li>
+    <li><strong>Know what you have not verified.</strong> The publication is not signed. Signing it is planned (<a href="https://github.com/k-k1/mcporigin/issues/113">issue #113</a>) and is not available yet.</li>
+  </ul>
 
   <h2 id="shortlist">The Well-known list and its badge</h2>
   <p>The site calls <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> the <em>Well-known</em> list. <a href="/">The catalog</a> and a server's page mark a remote on it with a <strong>★ Well-known</strong> badge. The reason is in the badge's title and in a line of text: beside the badge on a server's page, under <em>Why</em> in the catalog. The words come from <code>listedBy</code>:</p>
