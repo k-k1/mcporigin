@@ -149,6 +149,10 @@ jobs:
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
+      # What differs from the publication that is live (SPEC.md, Changes). It needs no secret. What it
+      # cannot read of that publication it says in the files, and the run goes on.
+      - run: ./mcporigin changes
+        timeout-minutes: 15
       # The series of aggregates (SPEC.md, History): the live one plus this run's row. It is not
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here
       # stops the run before the deploy, and only a 404 starts a new series.

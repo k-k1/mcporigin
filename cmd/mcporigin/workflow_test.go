@@ -240,3 +240,23 @@ func TestSnapshotStepsHoldOnlyWhatTheyNeed(t *testing.T) {
 		}
 	}
 }
+
+// changes compares what publish just wrote with what is live, so it runs after publish and before
+// the site is assembled and deployed.
+func TestWorkflowPublishesTheChanges(t *testing.T) {
+	var order []string
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for l := range strings.SplitSeq(string(b), "\n") {
+		for _, cmd := range []string{"publish", "changes", "site"} {
+			if strings.Contains(l, "run: ./mcporigin "+cmd) {
+				order = append(order, cmd)
+			}
+		}
+	}
+	if !slices.Equal(order, []string{"publish", "changes", "site"}) {
+		t.Errorf("the workflow runs %q", order)
+	}
+}

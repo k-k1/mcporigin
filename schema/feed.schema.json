@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mcporigin.dev/schema/feed.schema.json",
   "title": "mcporigin origin annotation",
-  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, a part of the catalog (/v0/catalog/<n>.json), notable.json, a by-name shard, the publication info and v0/history.json. See SPEC.md, Feed and History.",
+  "description": "The object under _meta[\"dev.mcporigin/origin\"] of one server entry: mcporigin's judgement of each remote of one server version. $defs also define a page of /v0/servers, a part of the catalog (/v0/catalog/<n>.json), notable.json, a by-name shard, the publication info, v0/history.json and v0/changes.json. See SPEC.md, Feed, History and Changes.",
   "$ref": "#/$defs/origin",
   "$defs": {
     "origin": {
@@ -1621,6 +1621,113 @@
         "fail": {"$ref": "#/$defs/count"},
         "unknown": {"$ref": "#/$defs/count"},
         "n/a": {"$ref": "#/$defs/count"}
+      }
+    },
+    "changes": {
+      "description": "v0/changes.json (SPEC.md, Changes): the remotes that differ from the publication before, by server name, then URL, then index. Empty when info.compared is false or info.rowsOmitted is set; neither means that nothing changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["info", "changes"],
+      "properties": {
+        "info": {"$ref": "#/$defs/changesInfo"},
+        "summary": {"$ref": "#/$defs/changesSummary"},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/change"}}
+      },
+      "if": {"properties": {"info": {"properties": {"compared": {"const": true}}}}},
+      "then": {"required": ["summary"]},
+      "else": {"not": {"required": ["summary"]}, "properties": {"changes": {"maxItems": 0}}}
+    },
+    "changesInfo": {
+      "description": "The publication the changes are of, and the one it was compared with.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "specVersion", "generatedAt", "overlay", "compared"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/info/properties/schemaVersion"},
+        "specVersion": {"type": "string"},
+        "generatedAt": {"$ref": "#/$defs/time"},
+        "overlay": {"$ref": "#/$defs/info/properties/overlay"},
+        "license": {"type": "string"},
+        "source": {"type": "string"},
+        "compared": {"description": "Whether the publication before was read and compared.", "type": "boolean"},
+        "notComparedReason": {"enum": ["no-previous-publication", "previous-unreadable"]},
+        "previous": {
+          "description": "The publication compared with. A client whose last seen generatedAt is not this one has missed a publication.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["generatedAt", "specVersion", "overlay"],
+          "properties": {
+            "generatedAt": {"$ref": "#/$defs/time"},
+            "specVersion": {"type": "string"},
+            "overlay": {"$ref": "#/$defs/info/properties/overlay"}
+          }
+        },
+        "specVersionChanged": {"type": "boolean"},
+        "overlayChanged": {"description": "Whether the overlay's sha256 differs.", "type": "boolean"},
+        "rowsOmitted": {"description": "The rows are left out of a comparison that was made: the file would be over the host's cap. The summary counts them.", "enum": ["too-large"]}
+      },
+      "if": {"properties": {"compared": {"const": true}}},
+      "then": {"required": ["previous", "specVersionChanged", "overlayChanged"], "not": {"required": ["notComparedReason"]}},
+      "else": {
+        "required": ["notComparedReason"],
+        "not": {"anyOf": [{"required": ["previous"]}, {"required": ["specVersionChanged"]}, {"required": ["overlayChanged"]}, {"required": ["rowsOmitted"]}]}
+      }
+    },
+    "changesSummary": {
+      "description": "The rows counted: by kind, and by the tier before and after.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["added", "removed", "changed", "tiers"],
+      "properties": {
+        "added": {"$ref": "#/$defs/count"},
+        "removed": {"$ref": "#/$defs/count"},
+        "changed": {"$ref": "#/$defs/count"},
+        "tiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["remotes"],
+            "anyOf": [{"required": ["from"]}, {"required": ["to"]}],
+            "properties": {
+              "from": {"description": "Absent for added remotes.", "$ref": "#/$defs/remote/properties/tier"},
+              "to": {"description": "Absent for removed remotes.", "$ref": "#/$defs/remote/properties/tier"},
+              "remotes": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      }
+    },
+    "change": {
+      "description": "One remote that was added, removed, or has another tier, relativeTo, unconfirmedBy or warningBy.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url", "change"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "url": {"$ref": "#/$defs/redactedUrl"},
+        "change": {"enum": ["added", "removed", "changed"]},
+        "before": {"$ref": "#/$defs/changeSide"},
+        "after": {"$ref": "#/$defs/changeSide"}
+      },
+      "allOf": [
+        {"if": {"properties": {"change": {"const": "added"}}}, "then": {"required": ["after"], "not": {"required": ["before"]}}},
+        {"if": {"properties": {"change": {"const": "removed"}}}, "then": {"required": ["before"], "not": {"required": ["after"]}}},
+        {"if": {"properties": {"change": {"const": "changed"}}}, "then": {"required": ["before", "after"]}}
+      ]
+    },
+    "changeSide": {
+      "description": "The remote as one publication has it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "version", "tier"],
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "version": {"type": "string", "minLength": 1},
+        "tier": {"$ref": "#/$defs/remote/properties/tier"},
+        "relativeTo": {"$ref": "#/$defs/relativeTo"},
+        "unconfirmedBy": {"$ref": "#/$defs/unconfirmedBy"},
+        "warningBy": {"$ref": "#/$defs/warningBy"}
       }
     },
     "history": {

@@ -42,6 +42,7 @@
       <li><a href="#search">検索する</a></li>
       <li><a href="#answers">レスポンスの例</a></li>
       <li><a href="#static">lookup を使わずに取得する（シャード）</a></li>
+      <li><a href="#changes">前回の公開からの変化</a></li>
       <li><a href="#history">件数の推移</a></li>
       <li><a href="#files">ファイル一覧</a></li>
       <li><a href="#meaning">分類の意味</a></li>
@@ -193,6 +194,19 @@ const { urls } = await (await fetch(`https://mcporigin.dev/v0/by-url/${await sha
 urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }]</code></pre>
   <p>単純な一致以外の照合ルール（<code>…</code> の部分がどんな文字列にも一致するなど）は、サイトと lookup が使っている <a href="/assets/urlkey.js"><code>/assets/urlkey.js</code></a> と <code>SPEC.md</code> にあります。</p>
 
+  <h2 id="changes">前回の公開からの変化</h2>
+  <p><strong>呼び出し:</strong> 公開のたびに 1 回、<code>GET /v0/changes.json</code>。 1 つ前の公開から追加、削除、または判定が変わったリモートの一覧です。フィードリーダーやチャットで追うには <a href="/v0/changes.atom"><code>/v0/changes.atom</code></a> を購読してください。公開 1 回につき件数を載せたエントリが 1 つで、直近 30 回分があります。Webhook はありません。</p>
+<pre><code>curl -s --compressed https://mcporigin.dev/v0/changes.json \
+  | jq -r '.changes[] | select(.before.tier == "first-party" and .after.tier != "first-party")
+           | [.name, .url, .after.tier // "removed"] | @tsv'</code></pre>
+  <p><strong>読むところ:</strong> <code>changes[]</code>。 <code>name</code>、<code>url</code>、<code>change</code>（<code>added</code>、<code>removed</code>、<code>changed</code>）と、<code>before</code> と <code>after</code>（<code>index</code>、<code>version</code>、<code>tier</code>、<code>relativeTo</code>、<code>unconfirmedBy</code>、<code>warningBy</code>）があります。<code>changed</code> は、後ろの 4 つのどれかが変わったという意味です。<code>summary</code> は行の件数で、前後の分類の組ごとの件数もあります。</p>
+  <ul>
+    <li><strong>即時ではありません。</strong>予定されている公開は 1 日 1 回なので、Registry の変更が現れるまで最大で 1 日かかります。サーバー側の変化は、次に読み取った後で現れます。読み取りの間隔は、オーバーレイの組織のサーバーが毎日、ファーストパーティの候補が毎週、それ以外は 1 か月以上です。</li>
+    <li><strong>取りこぼしがないか確認してください。</strong><code>info.generatedAt</code> を保存しておきます。次に取得したとき、<code>info.previous.generatedAt</code> がその値になっているはずです（<code>info.generatedAt</code> が同じままなら、新しい公開はありません）。どちらでもない場合や、<code>info.compared</code> が <code>false</code> の場合、<code>info.rowsOmitted</code> がある場合は、一覧がすべてではありません。監視しているサーバーを lookup で調べてください。<strong><code>compared: false</code> の空の一覧は、変化がないという意味ではありません。</strong></li>
+    <li><code>info.specVersionChanged</code> か <code>info.overlayChanged</code> が <code>true</code> のときは、行がサーバーではなく mcporigin の判定ルールの変更によるものかもしれず、数千行になることもあります。</li>
+    <li>リモートは、名前、<code>index</code>、公開している URL で対応づけます。サーバーの新しいバージョンではリモートの順序や URL が変わることがあります。同じアドレスだと確かめられない場合は、<code>removed</code> と <code>added</code> になります。</li>
+  </ul>
+
   <h2 id="history">件数の推移</h2>
   <p><strong>呼び出し:</strong> <code>GET /v0/history.json</code>。 公開 1 回につき 1 行の件数を、古い順に持っています（CC0-1.0）。<a href="/ja/stats/">推移のページ</a>はこれをグラフにしたものです。<code>GET /v0/history-backfill.json</code> は、それより前の期間を Registry の日付から後で数えた 1 日 1 行で、チェックが必要な項目はありません。</p>
 <pre><code>curl -s https://mcporigin.dev/v0/history.json \
@@ -218,6 +232,8 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
       <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補（サイトでの名前は<em>主要サービス</em>）。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
       <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
+      <tr><td><code>/v0/changes.json</code></td><td>1 つ前の公開から変わったリモート。</td></tr>
+      <tr><td><code>/v0/changes.atom</code></td><td>フィードリーダーで公開を追う: 直近 30 回分の件数。</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
       <tr><td><code>/v0/history-backfill.json</code></td><td>その推移より前の期間: 1 日 1 行。分類と認証方式はありません。</td></tr>
       <tr><td><code>/schema/feed.schema.json</code></td><td>上のどのファイルでも検証できるスキーマ。</td></tr>
@@ -246,7 +262,7 @@ urls["https://mcp.notion.com/mcp"]; // [{ "name": "com.notion/mcp", "index": 0 }
   <p>フィードに入っているのは各 <code>server.json</code> の一部（名前、バージョン、タイトル、説明文、ウェブサイト、リモート）です。パッケージ、ヘッダーと変数、公開されたままの URL は<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> にあります。<code>server.json</code> の全文は、そちらで名前とバージョンを指定して取得してください。</p>
 
   <h2 id="schema">スキーマとバージョン</h2>
-  <p>スキーマは <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a> です。ルートは <code>_meta["dev.mcporigin/origin"]</code> の中のオブジェクトで、<code>$defs</code> にページ、名前と URL のシャード、カタログ、注目の一覧、公開データの情報の定義があります。各データの <code>schemaVersion</code> は <code>/v0/origin.json</code> と各ページに入っています（現在：<strong id="schema-version">読み込み中…</strong>）。この値が変わるのはフィールドの削除や意味の変更があったときで、省略可能なフィールドを追加しただけでは変わりません。知らないフィールドや判定項目の値は無視し、意味が変わった可能性のあるフィールドを使う前に <code>schemaVersion</code> を確認してください。</p>
+  <p>スキーマは <a href="/schema/feed.schema.json"><code>/schema/feed.schema.json</code></a> です。ルートは <code>_meta["dev.mcporigin/origin"]</code> の中のオブジェクトで、<code>$defs</code> にページ、名前と URL のシャード、カタログ、注目の一覧、公開データの情報、変化の一覧の定義があります。各データの <code>schemaVersion</code> は <code>/v0/origin.json</code> と各ページに入っています（現在：<strong id="schema-version">読み込み中…</strong>）。この値が変わるのはフィールドの削除や意味の変更があったときで、省略可能なフィールドを追加しただけでは変わりません。知らないフィールドや判定項目の値は無視し、意味が変わった可能性のあるフィールドを使う前に <code>schemaVersion</code> を確認してください。</p>
 
   <h2 id="reports">訂正の報告</h2>
   <p>分類や判定項目の誤り、載っていない組織、未登録の共有プラットフォームは、<a href="https://github.com/k-k1/mcporigin/issues/new/choose">GitHub の Issue フォーム</a>（英語）で報告できます。報告は人が確認し、自動で反映されることはありません。<a href="/ja/facts/#reports">報告の扱い</a></p>

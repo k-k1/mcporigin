@@ -41,6 +41,9 @@
 /v0/history.json
   ! Cache-Control
   Cache-Control: no-store
+# Named, so that a feed reader is told what it is.
+/v0/changes.atom
+  Content-Type: application/atom+xml; charset=utf-8
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600
