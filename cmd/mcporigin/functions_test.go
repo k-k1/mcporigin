@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -120,8 +121,12 @@ func runNodeTests(node, dir string, env []string, files ...string) (out []byte, 
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "NODE_OPTIONS="), env...)
 	out, err = cmd.CombinedOutput()
-	return out, strings.Contains(string(out), "# skipped 0"), err
+	// The summary ends the report; what the tests print comes before it.
+	counts := tapSkipped.FindAllSubmatch(out, -1)
+	return out, len(counts) > 0 && string(counts[len(counts)-1][1]) == "0", err
 }
+
+var tapSkipped = regexp.MustCompile(`(?m)^# skipped (\d+)\r?$`)
 
 // The skip check of TestFunctions must see a skip, and must not depend on the reporter that node or
 // the caller's environment would choose.
@@ -137,6 +142,8 @@ func TestRunNodeTestsSkips(t *testing.T) {
 	}{
 		{"run.test.mjs", "test('runs', () => {});", true},
 		{"skip.test.mjs", "test('skips itself', (t) => t.skip());", false},
+		// A test's own output is in the report too, here as "# \# skipped 0".
+		{"log.test.mjs", "test('logs', () => console.log('# skipped 0'));\ntest('skips itself', (t) => t.skip());", false},
 	} {
 		dir := t.TempDir()
 		src := "import test from 'node:test';\n" + c.body + "\n"
