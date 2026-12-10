@@ -71,12 +71,11 @@ func functionRoutes(dir string) (func(path string) bool, error) {
 	if err := json.Unmarshal(raw, &routes); err != nil {
 		return nil, fmt.Errorf("_routes.json: %w", err)
 	}
+	// A "*" stands for any text, slashes included, wherever it is in a rule.
 	match := func(patterns []string, p string) bool {
 		return slices.ContainsFunc(patterns, func(pattern string) bool {
-			if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
-				return strings.HasPrefix(p, prefix)
-			}
-			return pattern == p
+			glob := strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*")
+			return regexp.MustCompile("^" + glob + "$").MatchString(p)
 		})
 	}
 	return func(p string) bool { return match(routes.Include, p) && !match(routes.Exclude, p) }, nil
@@ -100,6 +99,12 @@ func BuildManifest(dir string) (*Manifest, error) {
 	routed, err := functionRoutes(dir)
 	if err != nil {
 		return nil, err
+	}
+	// The two files the workflow adds are not listed, and a client must get them all the same.
+	for _, name := range []string{ManifestFile, ManifestBundleFile} {
+		if routed("/" + name) {
+			return nil, fmt.Errorf("%s: a function answers this path (_routes.json), not the file", name)
+		}
 	}
 	m := &Manifest{SchemaVersion: info.SchemaVersion, SpecVersion: info.SpecVersion, GeneratedAt: info.GeneratedAt}
 	for _, top := range manifestDirs {

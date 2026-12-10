@@ -185,6 +185,31 @@ func TestManifestRefuses(t *testing.T) {
 	}
 }
 
+// The rules of _routes.json as the host reads them: a "*" anywhere stands for any text. The
+// manifest's own two paths must reach their files too, though they are not listed.
+func TestManifestReadsTheRoutes(t *testing.T) {
+	for _, c := range []struct {
+		routes string
+		ok     bool
+	}{
+		{`{"include":["/v0/servers/*.json"]}`, false},
+		{`{"include":["/*/pages/*"]}`, false},
+		{`{"include":["/*"],"exclude":["/v0/*.json","/v0/*.atom","/schema/*"]}`, true},
+		// A rule's "." is only a dot.
+		{`{"include":["/v0/originxjson","/v0/*.jso"]}`, true},
+		{`{"include":["/v0/manifest.json"]}`, false},
+		{`{"include":["/v0/manifest.json.sigstore.json"]}`, false},
+		// Everything but the listed files goes to a function: the pair too.
+		{`{"include":["/*"],"exclude":["/v0/origin.json","/v0/servers*","/v0/changes.atom","/schema/*"]}`, false},
+	} {
+		dir := manifestDist(t)
+		writeFiles(t, dir, map[string]string{"_routes.json": c.routes})
+		if err := runManifest([]string{"--dir", dir}); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.routes, err)
+		}
+	}
+}
+
 // The manifest and its bundle count towards the host's limit of files: over it, the deploy would
 // fail, so no manifest is made and the publication goes out without one.
 func TestManifestKeepsRoomForItselfAndItsBundle(t *testing.T) {

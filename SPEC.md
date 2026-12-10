@@ -1367,7 +1367,8 @@ the file, after any transfer encoding is undone.
 manifest itself, nor its bundle. Every `path` is requested as it is written: each of its segments is
 ASCII letters, digits, `.`, `_` and `-`, starting with a letter or digit. A file with another name,
 an `.html` file (the host redirects it), one in `node_modules` (the host does not upload it) or one
-at a path a function answers (`_routes.json`) is not listed around: no manifest is made. Not the website (pages, scripts, `urlkey.js` included), `robots.txt`,
+at a path a function answers (`_routes.json`) is not listed around: no manifest is made. Nor is one
+when a function answers the path of the manifest or of its bundle. Not the website (pages, scripts, `urlkey.js` included), `robots.txt`,
 the sitemap or `/server-head/`. Not the responses of a function, which are made on request:
 `/v0/lookup`, `/v0/servers` and `/v0/servers/{name}/versions/latest` (the pages under
 `/v0/servers/pages/` are files, and covered). A client that needs a checked answer reads the files.
