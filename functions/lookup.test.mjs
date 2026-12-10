@@ -500,3 +500,72 @@ for (const page of ["../site/docs/index.html", "../site/ja/docs/index.html"]) {
     await assert.rejects(local("https://mcp.notion.com/mcp", ORIGIN));
   });
 }
+
+// The docs' allowlist example, run as the page prints it: it selects by the organisation a
+// first-party remote is relative to, not by the tier, and leaves out an address it cannot vouch is
+// the Registry's.
+async function guideAllowlist(page) {
+  const html = await readFile(new URL(page, import.meta.url), "utf8");
+  const block = /<pre id="allowlist-code"><code>([\s\S]*?)<\/code><\/pre>/.exec(html);
+  assert.ok(block, `${page} has no allowlist example`);
+  const code = block[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  // The page goes on to fetch the file and print the list: only the function is run here.
+  const [definition, use] = code.split("\nconst res = ");
+  assert.match(use, /v0\/notable\.json/);
+  return new Function(`${definition}\nreturn allowlist;`)();
+}
+
+for (const page of ["../site/docs/index.html", "../site/ja/docs/index.html"]) {
+  test(`the allowlist of ${page} holds only the chosen organisation's remotes`, { skip }, async () => {
+    const allowlist = await guideAllowlist(page);
+    const notable = JSON.parse(await readFile(join(feed, "v0/notable.json"), "utf8"));
+    const firstParty = notable.servers.filter((s) => s.remotes.some((r) => r.tier === "first-party")).map((s) => s.name);
+    assert.ok(firstParty.includes("com.hostile/mcp"), "the fixture needs a server that is first-party by its domain alone");
+    assert.deepEqual(allowlist(notable, ["notion"]), [{ name: "com.notion/mcp", url: "https://mcp.notion.com/mcp", organisation: "notion" }]);
+    assert.deepEqual(allowlist(notable, []), []);
+    const without = structuredClone(notable);
+    for (const s of without.servers) for (const r of s.remotes) delete r.urlUnchanged;
+    assert.deepEqual(allowlist(without, ["notion"]), []);
+    const template = structuredClone(notable);
+    for (const s of template.servers) for (const r of s.remotes) r.url = "https://mcp.notion.com/{tenant}/mcp";
+    assert.deepEqual(allowlist(template, ["notion"]), []);
+    const deprecated = structuredClone(notable);
+    for (const s of deprecated.servers) s.status = "deprecated";
+    assert.deepEqual(allowlist(deprecated, ["notion"]), []);
+  });
+}
+
+test("the allowlist section quotes the site and the specification word for word", async () => {
+  const text = async (path) =>
+    (await readFile(new URL(path, import.meta.url), "utf8")).replace(/<[^>]*>/g, "").replaceAll("`", "").replace(/\s+/g, " ");
+  const section = async (page) => {
+    const html = await readFile(new URL(page, import.meta.url), "utf8");
+    const found = /<h2 id="allowlist">[\s\S]*?(?=<h2 )/.exec(html);
+    assert.ok(found, `${page} has no allowlist section`);
+    return found[0].replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  };
+  const spec = await text("../SPEC.md");
+  const english = await section("../site/docs/index.html");
+  const japanese = await section("../site/ja/docs/index.html");
+  const fromSpec = [
+    "The tier describes bindings, not reputation.",
+    'first-party alone does not separate well-known services from everything else; it separates "run by whoever published it" from "run by someone else".',
+    "The organisations in the overlay, and the brand claims and look-alikes measured against them, are what pick out the services people mean.",
+  ];
+  for (const quote of fromSpec) {
+    assert.ok(spec.includes(quote), `SPEC.md no longer says: ${quote}`);
+    for (const s of [english, japanese]) assert.ok(s.includes(quote), `not quoted: ${quote}`);
+  }
+  for (const [page, section_, quotes] of [
+    ["../site/index.html", english, ["First-party describes who runs the server. It does not certify safety."]],
+    ["../site/docs/index.html", english, ["First-party is not an endorsement."]],
+    ["../site/ja/index.html", japanese, ["ファーストパーティは運営元についての判定です。 安全性の保証やおすすめを意味しません。"]],
+    ["../site/ja/docs/index.html", japanese, ["ファーストパーティと判定されたサーバーでも、おすすめという意味ではありません。"]],
+  ]) {
+    const source = await text(page);
+    for (const quote of quotes) {
+      assert.ok(source.includes(quote), `${page} no longer says: ${quote}`);
+      assert.ok(section_.includes(quote), `not quoted: ${quote}`);
+    }
+  }
+});
