@@ -38,8 +38,9 @@ uses a public TXT record of the form `v=MCPv1; k=…; p=…` to authenticate a p
 namespace. The feed records the presence of a publishing key in DNS, independently of the
 facts and tier of any remote. Registry authentication can also use HTTP.
 
-The scheduled publication queries TXT at the exact namespace domain D of each eligible server,
-as an absolute DNS name. Eligible entries are active, have a Streamable HTTP remote, and have a
+The scheduled publication, or a manual publication with `registry_dns` enabled, queries TXT at the
+exact namespace domain D of each eligible server, as an absolute DNS name. Eligible entries are
+active, have a Streamable HTTP remote, and have a
 namespace domain with valid DNS labels under an ICANN TLD. Names under `home.arpa` are excluded.
 Each distinct domain is queried once at most per run. A record is present when it contains a
 Registry-format proof with a Base64-encoded Ed25519 key of 32 bytes or a valid compressed P-384

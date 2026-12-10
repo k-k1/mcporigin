@@ -8,6 +8,10 @@ on:
       max:
         description: "Most remotes to read"
         default: "12000"
+      registry_dns:
+        description: "Observe Registry DNS publishing keys"
+        type: boolean
+        default: false
       allow_missing:
         description: "history-current.json: accept archived runs that were removed on purpose"
         type: boolean
@@ -108,7 +112,7 @@ jobs:
           restore-keys: registry-dns-
       - name: Observe Registry DNS publishing keys
         id: registry-dns
-        if: steps.gate.outputs.key == 'true' && github.event_name == 'schedule'
+        if: steps.gate.outputs.key == 'true' && (github.event_name == 'schedule' || inputs.registry_dns)
         continue-on-error: true
         run: ./mcporigin registry-dns
       - name: Save Registry DNS observations
