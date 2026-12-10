@@ -149,6 +149,23 @@ jobs:
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
+      # What differs from the publication that is live (SPEC.md, Changes). It needs no secret. What it
+      # cannot read of that publication it says in the files. The files are not an input of anything
+      # after: a failure here does not stop the publication. They are made in data/ (not public, on
+      # the same filesystem) and put in place by renames, so a step cut off leaves nothing partial.
+      - name: Changes since the live publication
+        id: changes
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          ./mcporigin changes --out data/changes
+          mv data/changes/v0/changes.json data/changes/v0/changes.atom public/v0/
+      # The two renames are two: a failure between them would leave one file in public/.
+      - name: No changes files
+        if: steps.changes.outcome != 'success'
+        run: |
+          rm -f public/v0/changes.json public/v0/changes.atom
+          echo "::error::changes.json and changes.atom were not made; this publication has neither (SPEC.md, Changes)."
       # The series of aggregates (SPEC.md, History): the live one plus this run's row. It is not
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here
       # stops the run before the deploy, and only a 404 starts a new series.

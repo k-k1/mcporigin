@@ -822,8 +822,8 @@ with remotes, counting active remotes:
 Published as static files by `mcporigin publish`, computed from the same inputs as the judgement
 (the Registry list, the overlay and the readings). `schema/feed.schema.json` defines every object;
 its root is the object under `_meta["dev.mcporigin/origin"]`, and its `$defs` define a page, the
-catalog and the publication info. `/v0/urlkeys.json` is test data, not a feed object, and is not in
-it. The schema is published with the feed, at its `$id`.
+catalog, the publication info, the history and the changes. `/v0/urlkeys.json` is test data, not a
+feed object, and is not in it. The schema is published with the feed, at its `$id`.
 
 ### Layout
 
@@ -842,6 +842,8 @@ it. The schema is published with the feed, at its `$id`.
 | `/v0/history.json` | One row of aggregates for each run (`$defs/history`, see History). Not written by `publish`: it is carried on from the one published before. |
 | `/v0/history-backfill.json` | Rows for the time before that series (`$defs/history`, see History: backfill). |
 | `/v0/history-current.json` | The runs whose inputs are archived, counted again under the current rules (`$defs/history`, see History: current rules). Absent while no run is archived. |
+| `/v0/changes.json` | The remotes that differ from the publication before (`$defs/changes`, see Changes). Not written by `publish`: it needs the publication that is live. |
+| `/v0/changes.atom` | An Atom feed with one entry per publication, up to the last 30 (see Changes). Carried on from the one published before. |
 | `/schema/feed.schema.json` | The schema. |
 
 Static hosting cannot route on a query string, so there is deliberately no file at `/v0/servers`:
@@ -1259,6 +1261,96 @@ A run is not a day: a run started by hand adds a row too, and a failed run leave
 starts with the first run that wrote it; earlier publications were not kept, and the measurements in
 this document are not part of it. Fields may be added to later rows, and a client ignores those it
 does not know; `historyVersion` changes when a field is removed or changes meaning.
+
+### Changes
+
+For a client that watches what the feed says (a server that stops being `first-party`, a new
+warning), so that it need not download `notable.json` or the catalog and compare them itself. Both
+files are made by `mcporigin changes`, after `publish`, from the publication just written and the
+one that is live. There are no webhooks: the feed stays static and account-free.
+
+**Latency.** One run a day is scheduled, so while the scheduled runs succeed a change in the Registry
+or the overlay appears up to about a day after it is made. A change at a server (its issuer, its metadata) appears only after the remote
+is read again: daily for an overlay organisation's, weekly for a first-party candidate, monthly or
+later for the rest (Readings). A run that fails publishes nothing.
+
+**What is compared.** The publication just written with the **one before it only**, the one live
+when the run read it: there is no window of several days. A run started by hand is a publication
+too. `info` holds the publication's `schemaVersion`, `specVersion`, `generatedAt`, `overlay`,
+`license` and `source`, and:
+
+| Field | What |
+|---|---|
+| `compared` | Whether the publication before was read and compared. |
+| `notComparedReason` | When it was not: `no-previous-publication` (its `origin.json` answered 404) or `previous-unreadable` (anything else). |
+| `previous` | When it was: the other publication's `generatedAt`, `specVersion` and `overlay`. |
+| `specVersionChanged`, `overlayChanged` | When it was: whether `specVersion`, or the overlay's `sha256`, differs between the two. Then a row can come from the rules and not from the server. `false` does not prove the opposite: a change of the program that did not raise `specVersion` is not marked. |
+| `rowsOmitted` | `too-large` when the rows are left out because the file would be over the host's 25 MiB (below). |
+
+**Detecting a gap.** A `changes.json` that answers 404 or cannot be fetched compares nothing: the
+client reads the current state, as below, and does not take it that nothing changed. A client keeps the `generatedAt` of the last `changes.json` it handled. When
+the next one it reads has the same `generatedAt`, there is nothing new. When its
+`info.previous.generatedAt` is not the kept one, or `compared` is `false`, or `rowsOmitted` is set,
+the rows do not tell it everything that changed since: it reads the current state (the lookup, or the
+catalog), or compares publications of the public archive (Archive).
+
+**A comparison that was not made** has no `summary` and an empty `changes`. That does not mean
+nothing changed. The publication before is used only whole: `origin.json` of the same
+`schemaVersion`; every catalog part it lists, each with its `generatedAt`, `schemaVersion`,
+`specVersion` and `overlay`, and the number of servers it lists for the part; together exactly its
+`servers` and `remotes`, neither of them none; and every server and remote with what is compared as
+the catalog's schema requires it (`name`, `version`, a remote's `url`, `tier`, `relativeTo`,
+`unconfirmedBy`, `warningBy`, and an `index` that is there, not negative and no other's in the
+server). A read that finds two publications mixed is tried again. All the reads of what is published
+share three minutes. Nothing about the publication before fails the run, so a run never reports
+every remote as added because it could not read, and never stops for it. Nor does the command's own
+failure: the two files are then missing from that publication, and the run reports an error.
+
+**The rows.** `changes` holds every remote that was `added`, `removed` or `changed`, of every server,
+deleted ones included, from the fields of the catalog. A row is `changed` when `tier`,
+`relativeTo`, `unconfirmedBy` or `warningBy` differs; a new `version` or another `index` alone is
+not a change. A row has `name`, `url` (as published) and `change`, with `before` and `after` (only
+`after` when added, only `before` when removed), each `{index, version, tier, relativeTo,
+unconfirmedBy, warningBy}`, the last three when the publication has them. Rows are ordered by
+`name`, then `url`, then `index` (`after`'s, else `before`'s). A server that left the publication
+(removed from the Registry, or left without a `streamable-http` remote) has its remotes `removed`;
+one the Registry marks `deleted` stays, and its remotes are `changed` to `warning`.
+
+**Which remote is which.** Within one server `name`, a remote of the two publications is the same one
+when its `index` and its published `url` are both the same. A new version can reorder `remotes`, so a
+remote at another `index` is also the same one when its `url` has `urlUnchanged` in both and is the
+only remote with that URL in both. A redacted URL is not followed: two addresses can be one once
+redacted, so it is reported as `removed` and `added`. So is a remote whose URL changed, and, when
+either publication lacks `urlUnchanged`, one that moved. Conversely, redacted twins that trade places
+can show as `changed`.
+
+**Summary.** `summary` is `{added, removed, changed, tiers}`, the rows counted by kind and, in
+`tiers`, by `{from, to, remotes}`: the tier before and after (`from` absent for added, `to` for
+removed). `from` equal to `to` is a change of `relativeTo`, `unconfirmedBy` or `warningBy`.
+
+**Size.** Every row is listed: there is no cap on how many, and a change of the rules can list tens
+of thousands (compare `specVersionChanged`). Measured on the publication of 2026-12-10 (63,893
+remotes), every remote `changed` would be about 20 MiB. Only when the file would be over the host's
+25 MiB, which would stop the deploy and every later one, are the rows left out: `changes` is empty,
+`rowsOmitted` is `too-large`, and `summary` still counts them. Neither file is ever written over the
+cap: should it be over even without the rows, or the feed with this publication's entry alone, the
+command fails, and the publication has neither file.
+
+**Redaction.** The files hold only what the feed publishes. The URLs of the publication before are
+put through the current redaction rules again, so that a rule made stricter is not undone by a
+`removed` row.
+
+**The Atom feed.** `/v0/changes.atom` (RFC 4287) has one entry per publication, newest first, the
+last **30** (fewer at first, and after the feed starts again). An entry's `id` is `tag:mcporigin.dev,2026:changes/<generatedAt>`, its title and text
+give the counts, the moves between tiers, and whether the spec version or overlay changed, or that no
+comparison was made; it links `/v0/changes.json`, which holds only the latest publication's rows.
+The entries are carried on from the feed published before, which is served with `Cache-Control:
+no-store`; `changes.json` is revalidated on every request (`max-age=0, must-revalidate`). It starts
+again with this publication's entry alone on a 404; when it cannot be read or parsed; when an entry
+is not of the shape written here (its `id` and time, a title, the link to `changes.json`, `text`
+content); when, a comparison having been made, its newest entry is not of the publication compared
+with (it is read again first); or when the file would be over the host's 25 MiB. Unlike
+`history.json`, losing it loses only old summaries, so it does not stop the run.
 
 ### Archive
 

@@ -41,6 +41,15 @@
 /v0/history.json
   ! Cache-Control
   Cache-Control: no-store
+# The next run carries the feed on, as the series. Its type is named for feed readers.
+/v0/changes.atom
+  ! Cache-Control
+  Cache-Control: no-store
+  Content-Type: application/atom+xml; charset=utf-8
+# A watcher reads it once a publication: never the one before out of a cache.
+/v0/changes.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /schema/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600

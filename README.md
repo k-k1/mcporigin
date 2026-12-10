@@ -40,7 +40,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms, where other people get names or paths |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`) |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run; its artifact holds the summary, the review lists, the built feed and the deploy directory, never the raw Registry snapshot or readings (`SPEC.md`, Archive) |
@@ -71,6 +71,11 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   each with why it is listed (`listedBy`). Prominence selects and orders; it never changes a tier;
 - `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
   parts and sizes `notable.json` and `shortlist.json`, and the schema.
+
+`mcporigin changes` then writes `v0/changes.json`, the remotes that were added, removed or judged
+differently since the publication that is live, and `v0/changes.atom`, one entry for each of up to
+the last 30 publications (`SPEC.md`, Changes). One publication a day is scheduled, so while the runs
+succeed a change appears up to about a day after it happens, or later when it needs a new reading.
 
 `mcporigin history` then writes `v0/history.json`: one row of counts for each run, appended to the
 series that is live, which is the only lasting copy of it (the run commits nothing; see Deploying).

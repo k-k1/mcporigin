@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -36,12 +38,15 @@ var (
 )
 
 type wfStep struct {
-	Name string            `yaml:"name"`
-	ID   string            `yaml:"id"`
-	If   string            `yaml:"if"`
-	Uses string            `yaml:"uses"`
-	With map[string]string `yaml:"with"`
-	Env  map[string]string `yaml:"env"`
+	Name            string            `yaml:"name"`
+	ID              string            `yaml:"id"`
+	If              string            `yaml:"if"`
+	Uses            string            `yaml:"uses"`
+	With            map[string]string `yaml:"with"`
+	Env             map[string]string `yaml:"env"`
+	Run             string            `yaml:"run"`
+	ContinueOnError bool              `yaml:"continue-on-error"`
+	TimeoutMinutes  int               `yaml:"timeout-minutes"`
 }
 
 func workflowSteps(t *testing.T) []wfStep { return stepsOf(t, "readings.yml") }
@@ -238,5 +243,68 @@ func TestSnapshotStepsHoldOnlyWhatTheyNeed(t *testing.T) {
 		if !found[name] {
 			t.Errorf("the %s step was not found", name)
 		}
+	}
+}
+
+// changes compares what publish just wrote with what is live, so it runs after publish and before
+// the site is assembled and deployed. Nothing needs its files, so it must not stop the publication,
+// and it writes outside public/ so that a step cut off leaves nothing partial there.
+func TestWorkflowPublishesTheChanges(t *testing.T) {
+	var order []string
+	found := false
+	for _, s := range workflowSteps(t) {
+		for _, cmd := range []string{"publish", "changes", "site"} {
+			if strings.Contains(s.Run, "./mcporigin "+cmd+" ") {
+				order = append(order, cmd)
+			}
+		}
+		if s.ID != "changes" {
+			continue
+		}
+		found = true
+		if !s.ContinueOnError || s.TimeoutMinutes == 0 || s.TimeoutMinutes > 5 {
+			t.Errorf("the changes step can stop the run, or take long: %+v", s)
+		}
+		if !strings.Contains(s.Run, "--out data/changes") || !strings.Contains(s.Run, "mv data/changes/v0/changes.json data/changes/v0/changes.atom public/v0/") {
+			t.Errorf("the changes are not made outside public/: %q", s.Run)
+		}
+	}
+	if !found {
+		t.Error("no step has the id changes")
+	}
+	if !slices.Equal(order, []string{"publish", "changes", "site"}) {
+		t.Errorf("the workflow runs %q", order)
+	}
+}
+
+// The step after a failed changes step leaves neither file, whichever the failure left, and nothing
+// else is touched. Its script is run as it is.
+func TestWorkflowRemovesBothChangesFilesAfterAFailure(t *testing.T) {
+	var script string
+	for _, s := range workflowSteps(t) {
+		if s.If == "steps.changes.outcome != 'success'" {
+			script = s.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("no step follows a failed changes step")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "public", "v0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"changes.json", "history.json"} {
+		if err := os.WriteFile(filepath.Join(dir, "public", "v0", name), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", "-e", "-c", script)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	left, _ := filepath.Glob(filepath.Join(dir, "public", "v0", "*"))
+	if len(left) != 1 || filepath.Base(left[0]) != "history.json" {
+		t.Errorf("left in public/v0: %q", left)
 	}
 }
