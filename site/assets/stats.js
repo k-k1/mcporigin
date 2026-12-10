@@ -3,7 +3,7 @@
 import { h, formatTime, tierLabel } from "./common.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
-import { GROUPS, currentRows, drawPanel, nearest, parseHistory, registryRows, specChanges, valuesOf } from "./stats-chart.js";
+import { GROUPS, currentRows, drawPanel, nearest, parseHistory, registryDNSCounts, registryDNSRows, registryRows, specChanges, valuesOf } from "./stats-chart.js";
 
 const T = strings();
 const S = T.stats;
@@ -11,13 +11,23 @@ const S = T.stats;
 function seriesLabel(group, key) {
   if (group === "tiers") return tierLabel(key);
   if (group === "registry") return S.registry[key];
+  if (group === "registryDNS") return S.registryDNS[key];
   return group === "auth" ? T.authOptions[key] : S.registration[key];
 }
 
 const count = (v) => (v === null ? S.noValue : v.toLocaleString("en"));
 
+function registryDNSValue(value, r, key) {
+  if (value === null) return S.noValue;
+  const { published, conclusive, total } = registryDNSCounts(r.registryDNS);
+  const [n, d] = key === "keyRate" ? [published, conclusive] : [conclusive, total];
+  return `${value.toLocaleString("en", { maximumFractionDigits: 1 })}% (${count(n)} / ${count(d)})`;
+}
+
 function panel(group, key, rows) {
   const values = valuesOf(rows, group, key);
+  const dns = group === "registryDNS";
+  const format = (i) => dns ? registryDNSValue(values[i], rows[i], key) : count(values[i]);
   const name = seriesLabel(group, key);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("role", "img");
@@ -32,7 +42,7 @@ function panel(group, key, rows) {
   const show = (i) => {
     at = i;
     const j = i < 0 ? rows.length - 1 : i;
-    value.textContent = count(values[j]);
+    value.textContent = format(j);
     when.textContent = S.at(formatTime(rows[j].at), rows[j].spec);
     if (!drawn) return;
     drawn.cross.setAttribute("visibility", i < 0 ? "hidden" : "visible");
@@ -41,7 +51,7 @@ function panel(group, key, rows) {
       drawn.cross.setAttribute("x2", String(drawn.points[i].x));
     }
   };
-  svg.setAttribute("aria-label", S.chartLabel(name, count(values[0]), formatTime(rows[0].at), count(values.at(-1)), formatTime(rows.at(-1).at), rows.length));
+  svg.setAttribute("aria-label", S.chartLabel(name, format(0), formatTime(rows[0].at), format(rows.length - 1), formatTime(rows.at(-1).at), rows.length));
   svg.addEventListener("pointermove", (e) => {
     if (!drawn) return;
     const r = svg.getBoundingClientRect();
@@ -63,7 +73,7 @@ function panel(group, key, rows) {
     w = Math.floor(w);
     if (!w || w === width) return;
     width = w;
-    drawn = drawPanel(document, svg, rows, values, w);
+    drawn = drawPanel(document, svg, rows, values, w, dns);
     show(at);
   };
   return {
@@ -76,10 +86,17 @@ function panel(group, key, rows) {
 }
 
 function table(group, rows, caption) {
-  const keys = GROUPS[group].keys;
-  const columns = keys.map((k) => valuesOf(rows, group, k));
+  const keys = [...GROUPS[group].keys];
+  const dns = group === "registryDNS";
+  const columns = keys.map((k) => valuesOf(rows, group, k).map((value, i) => dns ? registryDNSValue(value, rows[i], k) : count(value)));
+  if (dns) {
+    for (const key of ["errors", "notChecked"]) {
+      keys.push(key);
+      columns.push(rows.map((r) => count(registryDNSCounts(r.registryDNS)[key])));
+    }
+  }
   const head = h("tr", {}, h("th", { scope: "col", text: S.published }), h("th", { scope: "col", text: S.spec }), keys.map((k) => h("th", { scope: "col", class: "num", text: seriesLabel(group, k) })));
-  const body = rows.map((r, i) => h("tr", {}, h("th", { scope: "row", text: formatTime(r.at) }), h("td", { text: r.spec }), columns.map((c) => h("td", { class: "num", text: count(c[i]) })))).reverse();
+  const body = rows.map((r, i) => h("tr", {}, h("th", { scope: "row", text: formatTime(r.at) }), h("td", { text: r.spec }), columns.map((c) => h("td", { class: "num", text: c[i] })))).reverse();
   return h("details", { class: "chart-data" }, h("summary", { text: S.table }),
     h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": caption },
       h("table", {}, h("caption", { class: "visually-hidden", text: caption }), h("thead", {}, head), h("tbody", {}, body))));
@@ -97,12 +114,16 @@ async function extra(path, source) {
 }
 
 // render draws the series and returns what takes the drawing down again.
-function render(rows, earlier, asPublished) {
+function render(rows, earlier, asPublished, published) {
   const long = registryRows(rows, earlier, asPublished);
   const panels = [];
   for (const target of document.querySelectorAll("[data-chart]")) {
     const group = target.getAttribute("data-chart");
-    const of = group === "registry" ? long : rows;
+    const of = group === "registry" ? long : group === "registryDNS" ? registryDNSRows(published) : rows;
+    if (group === "registryDNS" && of.length === 0) {
+      target.replaceChildren(h("p", { class: "muted", text: S.noRegistryDNS }));
+      continue;
+    }
     const made = GROUPS[group].keys.map((key) => panel(group, key, of));
     panels.push(...made);
     const caption = target.closest("section").querySelector("h2").textContent;
@@ -145,7 +166,7 @@ async function main() {
     const show = (rows, asPublished = false) => {
       stop?.();
       status.textContent = S.summary(rows.length, formatTime(rows[0].at), formatTime(rows.at(-1).at));
-      stop = render(rows, earlier, asPublished);
+      stop = render(rows, earlier, asPublished, published);
     };
     // With a recomputed series the page shows it, and the reader can go back to what was published.
     const choice = document.getElementById("series-choice");

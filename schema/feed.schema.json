@@ -28,6 +28,16 @@
           "type": "string",
           "minLength": 1
         },
+        "registryDNSKey": {
+          "description": "An observed Registry DNS publishing key for the namespace domain.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["domain", "checkedAt"],
+          "properties": {
+            "domain": {"type": "string", "minLength": 1},
+            "checkedAt": {"$ref": "#/$defs/time"}
+          }
+        },
         "remotes": {
           "description": "One item per streamable-http remote, in the Registry's order. Other remote types are not judged and have no item.",
           "type": "array",
@@ -1558,6 +1568,18 @@
         "overlaySha256": {"description": "The overlay's SHA-256, in a backfilled row.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
         "servers": {"$ref": "#/$defs/statusCounts"},
         "remotes": {"$ref": "#/$defs/statusCounts"},
+        "registryDNS": {
+          "description": "Counts of distinct eligible namespace domains by their recent DNS observations.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["published", "absent", "errors", "notChecked"],
+          "properties": {
+            "published": {"$ref": "#/$defs/count"},
+            "absent": {"$ref": "#/$defs/count"},
+            "errors": {"$ref": "#/$defs/count"},
+            "notChecked": {"$ref": "#/$defs/count"}
+          }
+        },
         "active": {
           "type": "object",
           "required": ["facts"],

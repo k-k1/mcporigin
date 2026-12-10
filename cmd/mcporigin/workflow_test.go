@@ -20,11 +20,12 @@ var (
 		"public/v0/history.json", "data/summary.json", "data/overlay-candidates.json",
 		"data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
 	}
-	// What the cache may save: the sealed readings, and the prominence list (public data).
-	cacheSavePaths = []string{"data/readings.sealed", "data/prominence.json"}
+	// What the cache may save: the sealed readings, the public prominence list, and the
+	// timestamped results of public DNS lookups (without TXT contents).
+	cacheSavePaths = []string{"data/readings.sealed", "data/prominence.json", registryDNSFile}
 	// What it may restore: the same, and the readings of the former cache, which are vetted and
 	// saved back sealed, never saved as they are.
-	cacheRestorePaths = []string{"data/readings.sealed", "data/prominence.json", "data/readings.json"}
+	cacheRestorePaths = []string{"data/readings.sealed", "data/prominence.json", "data/readings.json", registryDNSFile}
 	// The actions the workflow may use. Another one (an upload or a cache of another kind, a local
 	// action) could carry a path this test does not read: add it here, with its paths above, in
 	// the same change.

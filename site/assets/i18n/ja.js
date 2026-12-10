@@ -224,6 +224,8 @@ export default {
     name: "名前",
     version: "バージョン",
     registryStatus: "Registry のステータス",
+    registryDNSKey: "Registry 用 DNS 鍵あり",
+    registryDNSChecked: (domain, time) => `${domain} · ${time} に確認`,
     updated: (time) => ` · ${time} 更新`,
     website: "ウェブサイト",
     serverJson: "server.json の全文",
@@ -242,6 +244,8 @@ export default {
   },
 
   stats: {
+    registryDNS: { keyRate: "DNS 鍵の公開率", coverage: "結果が確定したドメインの割合", errors: "DNS 照会エラー", notChecked: "最近の照会なし" },
+    noRegistryDNS: "DNS 鍵の観測データは公開準備中です。",
     registry: { servers: "active なサーバー", remotes: "そのリモート", namespace: "逆引き DNS の名前空間", host: "名前空間内のホスト", claim: "外部からのブランド名乗り", lookalike: "そっくりドメイン" },
     registration: { cimd: "CIMD のみ", dcr: "DCR のみ", both: "CIMD と DCR", none: "どちらもなし" },
     summary: (n, first, last) =>

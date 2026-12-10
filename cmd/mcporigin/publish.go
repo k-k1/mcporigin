@@ -19,6 +19,7 @@ import (
 	"github.com/k-k1/mcporigin/internal/prominence"
 	"github.com/k-k1/mcporigin/internal/reading"
 	"github.com/k-k1/mcporigin/internal/registry"
+	"github.com/k-k1/mcporigin/internal/registrydns"
 )
 
 // warnBytes is where publish starts warning about any file's size.
@@ -29,6 +30,7 @@ func runPublish(args []string) error {
 	regPath := fs.String("registry", "data/registry.json", "registry file from sync")
 	ovPath := fs.String("overlay", "overlay/organisations.json", "overlay file")
 	statePath := fs.String("readings", "data/readings.json", "readings file")
+	dnsPath := fs.String("registry-dns", registryDNSFile, "Registry DNS publishing key observations")
 	schemaPath := fs.String("schema", "schema/feed.schema.json", "feed schema, published alongside the feed")
 	out := fs.String("out", "public", "output directory, replaced whole")
 	pageSize := fs.Int("page-size", 100, "servers per page")
@@ -78,6 +80,29 @@ func runPublish(args []string) error {
 		Source:        feed.DataSource,
 	}
 	servers := feed.Build(entries, ov, byURL)
+	var dnsCounts *registrydns.Counts
+	if *dnsPath != "" {
+		var observations registrydns.Observations
+		if err := readJSON(*dnsPath, &observations); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(os.Stderr, "publish: warning: Registry DNS observations not applied: %v\n", err)
+			}
+		} else if observations != nil {
+			domains := registrydns.Domains(entries)
+			counts := observations.Count(domains, now)
+			dnsCounts = &counts
+			for i := range servers {
+				s := &servers[i]
+				if s.Meta.Official.Status != "active" {
+					continue
+				}
+				domain := registrydns.Domain(s.Server.Name)
+				if r := observations[domain]; domain != "" && r.Result == registrydns.Published && r.Fresh(now) {
+					s.Meta.Origin.RegistryDNSKey = &feed.RegistryDNSKey{Domain: domain, CheckedAt: r.CheckedAt.Format(time.RFC3339)}
+				}
+			}
+		}
+	}
 	// Only the candidates use it: a file that cannot be read declines nothing.
 	declined, err := overlay.LoadDeclined(*declPath, ov)
 	if err != nil {
@@ -94,6 +119,7 @@ func runPublish(args []string) error {
 	// Not a warning: a run whose row is missing must not look like a complete one.
 	row := feed.Summarize(info, servers, sl)
 	row.RunID = *runID
+	row.RegistryDNS = dnsCounts
 	if err := writeJSON(*rowPath, row); err != nil {
 		return fmt.Errorf("history row: %w", err)
 	}

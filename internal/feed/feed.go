@@ -119,10 +119,17 @@ type Official struct {
 
 // Origin is mcporigin's annotation of one server version.
 type Origin struct {
-	SchemaVersion int            `json:"schemaVersion"`
-	Name          string         `json:"name"`
-	Version       string         `json:"version"`
-	Remotes       []RemoteOrigin `json:"remotes"`
+	SchemaVersion  int             `json:"schemaVersion"`
+	Name           string          `json:"name"`
+	Version        string          `json:"version"`
+	Remotes        []RemoteOrigin  `json:"remotes"`
+	RegistryDNSKey *RegistryDNSKey `json:"registryDNSKey,omitempty"`
+}
+
+// RegistryDNSKey records where and when a Registry publishing key was observed.
+type RegistryDNSKey struct {
+	Domain    string `json:"domain"`
+	CheckedAt string `json:"checkedAt"`
 }
 
 // RemoteOrigin is the judgement of one remote, identified by its index in the Registry's

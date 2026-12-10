@@ -99,6 +99,24 @@ jobs:
         run: ./mcporigin cache check
 
       - run: ./mcporigin sync
+      - name: Restore Registry DNS observations
+        if: steps.gate.outputs.key == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: data/registry-dns.json
+          key: registry-dns-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: registry-dns-
+      - name: Observe Registry DNS publishing keys
+        id: registry-dns
+        if: steps.gate.outputs.key == 'true' && github.event_name == 'schedule'
+        continue-on-error: true
+        run: ./mcporigin registry-dns
+      - name: Save Registry DNS observations
+        if: steps.registry-dns.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: data/registry-dns.json
+          key: registry-dns-${{ github.run_id }}-${{ github.run_attempt }}
       # An input reaches the shell as a variable, never as part of the script.
       - env:
           MAX: ${{ inputs.max || '12000' }}

@@ -2,7 +2,7 @@
 // `node --test tests/js/*.test.mjs`; no DOM is needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUPS, HEIGHT, currentRows, drawPanel, layout, nearest, parseHistory, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
+import { GROUPS, HEIGHT, currentRows, drawPanel, layout, nearest, parseHistory, registryDNSRows, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
 
 const DAY = 86400000;
@@ -27,6 +27,20 @@ function series(n, spec = () => "0.14-draft") {
 test("parseHistory reads the rows and refuses what is not a series", () => {
   assert.equal(parseHistory(series(3)).length, 3);
   for (const bad of [null, {}, { historyVersion: 2, rows: [] }, { historyVersion: 1 }]) assert.throws(() => parseHistory(bad));
+});
+
+test("DNS publishing keys chart starts at observation and uses conclusive domains", () => {
+  const data = series(4);
+  data.rows[1].registryDNS = { published: 1, absent: 0, errors: 0, notChecked: 0 };
+  data.rows[2].generatedAt = new Date(START + DAY + 60_000).toISOString();
+  data.rows[2].registryDNS = { published: 1, absent: 3, errors: 2, notChecked: 2 };
+  data.rows[3].registryDNS = { published: 0, absent: 0, errors: 2, notChecked: 2 };
+  const rows = registryDNSRows(parseHistory(data));
+  assert.deepEqual(rows.map((r) => r.at), [data.rows[2].generatedAt, data.rows[3].generatedAt]);
+  assert.deepEqual(valuesOf(rows, "registryDNS", "keyRate"), [25, null]);
+  assert.deepEqual(valuesOf(rows, "registryDNS", "coverage"), [50, 0]);
+  const g = layout(rows, valuesOf(rows, "registryDNS", "keyRate"), 400, true);
+  assert.deepEqual(g.ticks.map((tick) => tick.value), [0, 25, 50, 75, 100]);
 });
 
 test("a missing value is a gap, not a zero", () => {

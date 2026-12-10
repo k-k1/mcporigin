@@ -31,6 +31,39 @@ client that re-checks, follow it.
 Not every remote is read (Readings, Which remotes are read). When a variable is in the host, H and R are
 `unknown`; O, C and L are judged from the inputs that are known.
 
+## Registry publisher DNS
+
+The Registry's [DNS authentication](https://modelcontextprotocol.io/registry/authentication#dns-authentication)
+uses a public TXT record of the form `v=MCPv1; k=…; p=…` to authenticate a publisher for a
+namespace. The feed records the presence of a publishing key in DNS, independently of the
+facts and tier of any remote. Registry authentication can also use HTTP.
+
+The scheduled publication queries TXT at the exact namespace domain D of each eligible server,
+as an absolute DNS name. Eligible entries are active, have a Streamable HTTP remote, and have a
+namespace domain with valid DNS labels under an ICANN TLD. Names under `home.arpa` are excluded.
+Each distinct domain is queried once at most per run. A record is present when it contains a
+Registry-format proof with a Base64-encoded Ed25519 key of 32 bytes or a valid compressed P-384
+public key. A successful response with no such record, or an answer that the name or TXT record
+does not exist, is absence. Other lookup failures are DNS errors. The cache keeps the observation
+and its time, discards domains outside the eligible set, and holds no TXT data.
+
+The daily sweep starts with domains awaiting a lookup, then refreshes the least recently
+checked domains. Ties use a stable hash of the domain. The default budget is 6,000 lookups
+or five minutes per run, with at most 24 in flight. A lookup interrupted by the run budget
+keeps the domain's previous observation, if any. An observation counts for seven days from its
+check time. A server with a recent positive observation has an optional
+`registryDNSKey: {domain, checkedAt}` in its origin annotation. The server detail page shows
+the badge, domain and time.
+
+A publication with an observation cache adds `registryDNS` to its history row. The four counts
+are `published`, `absent`, `errors` and `notChecked` (no recent observation), each measured in
+eligible domains. The Statistics page uses the last such publication per UTC day from the
+as-published history. Key publication rate is `published / (published + absent)` and conclusive
+coverage is `(published + absent) / eligible`. A zero denominator leaves the corresponding value
+empty. The series starts with recorded observations. The Registry versions snapshot and the
+rejudged archive series provide earlier origin data. Publisher DNS counts come from the original
+history rows.
+
 ## Definitions
 
 - **Registrable domain**: eTLD+1 by the Public Suffix List, **private section included**. So

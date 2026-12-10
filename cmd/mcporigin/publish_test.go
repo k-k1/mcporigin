@@ -16,7 +16,74 @@ import (
 	"github.com/k-k1/mcporigin/internal/prominence"
 	"github.com/k-k1/mcporigin/internal/reading"
 	"github.com/k-k1/mcporigin/internal/registry"
+	"github.com/k-k1/mcporigin/internal/registrydns"
 )
+
+func TestPublishRegistryDNSKeys(t *testing.T) {
+	dir := t.TempDir()
+	reg, state, out, history := filepath.Join(dir, "registry.json"), filepath.Join(dir, "dns.json"),
+		filepath.Join(dir, "public"), filepath.Join(dir, "history.json")
+	names := []string{"com.example/a", "com.example/b", "org.example/a", "net.example/a", "io.github.account/a", "com.retired/a"}
+	var entries []registry.Entry
+	for _, name := range names {
+		status := "active"
+		if name == "com.retired/a" {
+			status = "deprecated"
+		}
+		entries = append(entries, registry.Entry{Name: name, Version: "1", Status: status,
+			Remotes: []registry.Remote{{Type: "streamable-http", URL: "https://example.com/mcp"}}})
+	}
+	if err := writeJSON(reg, entries); err != nil {
+		t.Fatal(err)
+	}
+	checked := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if err := writeJSON(state, registrydns.Observations{
+		"example.com": {Result: registrydns.Published, CheckedAt: checked},
+		"example.org": {Result: registrydns.Failed, CheckedAt: checked},
+		"example.net": {Result: registrydns.Published, CheckedAt: checked.Add(-registrydns.MaxAge)},
+		"retired.com": {Result: registrydns.Published, CheckedAt: checked},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "none.json")
+	if err := runPublish([]string{
+		"-registry", reg, "-registry-dns", state, "-overlay", "../../overlay/organisations.json",
+		"-schema", "../../schema/feed.schema.json", "-readings", missing, "-prominence", missing,
+		"-out", out, "-history-row", history, "-candidates", filepath.Join(dir, "candidates.json"),
+		"-platform-candidates", filepath.Join(dir, "platforms.json"), "-namespace-review", filepath.Join(dir, "namespace.json"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var page feed.Page
+	if err := readJSON(filepath.Join(out, feed.PagePath(0)), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Servers) != len(entries) {
+		t.Fatalf("got %d servers, want %d", len(page.Servers), len(entries))
+	}
+	for _, s := range page.Servers {
+		got := s.Meta.Origin.RegistryDNSKey
+		if strings.HasPrefix(s.Server.Name, "com.example/") {
+			want := feed.RegistryDNSKey{Domain: "example.com", CheckedAt: checked.Format(time.RFC3339)}
+			if got == nil || *got != want {
+				t.Errorf("%s has %+v, want %+v", s.Server.Name, got, want)
+			}
+		} else if got != nil {
+			t.Errorf("%s should have no key observation, got %+v", s.Server.Name, got)
+		}
+	}
+	var row feed.HistoryRow
+	if err := readJSON(history, &row); err != nil {
+		t.Fatal(err)
+	}
+	want := registrydns.Counts{Published: 1, Errors: 1, NotChecked: 1}
+	if row.RegistryDNS == nil || *row.RegistryDNS != want {
+		t.Errorf("DNS counts = %+v, want %+v", row.RegistryDNS, want)
+	}
+	if _, _, err := feed.NewHistory().Append(row); err != nil {
+		t.Fatalf("append with DNS counts: %v", err)
+	}
+}
 
 // publish warns about any file over warnBytes, whatever its name, and about nothing else.
 func TestWarnLarge(t *testing.T) {

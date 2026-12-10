@@ -38,6 +38,8 @@ func main() {
 		err = runSync(ctx, os.Args[2:])
 	case "read":
 		err = runRead(ctx, os.Args[2:])
+	case "registry-dns":
+		err = runRegistryDNS(ctx, os.Args[2:])
 	case "judge":
 		err = runJudge(os.Args[2:])
 	case "prominence":
@@ -66,7 +68,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|judge|prominence|publish|history|backfill|archive|cache|rejudge|site [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|registry-dns|judge|prominence|publish|history|backfill|archive|cache|rejudge|site [flags]")
 	os.Exit(2)
 }
 
