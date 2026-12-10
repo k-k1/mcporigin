@@ -298,7 +298,8 @@ export const CLIENTS = [
 
 /** Client setup needs a current first-party endpoint and a complete published address. */
 export function canSetUpClient(status, serverName, remote) {
-  if (status !== "active" || remote?.tier !== "first-party" || endpointMetadata(serverName, remote.url)?.deprecated) return false;
+  if (status !== "active" || remote?.tier !== "first-party" || remote.urlUnchanged !== true ||
+      endpointMetadata(serverName, remote.url)?.deprecated) return false;
   const address = urlState(remote.url);
   return address.usable && address.https && !address.redacted && !/[{}]/.test(remote.url);
 }

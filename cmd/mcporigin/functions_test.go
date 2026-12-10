@@ -43,6 +43,10 @@ func TestFunctions(t *testing.T) {
 		{Name: "com.leaky/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://mcp.leaky.example/?token=s3cr3t-value")},
 		{Name: "com.pathleak/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://mcp.pathleak.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
 		{Name: "com.template/mcp", Version: "1.0.0", Status: "active", Remotes: remote("https://tenant.example/{tenant}/mcp")},
+		{Name: "com.example/credentials", Version: "1", Status: "active", Remotes: []registry.Remote{
+			{Type: "streamable-http", URL: "https://mcp.example.com/setup"},
+			{Type: "streamable-http", URL: "https://setup-fixture:fixture-secret@mcp.example.com/setup"},
+		}},
 	}
 	es = append(es,
 		registry.Entry{Name: "com.wild/a", Version: "1", Status: "active", Remotes: remote("https://wild.example/s/6ad23d0865b8be2f3839b7cd/mcp")},
@@ -70,6 +74,12 @@ func TestFunctions(t *testing.T) {
 	// A name longer than any the Registry is known to take: the feed sets no limit.
 	es = append(es, registry.Entry{Name: "com.long/" + strings.Repeat("n", 300), Version: "1", Status: "active", Remotes: remote("https://mcp.long.com/mcp")})
 	rs := map[string]*reading.Reading{
+		"https://mcp.example.com/setup": {
+			At: "2026-12-05T00:00:00Z", Status: 200,
+		},
+		"https://setup-fixture:fixture-secret@mcp.example.com/setup": {
+			At: "2026-12-05T00:00:00Z", Status: 200,
+		},
 		"https://mcp.hostile.com/mcp": {
 			URL: "https://mcp.hostile.com/mcp", At: "2026-12-05T00:00:00Z", Status: 401, Challenge: true,
 			AuthorizationServers: []string{"https://mcp.hostile.com"}, Issuer: "https://mcp.hostile.com",

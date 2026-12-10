@@ -348,9 +348,11 @@ A client must show which domain or organisation a `first-party` tier is relative
 describes bindings, not reputation.
 
 The server detail page offers client setup for an active Registry entry's `first-party` endpoint
-with a usable HTTPS address free of redaction markers and URL placeholders. A provider's
-catalogued deprecation makes its endpoint ineligible. The endpoint URL, tier, supporting
-facts, report link and any catalogued provider documentation remain available for inspection.
+with a usable HTTPS address free of redaction markers and URL placeholders. Setup requires
+`urlUnchanged: true` from the feed, since redaction can remove user information from an address
+without leaving a marker. A provider's catalogued deprecation makes its endpoint ineligible.
+The endpoint URL, tier, supporting facts, report link and any catalogued provider documentation
+remain available for inspection.
 
 ### Why a remote is unconfirmed
 
@@ -984,6 +986,7 @@ Registry's `server.remotes[]` (other remote types keep their places, so indexes 
 | Field | What |
 |---|---|
 | `url` | The remote URL, redacted (below). |
+| `urlUnchanged` | Present with value `true` when the nonempty published URL equals the original Registry URL before redaction. Earlier feeds can omit this evidence. |
 | `tier` | The tier. |
 | `relativeTo` | Present exactly when `tier` is `first-party`: `{organisation, name}` (an overlay organisation's id and name) when O passes, else `{domain}`, the namespace domain D, with `registrableDomain` when D has a registrable domain (below). |
 | `auth` | As in Authentication: `kind`, and for `oauth` `issuer`, `metadataValid`, `s256`, `registration`. |

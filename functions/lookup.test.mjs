@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { normaliseURL, keyMatches, shardOf } from "../site/assets/urlkey.js";
+import { canSetUpClient } from "../site/assets/snippets.js";
 import { onRequest as lookup } from "./v0/lookup.js";
 import { onRequest as registry } from "./v0/servers/[[path]].js";
 import { onRequest as servers } from "./v0/servers.js";
@@ -98,6 +99,21 @@ test("lookup by name", { skip }, async () => {
   assert.equal(body.info.schemaVersion, 3);
   assert.equal(reads.length, 1);
   assert.match(reads[0], /^\/v0\/by-name\/[0-9a-f]{2}\.json$/);
+});
+
+test("published setup availability distinguishes a complete URL from removed credentials", { skip }, async () => {
+  const { res, body, text } = await call(lookup, "/v0/lookup?name=com.example%2Fcredentials");
+  assert.equal(res.status, 200);
+  const { server, _meta } = body.servers[0];
+  const { status } = _meta["io.modelcontextprotocol.registry/official"];
+  const [full, redacted] = _meta["dev.mcporigin/origin"].remotes;
+  assert.equal(full.tier, "first-party");
+  assert.equal(redacted.tier, "first-party");
+  assert.equal(full.url, "https://mcp.example.com/setup");
+  assert.equal(redacted.url, full.url);
+  assert.doesNotMatch(text, /setup-fixture|fixture-secret/);
+  assert.equal(canSetUpClient(status, server.name, full), true);
+  assert.equal(canSetUpClient(status, server.name, redacted), false);
 });
 
 test("lookup by name: not found, bad queries", { skip }, async () => {

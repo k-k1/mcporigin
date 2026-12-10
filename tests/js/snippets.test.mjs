@@ -300,8 +300,11 @@ test("Registry variables are named and copied as a substitution template", () =>
 
 test("client setup requires an active, first-party endpoint with a complete HTTPS URL", () => {
   const name = "com.example/mcp";
-  const full = remote("https://h.example/mcp", "first-party");
+  const full = { ...remote("https://h.example/mcp", "first-party"), urlUnchanged: true };
   assert.equal(canSetUpClient("active", name, full), true);
+  for (const urlUnchanged of [undefined, false, "true"]) {
+    assert.equal(canSetUpClient("active", name, { ...full, urlUnchanged }), false);
+  }
   for (const tier of ["third-party", "unconfirmed", "warning", "verified", undefined]) {
     assert.equal(canSetUpClient("active", name, { ...full, tier }), false, tier);
   }

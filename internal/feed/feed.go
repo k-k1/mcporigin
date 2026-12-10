@@ -135,13 +135,14 @@ type RegistryDNSKey struct {
 // RemoteOrigin is the judgement of one remote, identified by its index in the Registry's
 // remotes[] together with the server's name and version.
 type RemoteOrigin struct {
-	Index      int         `json:"index"`
-	URL        string      `json:"url"`
-	Tier       string      `json:"tier"`
-	RelativeTo *RelativeTo `json:"relativeTo,omitempty"`
-	Auth       judge.Auth  `json:"auth"`
-	Facts      judge.Facts `json:"facts"`
-	Reasons    []string    `json:"reasons,omitempty"`
+	Index        int         `json:"index"`
+	URL          string      `json:"url"`
+	URLUnchanged bool        `json:"urlUnchanged,omitempty"`
+	Tier         string      `json:"tier"`
+	RelativeTo   *RelativeTo `json:"relativeTo,omitempty"`
+	Auth         judge.Auth  `json:"auth"`
+	Facts        judge.Facts `json:"facts"`
+	Reasons      []string    `json:"reasons,omitempty"`
 	// UnconfirmedBy is present exactly when Tier is unconfirmed (SPEC.md, Tiers).
 	UnconfirmedBy string   `json:"unconfirmedBy,omitempty"`
 	ReadAt        string   `json:"readAt,omitempty"`
@@ -235,8 +236,10 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 		safe = &c
 	}
 	res := judge.Judge(e, rem, ov, safe, read)
+	publicURL := RedactURL(rem.URL)
 	ro := RemoteOrigin{
-		Index: index, URL: RedactURL(rem.URL), Tier: res.Tier, Auth: res.Auth,
+		Index: index, URL: publicURL, URLUnchanged: publicURL != "" && publicURL == rem.URL,
+		Tier: res.Tier, Auth: res.Auth,
 		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, ReadAt: res.ReadAt, Reading: outcome,
 	}
 	if res.Tier == judge.TierFirstParty {

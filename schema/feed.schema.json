@@ -67,6 +67,10 @@
         "url": {
           "$ref": "#/$defs/redactedUrl"
         },
+        "urlUnchanged": {
+          "description": "Present when the nonempty published URL equals the originally listed URL before redaction.",
+          "const": true
+        },
         "tier": {
           "enum": [
             "warning",

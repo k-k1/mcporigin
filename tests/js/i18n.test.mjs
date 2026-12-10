@@ -184,6 +184,7 @@ test("language helpers", () => {
 const remote = (over = {}) => ({
   index: 0,
   url: "https://mcp.example.com/mcp",
+  urlUnchanged: true,
   tier: "first-party",
   relativeTo: { organisation: "example", name: "Example" },
   auth: { kind: "oauth", metadataValid: true, s256: true, registration: ["dcr"] },
@@ -275,7 +276,8 @@ test("the setup dialog only opens and creates client actions for eligible endpoi
       };
       assert.equal(open("active", remote()).open, true);
       const unavailable = [remote({ tier: "warning" }), remote({ tier: "unconfirmed", url: "https://h.example/?tools=…" }),
-        remote({ tier: "third-party" }), remote({ url: "https://h.example/?tools=…" }), remote({ url: "https://h.example/{tenant}" })];
+        remote({ tier: "third-party" }), remote({ url: "https://h.example/?tools=…" }),
+        remote({ url: "https://h.example/{tenant}" }), remote({ urlUnchanged: undefined })];
       const blocked = [open("deprecated", remote()), ...unavailable.map((r) => open("active", r))];
       for (const dialog of blocked) {
         assert.ok(!dialog.open);
