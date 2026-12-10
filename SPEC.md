@@ -822,7 +822,8 @@ with remotes, counting active remotes:
 Published as static files by `mcporigin publish`, computed from the same inputs as the judgement
 (the Registry list, the overlay and the readings). `schema/feed.schema.json` defines every object;
 its root is the object under `_meta["dev.mcporigin/origin"]`, and its `$defs` define a page, the
-catalog and the publication info. The schema is published with the feed, at its `$id`.
+catalog and the publication info. `/v0/urlkeys.json` is test data, not a feed object, and is not in
+it. The schema is published with the feed, at its `$id`.
 
 ### Layout
 
@@ -831,6 +832,7 @@ catalog and the publication info. The schema is published with the feed, at its 
 | `/v0/servers/pages/<cursor>.json` | One page of the Registry's generic API (`$defs/page`). The first page's cursor is `0`; `metadata.nextCursor` names the next page and is absent on the last. 100 servers per page. |
 | `/v0/by-name/<shard>.json` | Every server, by name (`$defs/shard`): `{info, servers: {name: entry}}`, each entry as on a page. |
 | `/v0/by-url/<shard>.json` | Every judged remote, by URL (`$defs/byUrlShard`): `{info, urls: {normalised URL: [{name, index}]}}`. See By URL. |
+| `/v0/urlkeys.json` | The conformance cases of URL normalisation (By URL), for a client that normalises URLs itself: `internal/feed/testdata/urlkeys.json` byte for byte, `{comment, cases}`, each case an `input` with its `host` and `key`, or `ok: false` (no key). No `info`: it states the rules of the code that published, whose `specVersion` is in `/v0/origin.json`. |
 | `/v0/lookup?name=<name>`, `/v0/lookup?url=<url>` | Not files: a function over the two kinds of shard that answers one question with one server (or the servers that publish a URL). See Lookup. |
 | `/v0/servers/{name}/versions/latest` | Not a file either: the Registry's own route for one server, answered from its by-name shard. See Lookup. |
 | `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
@@ -911,7 +913,8 @@ characters.
 
 `internal/feed/testdata/urlkeys.json` holds the cases; the publisher (`NormalizeURL`) and the
 website and function (`site/assets/urlkey.js`) are both tested against it, and for every case that
-the key normalises to itself.
+the key normalises to itself. It is published as `/v0/urlkeys.json` (Layout). The cases cover
+Normalisation only, not Matching.
 
 *Matching.* A key matches an indexed one when they are equal, or when every difference is a
 wildcard in the indexed key standing for the key's own: a path segment `…` (the
@@ -958,7 +961,10 @@ headers: `{info, servers: [entry…]}`, `info` the publication's and each entry 
   from a digest: nothing in the request is ever part of a path. A client that sends a URL sends it
   in a request, which a host may log: the website's check box sends the key, whose query values are
   already `…`, and takes a link's URL from a fragment (`/#check=…`), never from the query, whose
-  page request is the server's.
+  page request is the server's. A client that must not send the URL reads the shards itself,
+  by the steps of Normalisation, Matching and the bullets above (the docs page, `/docs/`, shows
+  them). A batch lookup (`POST`) is not planned: it would still send every URL, and cost up to six
+  reads for each.
 
 `GET /v0/servers/{name}/versions/latest` is the Registry's own route, for clients written for it:
 `{name}` URL-encoded (`com.notion%2Fmcp`; a `/` that was not encoded is read too), the answer the

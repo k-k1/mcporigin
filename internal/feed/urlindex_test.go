@@ -204,8 +204,8 @@ func TestURLIndexUnusualKeys(t *testing.T) {
 // A ";" belongs to the value it is in (as URLSearchParams reads a query), so no part of a value
 // is published as a key: not in the redacted URL, not in the by-url index, not anywhere else.
 func TestSemicolonValueNotPublished(t *testing.T) {
-	const raw = "https://remote.test/mcp?token=head;DEMO_SECRET_PART=end"
-	if got := RedactURL(raw); strings.Contains(got, "DEMO_SECRET_PART") {
+	const raw = "https://remote.test/mcp?token=head;SEMI_VALUE_PART=end"
+	if got := RedactURL(raw); strings.Contains(got, "SEMI_VALUE_PART") {
 		t.Errorf("RedactURL = %q", got)
 	}
 	dir := filepath.Join(t.TempDir(), "public")
@@ -215,7 +215,7 @@ func TestSemicolonValueNotPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.Contains(readFileString(t, p), "DEMO_SECRET_PART") {
+		if err == nil && !d.IsDir() && strings.Contains(readFileString(t, p), "SEMI_VALUE_PART") {
 			t.Errorf("%s holds a fragment of the value", p)
 		}
 		return err
