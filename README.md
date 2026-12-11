@@ -2,6 +2,12 @@
 
 **Who actually runs this MCP server?**
 
+**Check it at [mcporigin.dev](https://mcporigin.dev):** enter a server name or URL to see who runs a
+remote server listed in the Official MCP Registry, search the catalog, or open a server's own page
+([日本語](https://mcporigin.dev/ja/)).
+
+Developers: see [Using the JSON](https://mcporigin.dev/docs/) for the feed.
+
 The [Official MCP Registry](https://registry.modelcontextprotocol.io) proves who *published* a
 server's name. By its own documentation, it does not check who controls the remote URL. Search
 for a well-known service and you get the vendor's own server mixed with gateways, wrappers and
@@ -17,9 +23,8 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.24-draft`. The feed and the website are live at
-> https://mcporigin.dev (Cloudflare Pages) with the catalog, a page per server, `/facts/`, `/docs/`,
-> `/stats/` and Japanese pages under `/ja/`, and are rebuilt and deployed daily.
+> Status: **early**, specification `0.24-draft`. The feed and the website are live on Cloudflare
+> Pages, and are rebuilt and deployed daily.
 
 Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applications](https://zenn.dev/kk1/articles/07e2e6b9eb04e4) — why it exists and how it checks who runs a server.
 
