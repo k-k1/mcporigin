@@ -1,6 +1,7 @@
 name: readings
 
 on:
+  # The fallback only: the daily run is dispatched by the Cron Trigger of scheduler/.
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -16,6 +17,10 @@ on:
         description: "history-current.json: accept archived runs that were removed on purpose"
         type: boolean
         default: false
+      trigger:
+        description: "Who dispatched the run: cron is the daily Cron Trigger (scheduler/); leave empty by hand"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -32,30 +37,76 @@ jobs:
     # The rejudge step recomputes the whole archive when the rules change, which takes minutes.
     timeout-minutes: 60
     outputs:
+      # "true": the fallback has nothing to do, and no job after this one runs.
+      skip: ${{ steps.recent.outputs.skip }}
       key: ${{ steps.gate.outputs.key }}
       # The artifacts' names: a re-run of a later job has another attempt number.
       attempt: ${{ github.run_attempt }}
       manifest: ${{ steps.upload-manifest.outcome }}
     steps:
+      # GitHub starts `schedule` hours late, so the daily run is started by the Cron Trigger of
+      # scheduler/ (README, Deploying), and the schedule is only its fallback: it does nothing when the
+      # live publication is less than 20 hours old. Only a `schedule` run asks; a dispatch, by hand or
+      # by the Cron Trigger, never skips. Every later step waits for this one's word, so a skipped run
+      # reads no host, asks the Registry nothing and saves, uploads and deploys nothing
+      # (cmd/mcporigin/workflow_test.go checks that). What cannot be read or understood does not skip:
+      # the fallback has to publish then.
+      - name: Skip the fallback when the publication is recent
+        id: recent
+        if: github.event_name == 'schedule'
+        timeout-minutes: 5
+        run: |
+          info="$RUNNER_TEMP/live-origin.json"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors --retry-max-time 90 \
+            -H 'Cache-Control: no-cache' -o "$info" \
+            "https://mcporigin.dev/v0/origin.json?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || rm -f "$info"
+          python3 -I - "$info" <<'PY'
+          import datetime, json, os, sys, time
+          try:
+              with open(sys.argv[1]) as f:
+                  at = json.load(f)["generatedAt"]
+              # By the runner's clock, which is UTC.
+              age = time.time() - datetime.datetime.strptime(at, "%Y-%m-%dT%H:%M:%S%z").timestamp()
+              if age < -3600:
+                  raise ValueError(f"generatedAt {at} is in the future")
+          except Exception as e:
+              print(f"::warning::the live origin.json could not be read or understood, so this run is not skipped: {e!r}")
+              raise SystemExit
+          if age >= 20 * 3600:
+              print(f"The live publication is of {at}, 20 hours old or more: running.")
+              raise SystemExit
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("skip=true\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"**Skipped**: the live publication is of {at}, less than 20 hours old. This fallback run read nothing and published nothing.\n")
+          PY
       - uses: actions/checkout@v4
+        if: steps.recent.outputs.skip != 'true'
       - uses: actions/setup-go@v5
+        if: steps.recent.outputs.skip != 'true'
         with:
           go-version-file: go.mod
       # The Functions' tests (functions/lookup.test.mjs) run under go test and need Node 22.7+.
       - uses: actions/setup-node@v4
+        if: steps.recent.outputs.skip != 'true'
         with:
           node-version: 22
       - run: go test ./...
-      - run: node --test tests/js/*.test.mjs
+        if: steps.recent.outputs.skip != 'true'
+      - run: node --test tests/js/*.test.mjs scheduler/*.test.mjs
+        if: steps.recent.outputs.skip != 'true'
       # Reproducible: rejudge tells a change of the code by the program's own hash.
       - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
+        if: steps.recent.outputs.skip != 'true'
 
       # The one place that decides whether this run may hold the raw key: the default branch, exactly
       # (an expression's == ignores case, so a branch named Main would pass it), started by the
-      # schedule or by hand. It has no secret. Every step that is given ARCHIVE_RAW_KEY, or the
+      # schedule or by a dispatch (by hand, or the Cron Trigger's). It has no secret. Every step that is given ARCHIVE_RAW_KEY, or the
       # deploy secrets, runs only when it says true (cmd/mcporigin/workflow_test.go checks that).
       - name: Raw key gate
         id: gate
+        if: steps.recent.outputs.skip != 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EVENT: ${{ github.event_name }}
@@ -81,6 +132,7 @@ jobs:
       # the clear: that one is never matched here.
       - name: Restore readings
         id: restore-readings
+        if: steps.recent.outputs.skip != 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/readings.sealed
@@ -90,7 +142,7 @@ jobs:
       # reported and left out, and the run starts from no readings. Without the key it is skipped.
       - name: Open the cached readings
         id: open-cache
-        if: steps.gate.outputs.key == 'true'
+        if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
         env:
           ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
         run: ./mcporigin cache open
@@ -99,19 +151,20 @@ jobs:
       # from the former cache (unsealed), are vetted, and saved back sealed. A sealed entry that
       # was restored but cannot be opened is not a reason to take it: the run starts empty.
       - name: Restore readings of the former cache
-        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == '' && steps.recent.outputs.skip != 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/readings.json
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: readings-
       - name: Vet the former cache
-        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == ''
+        if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == '' && steps.recent.outputs.skip != 'true'
         run: ./mcporigin cache check
 
       - run: ./mcporigin sync
+        if: steps.recent.outputs.skip != 'true'
       - name: Restore Registry DNS observations
-        if: steps.gate.outputs.key == 'true'
+        if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/registry-dns.json
@@ -119,20 +172,22 @@ jobs:
           restore-keys: registry-dns-
       - name: Observe Registry DNS publishing keys
         id: registry-dns
-        if: steps.gate.outputs.key == 'true' && (github.event_name == 'schedule' || inputs.registry_dns)
+        if: steps.gate.outputs.key == 'true' && (github.event_name == 'schedule' || inputs.trigger == 'cron' || inputs.registry_dns) && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         run: ./mcporigin registry-dns
       - name: Save Registry DNS observations
-        if: steps.registry-dns.outcome == 'success'
+        if: steps.registry-dns.outcome == 'success' && steps.recent.outputs.skip != 'true'
         uses: actions/cache/save@v4
         with:
           path: data/registry-dns.json
           key: registry-dns-${{ github.run_id }}-${{ github.run_attempt }}
       # An input reaches the shell as a variable, never as part of the script.
-      - env:
+      - if: steps.recent.outputs.skip != 'true'
+        env:
           MAX: ${{ inputs.max || '12000' }}
         run: ./mcporigin read --max "$MAX" --budget 20m
       - run: ./mcporigin judge
+        if: steps.recent.outputs.skip != 'true'
 
       # The prominence list the shortlist and the overlay candidates are selected with (SPEC.md,
       # Shortlist). A failed download
@@ -140,28 +195,32 @@ jobs:
       # list, publish leaves out shortlist.json and publishes the rest.
       # The key names the attempt for the same reasons as the readings key above.
       - name: Restore prominence list
+        if: steps.recent.outputs.skip != 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/prominence.json
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: prominence-
       - name: Prominence list
+        if: steps.recent.outputs.skip != 'true'
         continue-on-error: true
         run: ./mcporigin prominence
       - name: Save prominence list
-        if: always() && hashFiles('data/prominence.json') != ''
+        if: always() && steps.recent.outputs.skip != 'true' && hashFiles('data/prominence.json') != ''
         uses: actions/cache/save@v4
         with:
           path: data/prominence.json
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: ./mcporigin publish --out public --commit "$GITHUB_SHA"
+        if: steps.recent.outputs.skip != 'true'
       # What differs from the publication that is live (SPEC.md, Changes). It needs no secret. What it
       # cannot read of that publication it says in the files. The files are not an input of anything
       # after: a failure here does not stop the publication. They are made in data/ (not public, on
       # the same filesystem) and put in place by renames, so a step cut off leaves nothing partial.
       - name: Changes since the live publication
         id: changes
+        if: steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -169,7 +228,7 @@ jobs:
           mv data/changes/v0/changes.json data/changes/v0/changes.atom public/v0/
       # The two renames are two: a failure between them would leave one file in public/.
       - name: No changes files
-        if: steps.changes.outcome != 'success'
+        if: steps.changes.outcome != 'success' && steps.recent.outputs.skip != 'true'
         run: |
           rm -f public/v0/changes.json public/v0/changes.atom
           echo "::error::changes.json and changes.atom were not made; this publication has neither (SPEC.md, Changes)."
@@ -177,16 +236,18 @@ jobs:
       # kept in the repository, so the deployed file is the only copy that lasts: a failure here
       # stops the run before the deploy, and only a 404 starts a new series.
       - run: ./mcporigin history --recovered history/recovered.json
+        if: steps.recent.outputs.skip != 'true'
       # The backfill (SPEC.md, History: backfill). Where the run has the raw key and the archive is on,
       # it is made again from the versions snapshot of the raw archive under this run's rules and
       # overlay, in about a minute, and replaces the committed file; the committed file is the fallback and
       # what a run without the key (a fork, another branch) publishes. This step has the raw bucket's
       # credentials and the key and nothing of the public bucket's, and writes public/v0/history-backfill.json and nothing else of public/.
       - run: cp history/backfill.json public/v0/history-backfill.json
+        if: steps.recent.outputs.skip != 'true'
       - name: Backfill from the snapshot
         id: backfill
         if: >-
-          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true' && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
@@ -206,7 +267,7 @@ jobs:
       # Versions snapshot), in an annotation and in the run's summary, where a green run shows it. A
       # run that is not allowed to rebuild (no key, archive off) says it in the summary too.
       - name: Keep the committed backfill
-        if: steps.backfill.outcome != 'success'
+        if: steps.backfill.outcome != 'success' && steps.recent.outputs.skip != 'true'
         env:
           OUTCOME: ${{ steps.backfill.outcome }}
         run: |
@@ -217,6 +278,7 @@ jobs:
             echo "**Backfill: the committed history/backfill.json is published**: this run has no raw key or the archive is off, so it does not rebuild." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
+        if: steps.recent.outputs.skip != 'true'
         with:
           # By attempt: an artifact's name cannot be used again by a re-run.
           name: history-${{ github.run_attempt }}
@@ -227,7 +289,7 @@ jobs:
       # (SPEC.md, Archive). Off until the repository variable ARCHIVE_ENABLED is "true" (README,
       # Archive); this step then only says so, and has no secrets.
       - name: Archive is off
-        if: vars.ARCHIVE_ENABLED != 'true'
+        if: vars.ARCHIVE_ENABLED != 'true' && steps.recent.outputs.skip != 'true'
         env:
           ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
         run: ./mcporigin archive
@@ -237,7 +299,7 @@ jobs:
       # gets the secrets or writes to the archive. The bucket names are in the program.
       - name: Archive the inputs
         if: >-
-          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true' && steps.recent.outputs.skip != 'true'
         env:
           ARCHIVE_ENABLED: ${{ vars.ARCHIVE_ENABLED }}
           ARCHIVE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -254,7 +316,7 @@ jobs:
       - name: Rejudge the archive
         id: rejudge
         if: >-
-          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true'
+          steps.gate.outputs.key == 'true' && vars.ARCHIVE_ENABLED == 'true' && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 25
         env:
@@ -271,7 +333,7 @@ jobs:
       # accept an archive that lost runs. When the published one cannot be read either, nothing is
       # deployed, and it stays live.
       - name: Keep the published recomputed series
-        if: steps.rejudge.outcome == 'failure'
+        if: steps.rejudge.outcome == 'failure' && steps.recent.outputs.skip != 'true'
         timeout-minutes: 5
         run: |
           echo "::error::history-current.json was not recomputed; the published one is kept (README, Archive)."
@@ -280,25 +342,27 @@ jobs:
       # The deploy directory: the website (site/) and the feed (public/) together. The Function
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
+        if: steps.recent.outputs.skip != 'true'
 
       # Its own step, so that no failure here stops the deploy: without the cache the next run only
       # starts from the readings it has. It says so in its output only when the sealed file was
       # written whole; a file left by the restore is no reason to save.
       - name: Seal readings
         id: seal
-        if: always() && steps.gate.outputs.key == 'true' && hashFiles('data/readings.json') != ''
+        if: always() && steps.recent.outputs.skip != 'true' && steps.gate.outputs.key == 'true' && hashFiles('data/readings.json') != ''
         continue-on-error: true
         env:
           ARCHIVE_RAW_KEY: ${{ secrets.ARCHIVE_RAW_KEY }}
         run: ./mcporigin cache seal
       - name: Save readings
-        if: always() && steps.seal.outputs.sealed == 'true'
+        if: always() && steps.recent.outputs.skip != 'true' && steps.seal.outputs.sealed == 'true'
         uses: actions/cache/save@v4
         with:
           path: data/readings.sealed
           key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
+        if: steps.recent.outputs.skip != 'true'
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -328,6 +392,7 @@ jobs:
       # For a reviewer only: its own step, so that no failure here stops the upload and the deploy.
       # The counts and the first entries; the artifact holds the whole list (overlay/README.md).
       - name: Overlay candidates
+        if: steps.recent.outputs.skip != 'true'
         continue-on-error: true
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -352,6 +417,7 @@ jobs:
 
       # For a reviewer only, as above.
       - name: Shared platform candidates
+        if: steps.recent.outputs.skip != 'true'
         continue-on-error: true
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -366,6 +432,7 @@ jobs:
 
       # For a reviewer only, as above.
       - name: Namespace review
+        if: steps.recent.outputs.skip != 'true'
         continue-on-error: true
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -387,6 +454,7 @@ jobs:
           PY
 
       - uses: actions/upload-artifact@v4
+        if: steps.recent.outputs.skip != 'true'
         with:
           name: data-${{ github.run_attempt }}
           path: |
@@ -403,13 +471,13 @@ jobs:
       # A manifest that cannot be made or handed on does not stop the publication.
       - name: Manifest
         id: manifest
-        if: steps.gate.outputs.key == 'true'
+        if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: ./mcporigin manifest --dir dist
       - name: Hand the manifest to the signing job
         id: upload-manifest
-        if: steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success'
+        if: steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success' && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/upload-artifact@v4
@@ -419,7 +487,7 @@ jobs:
           retention-days: 3
       # Without the manifest: only a signed one reaches the deploy directory again.
       - name: Hand the deploy directory to the deploy job
-        if: steps.gate.outputs.key == 'true'
+        if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ github.run_attempt }}
@@ -434,7 +502,7 @@ jobs:
   # npm, and has no secret: it signs the manifest the build job made, as it gets it.
   sign:
     needs: build
-    if: needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'
+    if: needs.build.outputs.skip != 'true' && needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -489,7 +557,7 @@ jobs:
   deploy:
     needs: [build, sign]
     # Runs when the signing failed or was skipped too, never when the build did.
-    if: "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true'"
+    if: "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true' && needs.build.outputs.skip != 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

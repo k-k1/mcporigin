@@ -1,0 +1,21 @@
+# The Worker that starts the daily run (README, Deploying). Deployed by hand from this directory, not
+# by CI. It has no route and no workers.dev address.
+name = "mcporigin-scheduler"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+# 03:17 UTC, as the fallback `schedule` of .github/workflows/readings.yml. To disable, `crons = []`
+# and deploy: removing the section would leave the deployed trigger in place.
+[triggers]
+crons = ["17 3 * * *"]
+
+# What is dispatched. The token is the secret GITHUB_TOKEN, never here.
+[vars]
+GITHUB_REPOSITORY = "k-k1/mcporigin"
+GITHUB_WORKFLOW = "readings.yml"
+GITHUB_REF = "main"
+
+[observability]
+enabled = true

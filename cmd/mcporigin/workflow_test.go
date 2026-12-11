@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
 	"gopkg.in/yaml.v3"
@@ -314,7 +315,7 @@ func TestWorkflowPublishesTheChanges(t *testing.T) {
 func TestWorkflowRemovesBothChangesFilesAfterAFailure(t *testing.T) {
 	var script string
 	for _, s := range workflowSteps(t) {
-		if s.If == "steps.changes.outcome != 'success'" {
+		if s.If == "steps.changes.outcome != 'success' && "+notSkipped {
 			script = s.Run
 		}
 	}
@@ -418,7 +419,7 @@ func TestWorkflowSignJobRunsNoRepositoryCode(t *testing.T) {
 	if got := stepNames(sign); !slices.Equal(got, want) {
 		t.Fatalf("the sign job's steps are %q", got)
 	}
-	if sign.If != "needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'" || sign.Needs.Value != "build" {
+	if sign.If != "needs.build.outputs.skip != 'true' && needs.build.outputs.key == 'true' && needs.build.outputs.manifest == 'success'" || sign.Needs.Value != "build" {
 		t.Errorf("sign runs when %q after %q", sign.If, sign.Needs.Value)
 	}
 	if len(sign.Env) != 0 {
@@ -508,7 +509,7 @@ func TestWorkflowDeploysWhatWasSigned(t *testing.T) {
 		}
 	}
 	// A failed or skipped signing does not stop the deploy; a failed build does.
-	if deploy.If != "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true'" {
+	if deploy.If != "!cancelled() && needs.build.result == 'success' && needs.build.outputs.key == 'true' && needs.build.outputs.skip != 'true'" {
 		t.Errorf("deploy runs when %q", deploy.If)
 	}
 	var needs []string
@@ -716,6 +717,172 @@ func TestWorkflowChecksTheDeployDirectory(t *testing.T) {
 		}
 		if (err != nil) != signed || string(calls) != want {
 			t.Errorf("signed %v: err %v, calls %q: %s", signed, err, calls, out)
+		}
+	}
+}
+
+// What every step after the guard of the fallback waits for.
+const notSkipped = "steps.recent.outputs.skip != 'true'"
+
+// requires says whether the condition cannot be true without term: it is one of the && operands, and
+// no || outside parentheses gets round it.
+func requires(cond, term string) bool {
+	top := cond
+	for group := regexp.MustCompile(`\([^()]*\)`); group.MatchString(top); {
+		top = group.ReplaceAllString(top, "x")
+	}
+	if strings.Contains(top, "||") {
+		return false
+	}
+	for op := range strings.SplitSeq(top, "&&") {
+		if strings.TrimSpace(op) == term {
+			return true
+		}
+	}
+	return false
+}
+
+// The fallback guard is the first thing the build does, only on `schedule`, and nothing after it runs
+// when it says skip: no reading, no request to the Registry, no cache saved, no archive write, no
+// artifact, no signature and no deploy. A new step has to wait for it too.
+func TestWorkflowSkippedFallbackDoesNothing(t *testing.T) {
+	jobs := readingsJobs(t)
+	build := jobs["build"]
+	guard := build.Steps[0]
+	if guard.ID != "recent" || guard.If != "github.event_name == 'schedule'" {
+		t.Fatalf("the build does not start with the guard of the scheduled run: id %q, if %q", guard.ID, guard.If)
+	}
+	// Nothing of it can end the run red, or let it pass for a skip.
+	if guard.ContinueOnError || guard.TimeoutMinutes == 0 || guard.TimeoutMinutes > 5 || len(guard.Env) != 0 || guard.Uses != "" {
+		t.Errorf("the guard: %+v", guard)
+	}
+	read := false
+	for i, s := range build.Steps[1:] {
+		read = read || strings.Contains(s.Run, "./mcporigin read ")
+		if !requires(s.If, notSkipped) {
+			t.Errorf("step %d (%q) runs in a skipped run: if %q", i+1, stepNames(build)[i+1], s.If)
+		}
+	}
+	if !read {
+		t.Error("no step after the guard takes the readings")
+	}
+	if got := build.Outputs["skip"]; got != "${{ steps.recent.outputs.skip }}" {
+		t.Errorf("output skip is %q", got)
+	}
+	for _, name := range []string{"sign", "deploy"} {
+		if !requires(jobs[name].If, "needs.build.outputs.skip != 'true'") {
+			t.Errorf("job %s runs after a skipped build: if %q", name, jobs[name].If)
+		}
+	}
+}
+
+// The guard's script as GitHub runs it, with a stand-in for curl. It skips only for a publication
+// less than 20 hours old, never fails the run, and does not skip when it cannot tell.
+func TestWorkflowGuardScript(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed")
+	}
+	script := stepNamed(t, readingsJobs(t)["build"], "Skip the fallback when the publication is recent").Run
+	info := func(age time.Duration) string {
+		return `{"schemaVersion":3,"generatedAt":"` + time.Now().UTC().Add(-age).Format(time.RFC3339) + `"}`
+	}
+	for _, c := range []struct {
+		name, body string
+		curlFails  bool
+		skip, warn bool
+	}{
+		{name: "just published", body: info(time.Minute), skip: true},
+		{name: "19 hours old", body: info(19*time.Hour + 59*time.Minute), skip: true},
+		{name: "20 hours old", body: info(20*time.Hour + time.Minute)},
+		{name: "two days old", body: info(48 * time.Hour)},
+		{name: "a clock a little behind", body: info(-5 * time.Minute), skip: true},
+		{name: "far in the future", body: info(-48 * time.Hour), warn: true},
+		{name: "not fetched", curlFails: true, warn: true},
+		{name: "cut off", body: info(time.Minute), curlFails: true, warn: true},
+		{name: "not JSON", body: "<html>", warn: true},
+		{name: "empty", body: "", warn: true},
+		{name: "no generatedAt", body: `{"schemaVersion":3}`, warn: true},
+		{name: "generatedAt is no time", body: `{"generatedAt":"yesterday"}`, warn: true},
+		{name: "generatedAt without a zone", body: `{"generatedAt":"2026-12-10T18:29:04"}`, warn: true},
+		{name: "generatedAt is a number", body: `{"generatedAt":1}`, warn: true},
+		{name: "not an object", body: `[]`, warn: true},
+	} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\nprintf '%s\\n' \"$@\" > calls\nwhile [ \"$1\" != -o ]; do shift; done\ncp body \"$2\"\nexit \"$FAIL\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFiles(t, dir, map[string]string{"body": c.body})
+		fail := "0"
+		if c.curlFails {
+			fail = "22"
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		output, summary := filepath.Join(dir, "output"), filepath.Join(dir, "summary")
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAIL="+fail, "RUNNER_TEMP="+dir,
+			"GITHUB_OUTPUT="+output, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_RUN_ID=12", "GITHUB_RUN_ATTEMPT=3")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Errorf("%s: the run would be red: %v: %s", c.name, err, out)
+			continue
+		}
+		said, _ := os.ReadFile(output)
+		told, _ := os.ReadFile(summary)
+		want := ""
+		if c.skip {
+			want = "skip=true\n"
+		}
+		if string(said) != want || strings.Contains(string(told), "Skipped") != c.skip || strings.Contains(string(out), "::warning::") != c.warn {
+			t.Errorf("%s: output %q, summary %q, log %q", c.name, said, told, out)
+		}
+		calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+		for _, arg := range []string{"--fail", "--max-time", "--retry", "--retry-max-time", "Cache-Control: no-cache", "https://mcporigin.dev/v0/origin.json?run=12-3"} {
+			if !slices.Contains(strings.Split(string(calls), "\n"), arg) {
+				t.Errorf("%s: curl was not given %q: %q", c.name, arg, calls)
+			}
+		}
+	}
+}
+
+// The Cron Trigger's dispatch says so with `trigger`, and is a daily publication as the schedule's
+// is: it observes the Registry DNS keys too (SPEC.md, Registry publisher DNS).
+func TestWorkflowTakesTheCronTriggersDispatch(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/readings.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		On struct {
+			Dispatch struct {
+				Inputs map[string]struct {
+					Type     string  `yaml:"type"`
+					Default  *string `yaml:"default"`
+					Required bool    `yaml:"required"`
+				} `yaml:"inputs"`
+			} `yaml:"workflow_dispatch"`
+		} `yaml:"on"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	in, ok := wf.On.Dispatch.Inputs["trigger"]
+	if !ok || in.Type != "string" || in.Default == nil || *in.Default != "" || in.Required {
+		t.Errorf("the trigger input is %+v (there: %v)", in, ok)
+	}
+	dns := stepNamed(t, readingsJobs(t)["build"], "Observe Registry DNS publishing keys")
+	if !strings.Contains(dns.If, "(github.event_name == 'schedule' || inputs.trigger == 'cron' || inputs.registry_dns)") {
+		t.Errorf("the Cron Trigger's run does not observe the DNS keys: %q", dns.If)
+	}
+}
+
+// The scheduler Worker's tests run where the other JS tests do.
+func TestWorkflowsRunTheSchedulerTests(t *testing.T) {
+	for _, file := range []string{"readings.yml", "tests.yml"} {
+		if !slices.ContainsFunc(stepsOf(t, file), func(s wfStep) bool {
+			return strings.HasPrefix(s.Run, "node --test ") && strings.Contains(s.Run, " scheduler/*.test.mjs")
+		}) {
+			t.Errorf("%s does not run scheduler/*.test.mjs", file)
 		}
 	}
 }

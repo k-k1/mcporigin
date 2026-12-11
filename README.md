@@ -43,6 +43,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`), `manifest` (list the bytes of the feed in `dist/`, which the workflow signs) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
+| [`scheduler/`](scheduler/) | The Cloudflare Worker whose Cron Trigger starts the daily run; deployed by hand (Deploying) |
 | [`.github/workflows/readings.yml`](.github/workflows/readings.yml) | The daily run, in three jobs: build, sign (the only one with the OIDC token; it runs no code of the repository) and deploy; its artifact holds the summary, the review lists, the built feed and the deploy directory, never the raw Registry snapshot or readings (`SPEC.md`, Archive) |
 
 ## The feed
@@ -213,6 +214,44 @@ A run that fails with "this run's row is already published" was a re-run: start 
 A red run whose deploy job succeeded failed to sign: the site is live without a manifest (`SPEC.md`,
 Manifest), and the next run signs again.
 
+**The daily start.** GitHub starts a `schedule` event hours late, or drops it, so the daily run is
+dispatched at 03:17 UTC by the Cron Trigger of a Worker, [`scheduler/`](scheduler/). The workflow's
+own `schedule` stays as a fallback: when the live `v0/origin.json` is less than 20 hours old it ends
+green, with every step after the check skipped (the run's summary says so); when the file cannot be
+read, it runs. A dispatch, by hand or by the Worker, never skips. The Worker is deployed by hand,
+not by CI, and the Pages token gets no Workers permission. Once, by the owner:
+
+1. Create the token the Worker dispatches with: GitHub, Settings, Developer settings, Personal access
+   tokens, **Fine-grained tokens**, Generate new token. Resource owner `k-k1`; Repository access
+   **Only select repositories**: `mcporigin`; Repository permissions **Actions: Read and write** and
+   nothing else (GitHub adds the read-only Metadata permission itself). Choose an expiry and note the
+   date where you will see it.
+2. From a checkout of `main`, signed in to the Cloudflare account that has the `mcporigin` Pages
+   project (the one of `CLOUDFLARE_ACCOUNT_ID`; `npx wrangler@4 login`):
+
+   ```sh
+   cd scheduler && npx wrangler@4 secret put GITHUB_TOKEN && npx wrangler@4 deploy
+   ```
+
+   Paste the token at the prompt, never on the command line or into a file. The first time,
+   `secret put` asks whether to create the Worker `mcporigin-scheduler`: say yes. A new or changed
+   Cron Trigger can take up to 15 minutes to take effect.
+3. After the next 03:17 UTC, check that `gh run list --workflow readings.yml` shows a
+   `workflow_dispatch` run started then, and that the `schedule` run which follows it is skipped.
+
+**Its logs**: the Cloudflare dashboard, Workers & Pages, `mcporigin-scheduler`, Logs (and the Cron
+Triggers' past events under Settings), or `npx wrangler@4 tail mcporigin-scheduler` while waiting
+for the event. A success logs `dispatched readings.yml@main: HTTP 204` (or another 2xx); anything
+else is an error with GitHub's answer, never the token.
+
+**Renewing the token**: before it expires, generate a new one the same way (or Regenerate), run
+`npx wrangler@4 secret put GITHUB_TOKEN` in `scheduler/` (no deploy needed) and delete the old one.
+An expired token shows as `HTTP 401` in the logs; until then the fallback still publishes, late.
+
+**To disable it**, set `crons = []` in `scheduler/wrangler.toml` and `npx wrangler@4 deploy` (deleting
+the `[triggers]` section would keep the deployed trigger), or remove the Worker with
+`npx wrangler@4 delete`; then revoke the token. The fallback `schedule` publishes as before.
+
 **Bumping cosign.** The sign job downloads the binary itself. In `.github/workflows/readings.yml`,
 step "Install cosign", change `version` and `digest` together: the digest is the line of
 `cosign-linux-amd64` in the release's `cosign_checksums.txt`; check it against your own download
@@ -220,7 +259,9 @@ step "Install cosign", change `version` and `digest` together: the digest is the
 the verification instructions allow when the release fixes verification.
 
 The server pages' client-configuration snippets are built by `site/assets/snippets.js`, a pure
-module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. `go test`
+module tested with node's own runner (no dependencies): `node --test tests/js/*.test.mjs`. The
+scheduler Worker's tests are `node --test scheduler/*.test.mjs`; the workflows run both, `go test`
+only the first. `go test`
 runs the same tests when `node` is installed and otherwise skips them, which a plain `go test ./...`
 hides: check with `go test -v -run TestSnippetsJS ./cmd/mcporigin` (a `SKIP` line means the JS tests did
 not run). The daily workflow runs them directly.

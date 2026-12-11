@@ -38,7 +38,8 @@ uses a public TXT record of the form `v=MCPv1; k=…; p=…` to authenticate a p
 namespace. The feed records the presence of a publishing key in DNS, independently of the
 facts and tier of any remote. Registry authentication can also use HTTP.
 
-The scheduled publication, or a manual publication with `registry_dns` enabled, queries TXT at the
+The daily publication (started by the Cron Trigger or by the fallback schedule), or a manual
+publication with `registry_dns` enabled, queries TXT at the
 exact namespace domain D of each eligible server, as an absolute DNS name. Eligible entries are
 active, have a Streamable HTTP remote, and have a
 namespace domain with valid DNS labels under an ICANN TLD. Names under `home.arpa` are excluded.
@@ -560,7 +561,8 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
 - One reading per host at a time, a second between readings of the same host, and at most 20
   remotes of one host per run. A reading is about four requests.
 - One run a day is scheduled. It uses the defaults: at most 12,000 remotes (`--max`) and 20 of one
-  host (`--per-host`). A run started by hand can set another size, and the command's flags can
+  host (`--per-host`). A Cron Trigger starts it, and GitHub's schedule is its fallback: a fallback
+  run that finds a publication less than 20 hours old is skipped and reads nothing. A run started by hand can set another size, and the command's flags can
   change both. The limits are per run, not per day: a manual run or a re-run adds to that day's
   readings of a host.
 - A remote that was never read is due; a read one is due again by class: those of an overlay
