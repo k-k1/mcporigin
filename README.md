@@ -229,7 +229,9 @@ What the fallback does not guarantee:
   `gh workflow run readings.yml --ref main`.
 - **A day can have two runs**, each reading hosts up to the per-run limits: when a fallback starts 20
   hours or more after the last publication and before the Worker's dispatch of that day (GitHub about
-  20 hours late, or the Worker more than half an hour late).
+  20 hours late, or the Worker more than half an hour late); or when, after the Worker's run, the
+  fallback cannot read `origin.json` even with its retries (a passing 503, say) and so runs although
+  the publication is recent.
 - **A waiting run can be cancelled**: the workflow's concurrency group holds one pending run, so while
   a run is in progress, a later one that queues replaces the one waiting, the Worker's included. If
   that day then has no publication, dispatch by hand.

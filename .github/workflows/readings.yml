@@ -103,8 +103,9 @@ jobs:
 
       # The one place that decides whether this run may hold the raw key: the default branch, exactly
       # (an expression's == ignores case, so a branch named Main would pass it), started by the
-      # schedule or by a dispatch (by hand, or the Cron Trigger's). It has no secret. Every step that is given ARCHIVE_RAW_KEY, or the
-      # deploy secrets, runs only when it says true (cmd/mcporigin/workflow_test.go checks that).
+      # schedule or by a dispatch (by hand, or the Cron Trigger's). It has no secret. Every step that
+      # is given ARCHIVE_RAW_KEY, or the deploy secrets, runs only when it says true
+      # (cmd/mcporigin/workflow_test.go checks that).
       - name: Raw key gate
         id: gate
         if: steps.recent.outputs.skip != 'true'
@@ -116,7 +117,7 @@ jobs:
             echo "key=true" >> "$GITHUB_OUTPUT"
           else
             echo "key=false" >> "$GITHUB_OUTPUT"
-            echo "Not the default branch on a schedule or by hand: no raw key, no readings cache is saved."
+            echo "Not the default branch on a schedule or a dispatch: no raw key, no readings cache is saved."
           fi
 
       # The readings are the state: rebuilding them from nothing takes days of daily runs. They hold
