@@ -1,9 +1,10 @@
 name: readings
 
 on:
-  # The fallback only: the daily run is dispatched by the Cron Trigger of scheduler/.
+  # The fallback only: the daily run is dispatched by the Cron Trigger of scheduler/. Half an hour
+  # after it, so that even on time this one comes second, waits for that run and finds it published.
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "47 3 * * *"
   workflow_dispatch:
     inputs:
       max:

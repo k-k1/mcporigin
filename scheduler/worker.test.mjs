@@ -1,5 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import worker, { dispatch } from "./worker.mjs";
 
@@ -29,6 +30,7 @@ test("it dispatches the daily run of main as the cron trigger", async (t) => {
     "User-Agent": "mcporigin-scheduler (+https://mcporigin.dev)",
     "Content-Type": "application/json",
   });
+  assert.equal(init.redirect, "manual");
   assert.ok(init.signal instanceof AbortSignal);
   assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), ["dispatched readings.yml@main: HTTP 204"]);
 });
@@ -44,6 +46,23 @@ test("an answer that is not 2xx is an error, without the token", async (t) => {
     });
   }
   assert.equal(console.log.mock.callCount(), 0);
+});
+
+// Followed, a redirect of the POST could end in a GET that answers 200, which is no dispatch.
+test("a redirect is an error and is not followed", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    if (req.url === "/moved") return res.end("ok");
+    res.writeHead(302, { Location: "/moved" }).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const local = (url, init) => fetch(`http://127.0.0.1:${server.address().port}/dispatches`, init);
+  await assert.rejects(dispatch(env, local), /HTTP 302 /);
+  assert.deepEqual(seen, ["POST /dispatches"]);
+  assert.equal(log.mock.callCount(), 0);
 });
 
 test("a request that cannot be sent is an error, without the token", async () => {

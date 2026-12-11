@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -744,7 +745,9 @@ func requires(cond, term string) bool {
 
 // The fallback guard is the first thing the build does, only on `schedule`, and nothing after it runs
 // when it says skip: no reading, no request to the Registry, no cache saved, no archive write, no
-// artifact, no signature and no deploy. A new step has to wait for it too.
+// artifact, no signature and no deploy. A new step has to wait for it too. Of the other side, that a
+// run which is not skipped does run them, only the readings step (here) and the DNS observation
+// (TestWorkflowTakesTheCronTriggersDispatch) are pinned.
 func TestWorkflowSkippedFallbackDoesNothing(t *testing.T) {
 	jobs := readingsJobs(t)
 	build := jobs["build"]
@@ -758,7 +761,12 @@ func TestWorkflowSkippedFallbackDoesNothing(t *testing.T) {
 	}
 	read := false
 	for i, s := range build.Steps[1:] {
-		read = read || strings.Contains(s.Run, "./mcporigin read ")
+		if strings.Contains(s.Run, "./mcporigin read ") {
+			read = true
+			if s.If != notSkipped {
+				t.Errorf("the readings step waits for more than the guard: %q", s.If)
+			}
+		}
 		if !requires(s.If, notSkipped) {
 			t.Errorf("step %d (%q) runs in a skipped run: if %q", i+1, stepNames(build)[i+1], s.If)
 		}
@@ -871,7 +879,7 @@ func TestWorkflowTakesTheCronTriggersDispatch(t *testing.T) {
 		t.Errorf("the trigger input is %+v (there: %v)", in, ok)
 	}
 	dns := stepNamed(t, readingsJobs(t)["build"], "Observe Registry DNS publishing keys")
-	if !strings.Contains(dns.If, "(github.event_name == 'schedule' || inputs.trigger == 'cron' || inputs.registry_dns)") {
+	if dns.If != "steps.gate.outputs.key == 'true' && (github.event_name == 'schedule' || inputs.trigger == 'cron' || inputs.registry_dns) && "+notSkipped {
 		t.Errorf("the Cron Trigger's run does not observe the DNS keys: %q", dns.If)
 	}
 }
@@ -884,5 +892,30 @@ func TestWorkflowsRunTheSchedulerTests(t *testing.T) {
 		}) {
 			t.Errorf("%s does not run scheduler/*.test.mjs", file)
 		}
+	}
+}
+
+// The Cron Trigger comes first. Were GitHub's schedule on time and first, it would find yesterday's
+// publication over 20 hours old and run, and the Worker's dispatch would then run as well. Not much
+// later either: every hour of it takes one from the delay the 20 hours allow for.
+func TestWorkflowScheduleFollowsTheCronTrigger(t *testing.T) {
+	daily := func(file, pattern string) int {
+		t.Helper()
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(pattern).FindAllStringSubmatch(string(b), -1)
+		if len(m) != 1 {
+			t.Fatalf("%s: %d daily crons", file, len(m))
+		}
+		minute, _ := strconv.Atoi(m[0][1])
+		hour, _ := strconv.Atoi(m[0][2])
+		return 60*hour + minute
+	}
+	worker := daily("../../scheduler/wrangler.toml", `(?m)^crons = \["(\d+) (\d+) \* \* \*"\]$`)
+	fallback := daily("../../.github/workflows/readings.yml", `(?m)^    - cron: "(\d+) (\d+) \* \* \*"$`)
+	if d := fallback - worker; d < 15 || d > 60 {
+		t.Errorf("the fallback is scheduled %d minutes after the Cron Trigger", d)
 	}
 }

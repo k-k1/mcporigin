@@ -6,8 +6,8 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
 
-# 03:17 UTC, as the fallback `schedule` of .github/workflows/readings.yml. To disable, `crons = []`
-# and deploy: removing the section would leave the deployed trigger in place.
+# 03:17 UTC, half an hour before the fallback `schedule` of .github/workflows/readings.yml. To
+# disable, `crons = []` and deploy: removing the section would leave the deployed trigger in place.
 [triggers]
 crons = ["17 3 * * *"]
 

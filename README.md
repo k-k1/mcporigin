@@ -216,10 +216,26 @@ Manifest), and the next run signs again.
 
 **The daily start.** GitHub starts a `schedule` event hours late, or drops it, so the daily run is
 dispatched at 03:17 UTC by the Cron Trigger of a Worker, [`scheduler/`](scheduler/). The workflow's
-own `schedule` stays as a fallback: when the live `v0/origin.json` is less than 20 hours old it ends
-green, with every step after the check skipped (the run's summary says so); when the file cannot be
-read, it runs. A dispatch, by hand or by the Worker, never skips. The Worker is deployed by hand,
-not by CI, and the Pages token gets no Workers permission. Once, by the owner:
+own `schedule`, at 03:47 UTC, stays as a fallback: when the live `v0/origin.json` is less than 20
+hours old it ends green, with every step after the check skipped (the run's summary says so); when
+the file cannot be read, it runs. A dispatch, by hand or by the Worker, never skips.
+
+What the fallback does not guarantee:
+
+- **A day can pass without a publication** while only the fallback starts runs (the Worker not
+  deployed, disabled or its token expired): any publication less than 20 hours old makes it skip.
+  After one of 18:29 UTC, a fallback that starts at 13:00 UTC the next day is skipped. A manual run
+  counts too, one with `max=0` included. To publish then, dispatch by hand:
+  `gh workflow run readings.yml --ref main`.
+- **A day can have two runs**, each reading hosts up to the per-run limits: when a fallback starts 20
+  hours or more after the last publication and before the Worker's dispatch of that day (GitHub about
+  20 hours late, or the Worker more than half an hour late).
+- **A waiting run can be cancelled**: the workflow's concurrency group holds one pending run, so while
+  a run is in progress, a later one that queues replaces the one waiting, the Worker's included. If
+  that day then has no publication, dispatch by hand.
+
+The Worker is deployed by hand, not by CI, and the Pages token gets no Workers permission. Once, by
+the owner:
 
 1. Create the token the Worker dispatches with: GitHub, Settings, Developer settings, Personal access
    tokens, **Fine-grained tokens**, Generate new token. Resource owner `k-k1`; Repository access
@@ -246,11 +262,13 @@ else is an error with GitHub's answer, never the token.
 
 **Renewing the token**: before it expires, generate a new one the same way (or Regenerate), run
 `npx wrangler@4 secret put GITHUB_TOKEN` in `scheduler/` (no deploy needed) and delete the old one.
-An expired token shows as `HTTP 401` in the logs; until then the fallback still publishes, late.
+An expired token shows as `HTTP 401` in the logs; until it is renewed only the fallback starts runs,
+late and under the 20-hour rule above.
 
 **To disable it**, set `crons = []` in `scheduler/wrangler.toml` and `npx wrangler@4 deploy` (deleting
 the `[triggers]` section would keep the deployed trigger), or remove the Worker with
-`npx wrangler@4 delete`; then revoke the token. The fallback `schedule` publishes as before.
+`npx wrangler@4 delete`; then revoke the token. Only the fallback `schedule` is then left, late and
+under the 20-hour rule above.
 
 **Bumping cosign.** The sign job downloads the binary itself. In `.github/workflows/readings.yml`,
 step "Install cosign", change `version` and `digest` together: the digest is the line of

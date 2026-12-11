@@ -10,6 +10,8 @@ export function dispatchRequest(env) {
     url: `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${env.GITHUB_WORKFLOW}/dispatches`,
     init: {
       method: "POST",
+      // A redirect is not followed: it would turn into a GET whose 200 passes for a dispatch.
+      redirect: "manual",
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
