@@ -82,14 +82,14 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write(f"**Skipped**: the live publication is of {at}, less than 20 hours old. This fallback run read nothing and published nothing.\n")
           PY
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.recent.outputs.skip != 'true'
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.recent.outputs.skip != 'true'
         with:
           go-version-file: go.mod
       # The Functions' tests (functions/lookup.test.mjs) run under go test and need Node 22.7+.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.recent.outputs.skip != 'true'
         with:
           node-version: 22
@@ -135,7 +135,7 @@ jobs:
       - name: Restore readings
         id: restore-readings
         if: steps.recent.outputs.skip != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/readings.sealed
           key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
@@ -154,7 +154,7 @@ jobs:
       # was restored but cannot be opened is not a reason to take it: the run starts empty.
       - name: Restore readings of the former cache
         if: steps.open-cache.outputs.key == 'valid' && steps.restore-readings.outputs.cache-matched-key == '' && steps.recent.outputs.skip != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/readings.json
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
@@ -167,7 +167,7 @@ jobs:
         if: steps.recent.outputs.skip != 'true'
       - name: Restore Registry DNS observations
         if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/registry-dns.json
           key: registry-dns-${{ github.run_id }}-${{ github.run_attempt }}
@@ -179,7 +179,7 @@ jobs:
         run: ./mcporigin registry-dns
       - name: Save Registry DNS observations
         if: steps.registry-dns.outcome == 'success' && steps.recent.outputs.skip != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/registry-dns.json
           key: registry-dns-${{ github.run_id }}-${{ github.run_attempt }}
@@ -198,7 +198,7 @@ jobs:
       # The key names the attempt for the same reasons as the readings key above.
       - name: Restore prominence list
         if: steps.recent.outputs.skip != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/prominence.json
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -209,7 +209,7 @@ jobs:
         run: ./mcporigin prominence
       - name: Save prominence list
         if: always() && steps.recent.outputs.skip != 'true' && hashFiles('data/prominence.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/prominence.json
           key: prominence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -279,7 +279,7 @@ jobs:
           else
             echo "**Backfill: the committed history/backfill.json is published**: this run has no raw key or the archive is off, so it does not rebuild." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.recent.outputs.skip != 'true'
         with:
           # By attempt: an artifact's name cannot be used again by a re-run.
@@ -358,7 +358,7 @@ jobs:
         run: ./mcporigin cache seal
       - name: Save readings
         if: always() && steps.recent.outputs.skip != 'true' && steps.seal.outputs.sealed == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/readings.sealed
           key: sealed-readings-${{ github.run_id }}-${{ github.run_attempt }}
@@ -455,7 +455,7 @@ jobs:
           print("\n</details>")
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.recent.outputs.skip != 'true'
         with:
           name: data-${{ github.run_attempt }}
@@ -482,7 +482,7 @@ jobs:
         if: steps.gate.outputs.key == 'true' && steps.manifest.outcome == 'success' && steps.recent.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: manifest-${{ github.run_attempt }}
           path: dist/v0/manifest.json
@@ -490,7 +490,7 @@ jobs:
       # Without the manifest: only a signed one reaches the deploy directory again.
       - name: Hand the deploy directory to the deploy job
         if: steps.gate.outputs.key == 'true' && steps.recent.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-${{ github.run_attempt }}
           path: |
@@ -547,7 +547,7 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             signed/manifest.json
       - name: Hand the signed pair to the deploy job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signed-${{ github.run_attempt }}
           path: |
@@ -564,11 +564,11 @@ jobs:
     timeout-minutes: 30
     steps:
       # The Functions, the recovered rows and the program that checks the series.
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
