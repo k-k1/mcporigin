@@ -38,7 +38,8 @@ uses a public TXT record of the form `v=MCPv1; k=…; p=…` to authenticate a p
 namespace. The feed records the presence of a publishing key in DNS, independently of the
 facts and tier of any remote. Registry authentication can also use HTTP.
 
-The scheduled publication, or a manual publication with `registry_dns` enabled, queries TXT at the
+The daily publication (started by the Cron Trigger or by the fallback schedule), or a manual
+publication with `registry_dns` enabled, queries TXT at the
 exact namespace domain D of each eligible server, as an absolute DNS name. Eligible entries are
 active, have a Streamable HTTP remote, and have a
 namespace domain with valid DNS labels under an ICANN TLD. Names under `home.arpa` are excluded.
@@ -560,9 +561,10 @@ long as the Registry lists the URL, but is not renewed once no entry gets the UR
 - One reading per host at a time, a second between readings of the same host, and at most 20
   remotes of one host per run. A reading is about four requests.
 - One run a day is scheduled. It uses the defaults: at most 12,000 remotes (`--max`) and 20 of one
-  host (`--per-host`). A run started by hand can set another size, and the command's flags can
-  change both. The limits are per run, not per day: a manual run or a re-run adds to that day's
-  readings of a host.
+  host (`--per-host`). A Cron Trigger starts it, and GitHub's schedule is its fallback: a fallback
+  run that finds a publication less than 20 hours old is skipped and reads nothing. A run started
+  by hand can set another size, and the command's flags can change both. The limits are per run, not
+  per day: a manual run or a re-run adds to that day's readings of a host.
 - A remote that was never read is due; a read one is due again by class: those of an overlay
   organisation daily, first-party candidates (N and H pass and the host is not a platform account)
   weekly, the rest monthly. The schedule looks at the host only: a path account (Definitions) is
@@ -1547,8 +1549,8 @@ public, and so are its workflow artifacts (anyone signed in can download them) a
   `history.json`) or what is derived from it after Redaction (`summary.json`, the candidate and
   review lists). A test of the workflow fails when an artifact path names a raw file.
 - The cache of the readings is saved only by a run that has the key, which is a run of the default
-  branch (compared exactly, by a step that has no secret) started on a schedule or by hand, and
-  only after its own seal succeeded: a file the restore left is not saved again. A run without the
+  branch (compared exactly, by a step that has no secret) started by `schedule` or
+  `workflow_dispatch` (by hand or by the Cron Trigger), and only after its own seal succeeded: a file the restore left is not saved again. A run without the
   key (a fork's, another branch's, a branch whose name differs only in case) saves none. An entry
   that cannot be opened (not encrypted, another key, damaged) is reported and not used, and the
   run starts with no readings: they are taken again on the schedule of Readings, with the same
