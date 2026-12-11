@@ -130,8 +130,12 @@ header.site {
   padding-top: 0.75rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border);
 }
 header.site nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-inline-start: auto; }
+/* The theme control and the repository link. The control stays hidden without theme.js, and the
+ * link then stands alone. */
+.header-tools { display: flex; align-items: center; gap: 0.5rem; }
 .theme-control { display: flex; align-items: center; gap: 0.45rem; font-weight: 500; }
 .theme-control select { padding-block: 0.15rem; min-height: 2.25rem; }
+.repo-link { display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; color: var(--fg); }
 header.site nav a[aria-current="page"] { color: var(--fg); font-weight: 600; text-decoration: none; }
 .brand { font-weight: 700; font-size: 1.15rem; color: var(--fg); text-decoration: none; letter-spacing: -0.01em; }
 footer.site { margin-top: 3rem; padding-bottom: 2rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
@@ -331,11 +335,18 @@ details.why h4 { font-size: 0.88rem; margin: 0.5rem 0 0; }
 }
 code.nowrap, code .nowrap { white-space: nowrap; }
 
+/* The narrowest phones: the select alone, still named by its label. */
+@media (max-width: 22rem) {
+  header.site { column-gap: 0.5rem; }
+  .theme-label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
 /* Narrow screens: the facts table becomes stacked rows so no value needs sideways scrolling. */
 @media (max-width: 40rem) {
   h1 { font-size: 1.45rem; }
-  header.site nav { flex-basis: 100%; margin-inline-start: 0; gap: 0.35rem 0.75rem; font-size: 0.875rem; }
-  .theme-control { margin-inline-start: auto; }
+  header.site nav { gap: 0.35rem 0.75rem; font-size: 0.875rem; }
   .catalog-intro, .advanced-filters, .publisher-description { grid-template-columns: minmax(0, 1fr); }
   .publisher-description .excerpt { -webkit-line-clamp: 3; }
   .props div { grid-template-columns: 1fr; gap: 0; }
@@ -421,6 +432,14 @@ code.nowrap, code .nowrap { white-space: nowrap; }
 
 /* The language switch (last link of the header's nav) and the suggestion banner above the header. */
 header.site nav a.lang-switch { padding-left: 1rem; border-left: 1px solid var(--border); }
+/* Where the header does not fit one row, it takes two: the brand and the tools, then the nav.
+ * The document has the one-row order, so here the keyboard reaches the nav before the tools above
+ * it. The switch has no separator: where the nav wraps, it would stand alone at a line's start. */
+@media (max-width: 60rem) {
+  header.site nav { order: 1; flex-basis: 100%; }
+  .header-tools { margin-inline-start: auto; }
+  header.site nav a.lang-switch { padding-left: 0; border-left: 0; }
+}
 .lang-banner {
   display: flex; align-items: center; justify-content: center; gap: 0.75rem;
   background: var(--notice-bg); border-bottom: 1px solid var(--notice-border); padding: 0.4rem 1rem;
