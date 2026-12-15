@@ -137,10 +137,10 @@ export function summaryOf(lang, name, server) {
   ].join("");
 }
 
-// The static page says noindex, so that nothing it stands in for gets listed; its title, robots
-// tag, alternates and "Loading…" give way to the server's. The language switch keeps the name, for
-// a reader without scripts. The replacements are functions, so that "$&" in a publisher's text
-// stays text.
+// The static page says noindex, so that nothing it stands in for gets listed; in an answer about a
+// name, its title, robots tag, alternates and "Loading…" give way to the server's, or to "Not
+// found". The language switch keeps the name, for a reader without scripts. The replacements are
+// functions, so that "$&" in a publisher's text stays text.
 function render(template, { title, tags, body, query = "" }) {
   const marks = [/<title>[^<]*<\/title>/, /<\/head>/, /(<div id="server"[^>]*>)\s*<p class="status">[^<]*<\/p>/];
   if (!marks.every((m) => m.test(template))) throw new Error("the page lacks a place for the tags");
@@ -161,9 +161,31 @@ async function passThrough(context) {
   return copy;
 }
 
-/** serverPage answers /server/?name= (and /ja/server/). Anything it cannot answer, a request
- * without a name or a shard that cannot be read, gets the static page, which says noindex; a name
- * the publication does not have gets the page with 404 and noindex. */
+// The answer when a name is asked for and its page cannot be made. The server may be a listed one,
+// so this must not say noindex, as the static page does: a 503 has a crawler come back later.
+const RETRY_AFTER = "300"; // seconds
+
+function unavailable(lang, method) {
+  const t = CATALOGUES[lang].server;
+  const html = [
+    "<!doctype html>",
+    `<html lang="${lang}">`,
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escape(t.unavailableTitle)}</title>`,
+    `<p>${escape(t.unavailable)}</p>`,
+    "",
+  ].join("\n");
+  return new Response(method === "HEAD" ? null : html, {
+    status: 503,
+    headers: { ...PAGE_HEADERS, "Cache-Control": "no-store", "Retry-After": RETRY_AFTER },
+  });
+}
+
+/** serverPage answers /server/?name= (and /ja/server/). A request without a name, for another path
+ * or with another method than GET or HEAD gets the static page, which says noindex; a name the
+ * publication does not have gets the page with 404 and noindex; a name whose head shard or page
+ * template cannot be read gets 503, to be asked again. */
 export async function serverPage(context, lang) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -191,7 +213,7 @@ export async function serverPage(context, lang) {
     }
   } catch (e) {
     console.error(`server page: ${e.message}`);
-    return passThrough(context);
+    return unavailable(lang, request.method);
   }
   return new Response(request.method === "HEAD" ? null : body, { status, headers: PAGE_HEADERS });
 }

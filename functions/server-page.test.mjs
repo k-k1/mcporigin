@@ -141,7 +141,31 @@ test("a name the publication does not have is a 404 that is not indexed", option
 // The head shards answered with something else than they hold.
 const shards = (answer) => ({ ASSETS: { fetch: async (req) => (req.url.includes("server-head") ? answer() : env.ASSETS.fetch(req)) } });
 
-test("without a name, or without a readable shard, the page is the static one, which is noindex", options, async () => {
+test("without a name the page is the static one, which is noindex", options, async () => {
+  for (const path of ["/server/", "/ja/server/"]) {
+    const plain = await asset(path).then((r) => r.text());
+    assert.match(plain, /<meta name="robots" content="noindex"\/?>/);
+    assert.ok(plain.includes('class="status"'));
+    for (const query of ["", "?name="]) {
+      const { res, html } = await get(`${path}${query}`);
+      assert.equal(res.status, 200, query);
+      assert.equal(html, plain, query);
+    }
+  }
+});
+
+const assertUnavailable = (res, html, what) => {
+  assert.equal(res.status, 503, what);
+  assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8", what);
+  assert.equal(res.headers.get("Cache-Control"), "no-store", what);
+  assert.equal(res.headers.get("Retry-After"), "300", what);
+  assert.equal(res.headers.get("X-Robots-Tag"), null, what);
+  assert.ok(!html.includes("robots") && !html.includes("noindex"), what);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(res.headers.get(k), v, `${what}: ${k}`);
+};
+
+test("a name whose shard or page template cannot be read is a 503 to ask again", options, async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
   const entry = { r: [{ tier: "warning", facts: {}, n: 1 }] };
   const json = (doc) => () => Response.json(doc);
   const holding = (value) => json({ servers: { "com.notion/mcp": value } });
@@ -158,17 +182,25 @@ test("without a name, or without a readable shard, the page is the static one, w
     holding({ r: [null] }),
     holding({ r: [{ tier: "warning", n: 1 }] }),
   ];
-  for (const path of ["/server/", "/ja/server/"]) {
-    const plain = await asset(path).then((r) => r.text());
-    assert.match(plain, /<meta name="robots" content="noindex"\/?>/);
-    assert.ok(plain.includes('class="status"'));
-    assert.equal((await get(path)).html, plain);
-    for (const [at, answer] of broken.entries()) {
-      const { res, html } = await get(`${path}?name=com.notion%2Fmcp`, { assets: shards(answer) });
-      assert.equal(res.status, 200, `broken shard ${at}`);
-      assert.equal(html, plain, `broken shard ${at}`);
+  // The page template answered with something else than it is, the shards as they are.
+  const template = (answer) => ({ ASSETS: { fetch: async (req) => (req.url.includes("server-head") ? env.ASSETS.fetch(req) : answer()) } });
+  const unreadable = [
+    ...broken.map((answer) => shards(answer)),
+    shards(() => Promise.reject(new Error("asset error"))),
+    template(() => new Response("oops", { status: 500 })),
+    template(() => new Response("<html></html>")),
+  ];
+  for (const [path, lang, words] of [["/server/", "en", "temporarily unavailable"], ["/ja/server/", "ja", "一時的に表示できません"]]) {
+    for (const [at, assets] of unreadable.entries()) {
+      const { res, html } = await get(`${path}?name=com.notion%2Fmcp`, { assets });
+      assertUnavailable(res, html, `${lang} ${at}`);
+      assert.ok(html.includes(`<html lang="${lang}">`) && html.includes(words), `${lang} ${at}`);
     }
+    const { res, html } = await get(`${path}?name=com.notion%2Fmcp`, { method: "HEAD", assets: unreadable[0] });
+    assertUnavailable(res, html, `${lang} HEAD`);
+    assert.equal(html, "");
   }
+  assert.equal(logged.mock.callCount(), 2 * (unreadable.length + 1));
   const sound = await get("/server/?name=com.notion%2Fmcp", { assets: shards(holding(entry)) });
   assert.match(titleOf(sound.html), / — warning · mcporigin$/);
   const head = await get("/server/?name=com.notion%2Fmcp", { method: "HEAD" });

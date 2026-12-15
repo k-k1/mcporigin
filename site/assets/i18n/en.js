@@ -224,6 +224,8 @@ export default {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "Not found · mcporigin",
     notFoundHeading: "Server not found",
+    unavailableTitle: "Temporarily unavailable · mcporigin",
+    unavailable: "This server's page is temporarily unavailable. Try again in a few minutes.",
     backToCatalog: "Back to the catalog",
     needName: (example) => `Give a server's name, as in ${example}.`,
     couldNotLoad: (message) => `Could not load the server: ${message}`,

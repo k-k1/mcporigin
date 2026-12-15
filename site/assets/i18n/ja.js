@@ -216,6 +216,8 @@ export default {
     title: (name) => `${name} · mcporigin`,
     notFoundTitle: "見つかりません · mcporigin",
     notFoundHeading: "サーバーが見つかりません",
+    unavailableTitle: "一時的に表示できません · mcporigin",
+    unavailable: "このサーバーのページは一時的に表示できません。数分後にもう一度お試しください。",
     backToCatalog: "カタログに戻る",
     needName: (example) => `サーバー名を指定してください（例: ${example}）。`,
     couldNotLoad: (message) => `サーバーを読み込めませんでした: ${message}`,
