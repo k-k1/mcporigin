@@ -147,10 +147,12 @@ short summary of the classification, which the page's script replaces. The publi
 in the tags only when every judged remote is first-party. Only the servers of the shortlist
 ("Well-known") are indexable; in a publication without a shortlist, the active servers first-party
 relative to an organisation are. Every other server page says `noindex` and keeps its preview tags,
-and a name the publication does not have answers 404 with `noindex`. Without a name, with a shard
-that cannot be read, or over the host's daily Function limit (the project fails open), the static
-page is served as it is. It says `noindex` itself, since it cannot tell which server is asked for:
-a listed server crawled in that state reads as `noindex` until it is crawled again.
+and a name the publication does not have answers 404 with `noindex`. With a name whose shard or page
+template cannot be read, the answer is 503 with `Retry-After` and no robots tag, so that a listed
+server is not dropped from a search index for it. Without a name, or over the host's daily Function
+limit (the project fails open), the static page is served as it is. It says `noindex` itself, since
+it cannot tell which server is asked for: a listed server crawled over the limit reads as `noindex`
+until it is crawled again.
 
 Search engines: every static page but the server pages names itself in its own language as
 `rel="canonical"` (one file serves every `?name=`, so a static canonical would call every server
