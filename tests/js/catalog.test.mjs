@@ -67,12 +67,13 @@ function page() {
 }
 
 const NAME = "com.notion/mcp";
+const NOTABLE = { notableParts: [{ path: "/v0/notable/0.json", servers: 1, remotes: 1, bytes: 1 }] };
 function publication(at, url) {
   const remote = { index: 0, url, tier: "first-party", relativeTo: { organisation: "notion", name: "Notion" }, facts: {} };
   const info = { generatedAt: at, servers: 1, remotes: 1 };
   return {
-    "/v0/origin.json": { ...info, catalog: [{ path: "/v0/catalog/0.json", bytes: 1 }], shortlist: { path: "/v0/shortlist.json" } },
-    "/v0/notable.json": { info, servers: [{ name: NAME, status: "active", remotes: [remote] }] },
+    "/v0/origin.json": { ...info, catalog: [{ path: "/v0/catalog/0.json", servers: 1, bytes: 1 }], ...NOTABLE, shortlist: { path: "/v0/shortlist.json" } },
+    "/v0/notable/0.json": { info, servers: [{ name: NAME, status: "active", remotes: [remote] }] },
     "/v0/catalog/0.json": { info, servers: [{ name: NAME, status: "active", remotes: [remote] }] },
     "/v0/shortlist.json": { info, servers: [{ name: NAME, remotes: [{ ...remote, listedBy: { organisation: "notion" } }] }] },
   };
@@ -120,13 +121,13 @@ test("the Cloudflare card previews three endpoints and a child search links to t
   const el = page();
   const hostState = host();
   const name = "com.cloudflare.mcp/mcp";
-  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 4 };
+  const info = { generatedAt: A["/v0/notable/0.json"].info.generatedAt, servers: 1, remotes: 4 };
   const remotes = ["docs", "containers", "browser", "casb"].map((id, index) => ({
     index, url: `https://${id}.mcp.cloudflare.com/mcp`, tier: "first-party",
   }));
   hostState.files = {
-    "/v0/origin.json": info,
-    "/v0/notable.json": { info, servers: [{ name, status: "active", remotes }] },
+    "/v0/origin.json": { ...info, ...NOTABLE },
+    "/v0/notable/0.json": { info, servers: [{ name, status: "active", remotes }] },
   };
   await import("../../site/assets/catalog.js?multi");
   await settle();
@@ -149,11 +150,11 @@ test("the Cloudflare card previews three endpoints and a child search links to t
 test("a catalog card with one published match links to its actual endpoint index", async () => {
   const el = page();
   const hostState = host();
-  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const info = { generatedAt: A["/v0/notable/0.json"].info.generatedAt, servers: 1, remotes: 3 };
   const remote = { index: 2, tier: "warning", url: "https://example.com/third/mcp" };
   hostState.files = {
-    "/v0/origin.json": info,
-    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes: [remote] }] },
+    "/v0/origin.json": { ...info, ...NOTABLE },
+    "/v0/notable/0.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes: [remote] }] },
   };
   await import("../../site/assets/catalog.js?single-listed-remote");
   await settle();
@@ -172,15 +173,15 @@ test("a catalog card with one published match links to its actual endpoint index
 test("the rendered labels for duplicate and unavailable endpoints are searchable", async () => {
   const el = page();
   const hostState = host();
-  const info = { generatedAt: A["/v0/notable.json"].info.generatedAt, servers: 1, remotes: 3 };
+  const info = { generatedAt: A["/v0/notable/0.json"].info.generatedAt, servers: 1, remotes: 3 };
   const remotes = [
     { index: 1, url: "https://example.com/same?token=…", tier: "warning" },
     { index: 2, url: "…", tier: "warning" },
     { index: 3, url: "https://example.com/same?token=…", tier: "warning" },
   ];
   hostState.files = {
-    "/v0/origin.json": info,
-    "/v0/notable.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes }] },
+    "/v0/origin.json": { ...info, ...NOTABLE },
+    "/v0/notable/0.json": { info, servers: [{ name: "com.example/mcp", status: "active", remotes }] },
   };
   await import("../../site/assets/catalog.js?find-labels");
   await settle();
@@ -201,7 +202,7 @@ test("while the new shortlist is awaited, a redraw shows the old publication alo
   server.held.set("/v0/shortlist.json", null);
   el("load-all").listeners.click();
   await settle();
-  assert.ok(server.asked.includes("/v0/notable.json"), "the new notable.json has arrived");
+  assert.ok(server.asked.includes("/v0/notable/0.json"), "the new notable list has arrived");
   el("auth").listeners.change(); // any filter redraws
   assert.ok(results().includes("https://a.notion.com/mcp"));
   assert.ok(!results().includes("https://b.notion.com/mcp"), "no remote of B under A's list and reasons");
@@ -242,15 +243,15 @@ async function searchAll(instance, files) {
 
 test("a notable entry that is not the catalog's remote is not drawn in its place", async () => {
   const other = publication(B["/v0/origin.json"].generatedAt, "https://c.notion.com/mcp");
-  const { el, results } = await searchAll("mismatch", { ...B, "/v0/notable.json": other["/v0/notable.json"] });
+  const { el, results } = await searchAll("mismatch", { ...B, "/v0/notable/0.json": other["/v0/notable/0.json"] });
   el("views").buttons[0].listeners.click();
   assert.ok(results().includes("https://b.notion.com/mcp") && results().includes("Listed because: Notion"));
   assert.ok(!results().includes("https://c.notion.com/mcp"));
 });
 
-test("a broken notable.json leaves every server reachable", async () => {
-  const broken = { info: B["/v0/notable.json"].info, servers: [{ name: NAME }] };
-  const { el, results } = await searchAll("broken", { ...B, "/v0/notable.json": broken });
+test("a broken notable list leaves every server reachable", async () => {
+  const broken = { info: B["/v0/notable/0.json"].info, servers: [{ name: NAME }] };
+  const { el, results } = await searchAll("broken", { ...B, "/v0/notable/0.json": broken });
   assert.equal(el("load-all").hidden, true, el("all-note").textContent);
   assert.ok(results().includes("https://b.notion.com/mcp"));
 });
@@ -260,7 +261,7 @@ test("cards show the title fallback and the publisher's excerpt as text", async 
   const server = host();
   const files = publication(A["/v0/origin.json"].generatedAt, "https://a.notion.com/mcp");
   const description = "Search, read and update your <workspace>.";
-  files["/v0/notable.json"].servers[0].descriptionExcerpt = description;
+  files["/v0/notable/0.json"].servers[0].descriptionExcerpt = description;
   server.files = files;
   await import("../../site/assets/catalog.js?description");
   await settle();
@@ -283,7 +284,7 @@ test("a search during loading keeps the status and takes effect once data arrive
   const el = page();
   el("notable-note").hidden = true;
   const server = host();
-  server.held.set("/v0/notable.json", null);
+  server.held.set("/v0/notable/0.json", null);
   await import("../../site/assets/catalog.js?loading");
   await settle();
 
@@ -292,10 +293,58 @@ test("a search during loading keeps the status and takes effect once data arrive
   assert.equal(el("status").textContent, "Loading notable servers…");
   assert.equal(el("notable-note").hidden, true);
 
-  server.held.get("/v0/notable.json")();
+  server.held.get("/v0/notable/0.json")();
   await settle();
   assert.match(el("status").textContent, /0 servers/);
   assert.equal(el("results").children.length, 0, "the search entered during loading is respected");
+});
+
+// Two parts of one server each. `second` is what the second part's file holds.
+function twoParts(at, second) {
+  const files = publication(at, "https://a.notion.com/mcp");
+  const part = (path) => ({ path, servers: 1, remotes: 1, bytes: 1 });
+  files["/v0/origin.json"].notableParts = [part("/v0/notable/0.json"), part("/v0/notable/1.json")];
+  files["/v0/notable/1.json"] = second;
+  return files;
+}
+const AT = A["/v0/origin.json"].generatedAt;
+const other = (at) => ({ info: { generatedAt: at }, servers: [{ name: "com.example/two", status: "active", remotes: [{ index: 0, url: "https://two.example.com/mcp", tier: "warning" }] }] });
+
+test("the notable list is every part origin.json lists", async () => {
+  const el = page();
+  const server = host();
+  server.files = twoParts(AT, other(AT));
+  await import("../../site/assets/catalog.js?two-parts");
+  await settle();
+  el("views").buttons[2].listeners.click();
+  assert.match(el("results").textContent, /a\.notion\.com.*two\.example\.com/s);
+  assert.equal(server.asked.filter((p) => p === "/v0/origin.json").length, 1);
+});
+
+test("parts of two publications are never shown together: the list is read again", async () => {
+  const el = page();
+  const server = host();
+  server.files = twoParts(AT, other("2026-12-05T00:00:00Z"));
+  const fetchFile = globalThis.fetch;
+  globalThis.fetch = (path, init) => {
+    if (path === "/v0/origin.json" && init?.cache === "reload") server.files = twoParts(AT, other(AT));
+    return fetchFile(path, init);
+  };
+  await import("../../site/assets/catalog.js?mixed-parts");
+  await settle();
+  el("views").buttons[2].listeners.click();
+  assert.match(el("results").textContent, /a\.notion\.com.*two\.example\.com/s);
+});
+
+test("a list that stays short of what origin.json says is not shown as whole", async () => {
+  const el = page();
+  const server = host();
+  server.files = twoParts(AT, { info: { generatedAt: AT }, servers: [] });
+  await import("../../site/assets/catalog.js?short-part");
+  await settle();
+  assert.match(el("status").textContent, /Could not load the catalog: .*holds 0 servers, not 1/);
+  assert.equal(el("results").children.length, 0);
+  assert.equal(el("load-all").disabled, false);
 });
 
 test("a search after notable fails leaves the error and full catalog recovery available", async () => {
@@ -303,7 +352,7 @@ test("a search after notable fails leaves the error and full catalog recovery av
   el("notable-note").hidden = true;
   host();
   const fetchFile = globalThis.fetch;
-  globalThis.fetch = (path, ...args) => path === "/v0/notable.json"
+  globalThis.fetch = (path, ...args) => path === "/v0/notable/0.json"
     ? Promise.resolve({ ok: false, status: 503 })
     : fetchFile(path, ...args);
   await import("../../site/assets/catalog.js?notable-error");

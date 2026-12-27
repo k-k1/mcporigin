@@ -126,7 +126,7 @@ func TestShortlistPublished(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, ShortlistFile))), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Info.GeneratedAt != info.GeneratedAt || got.Info.Shortlist != nil || got.Info.Notable != nil || got.Info.DeletedOmitted != nil {
+	if got.Info.GeneratedAt != info.GeneratedAt || got.Info.Shortlist != nil || got.Info.NotableParts != nil || got.Info.DeletedOmitted != nil {
 		t.Errorf("shortlist info %+v", got.Info)
 	}
 
@@ -134,7 +134,7 @@ func TestShortlistPublished(t *testing.T) {
 	const sized = `"shortlist":{"path":"/v0/shortlist.json","servers":0,"remotes":0,"bytes":1},`
 	for _, c := range []struct{ rel, def string }{
 		{ShortlistFile, "shortlist"},
-		{NotableFile, "notable"},
+		{notablePart0, "notable"},
 		{ByNameDir + "/00.json", "shard"},
 	} {
 		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(c.rel)))

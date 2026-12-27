@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -187,7 +188,7 @@ func TestNoSecretPublished(t *testing.T) {
 		t.Errorf("reading error %+v", e)
 	}
 	// The issuer with a redacted path still decides R by its host, and is published redacted in
-	// auth and in the fact (a page has the fact's values; notable.json has its result and auth).
+	// auth and in the fact (a page has the fact's values; the notable list has its result and auth).
 	if r := pageServer(t, dir, "com.pathleak/mcp").Meta.Origin.Remotes[0]; r.Facts.R.Issuer != "https://auth.pathleak.com/…" || r.Facts.R.Result != "pass" {
 		t.Errorf("pathleak R %+v", r.Facts.R)
 	}
@@ -207,7 +208,7 @@ func TestNoSecretPublished(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("com.pathleak/mcp is not in notable.json")
+		t.Error("com.pathleak/mcp is not in the notable list")
 	}
 }
 
@@ -407,11 +408,11 @@ func TestSchema(t *testing.T) {
 	if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(withCatalog)); schema("publication").Validate(inst) == nil {
 		t.Error("publication accepts origin.json without catalog")
 	}
-	// A part or notable.json with a catalog list in its info is refused.
+	// A part with a catalog list in its info is refused.
 	const list = `"catalog":[{"path":"/v0/catalog/0.json","servers":0,"bytes":1}],`
 	for _, c := range []struct{ rel, def, key string }{
 		{"v0/catalog/0.json", "dump", `"info":{`},
-		{NotableFile, "notable", `"info":{`},
+		{notablePart0, "notable", `"info":{`},
 		{PagesDir + "/0.json", "page", `"dev.mcporigin/origin":{`},
 		{ByNameDir + "/00.json", "shard", `"info":{`},
 	} {
@@ -427,7 +428,7 @@ func TestSchema(t *testing.T) {
 			t.Errorf("%s accepts a catalog list in its info", rel)
 		}
 	}
-	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
+	validateFile(t, schema("notable"), filepath.Join(dir, notablePart0))
 	shards, _ := filepath.Glob(filepath.Join(dir, ByNameDir, "*.json"))
 	if len(shards) != 256 {
 		t.Errorf("%d shards", len(shards))
@@ -442,32 +443,40 @@ func TestSchema(t *testing.T) {
 	for _, p := range byURL {
 		validateFile(t, schema("byUrlShard"), p)
 	}
-	// origin.json sizes notable.json, and no other file may say so (a stale size elsewhere would
-	// outlive the file it describes).
+	// Only origin.json lists the notable list's parts (or, before spec 0.25-draft, sized its one file):
+	// a figure elsewhere would outlive the file it describes.
 	const sized = `"notable":{"path":"/v0/notable.json","servers":0,"remotes":0,"bytes":1},`
+	const listed = `"notableParts":[{"path":"/v0/notable/0.json","servers":0,"remotes":0,"bytes":1}],`
 	for _, c := range []struct{ rel, def, key string }{
 		{"v0/catalog/0.json", "dump", `"info":{`},
-		{NotableFile, "notable", `"info":{`},
+		{notablePart0, "notable", `"info":{`},
 		{PagesDir + "/0.json", "page", `"dev.mcporigin/origin":{`},
 		{ByNameDir + "/00.json", "shard", `"info":{`},
 		{ByURLDir + "/00.json", "byUrlShard", `"info":{`},
 	} {
 		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(c.rel)))
 		i := strings.LastIndex(b, c.key)
-		b = b[:i+len(c.key)] + sized + b[i+len(c.key):]
-		if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(b)); schema(c.def).Validate(inst) == nil {
-			t.Errorf("%s accepts a notable size in its info", c.rel)
+		for _, field := range []string{sized, listed} {
+			b := b[:i+len(c.key)] + field + b[i+len(c.key):]
+			if inst, _ := jsonschema.UnmarshalJSON(strings.NewReader(b)); schema(c.def).Validate(inst) == nil {
+				t.Errorf("%s accepts %s in its info", c.rel, field)
+			}
 		}
 	}
-	// An origin.json of the same schemaVersion from before notable existed is still valid.
+	// An origin.json of the same schemaVersion from before the parts, or before any size, is still valid.
 	var old map[string]any
 	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &old); err != nil {
 		t.Fatal(err)
 	}
-	delete(old, "notable")
-	ob, _ := json.Marshal(old)
-	if inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(ob)); schema("publication").Validate(inst) != nil {
-		t.Error("publication refuses an origin.json without notable")
+	delete(old, "notableParts")
+	for _, notable := range []any{nil, map[string]any{"path": "/v0/notable.json", "servers": 0, "remotes": 0, "bytes": 1}} {
+		if notable != nil {
+			old["notable"] = notable
+		}
+		ob, _ := json.Marshal(old)
+		if inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(ob)); schema("publication").Validate(inst) != nil {
+			t.Errorf("publication refuses an earlier origin.json with notable %v", notable)
+		}
 	}
 
 	// The root is the origin object of one server.
@@ -687,7 +696,7 @@ func TestShards(t *testing.T) {
 
 func TestNotable(t *testing.T) {
 	dir := publish(t, 12, 5)
-	b, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	b, err := os.ReadFile(filepath.Join(dir, notablePart0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +717,7 @@ func TestNotable(t *testing.T) {
 	for _, s := range nd.Servers {
 		for _, r := range s.Remotes {
 			if r.Tier == judge.TierUnconfirmed {
-				t.Errorf("%s: unconfirmed remote %d in notable.json", s.Name, r.Index)
+				t.Errorf("%s: unconfirmed remote %d in the notable list", s.Name, r.Index)
 			}
 			got[s.Name]++
 		}
@@ -717,12 +726,12 @@ func TestNotable(t *testing.T) {
 		t.Errorf("notable %v, want %v", got, want)
 	}
 	if got["com.notion/mcp"] != 1 {
-		t.Errorf("notion's first-party remote missing from notable.json")
+		t.Errorf("notion's first-party remote missing from the notable list")
 	}
-	// A deleted entry is a warning everywhere, but left out of notable.json and counted.
+	// A deleted entry is a warning everywhere, but left out of the notable list and counted.
 	const deleted = "com.example003/x"
 	if got[deleted] != 0 {
-		t.Errorf("deleted %s is in notable.json", deleted)
+		t.Errorf("deleted %s is in the notable list", deleted)
 	}
 	if nd.Info.DeletedOmitted == nil || *nd.Info.DeletedOmitted != 3 {
 		t.Errorf("deletedOmitted %v, want 3 (example003, 007, 011)", nd.Info.DeletedOmitted)
@@ -885,17 +894,40 @@ func TestSchemaLookalike(t *testing.T) {
 	}
 }
 
+// notablePart0 is the notable list's first part, the only one of a small fixture.
+const notablePart0 = NotableDir + "/0.json"
+
+// readNotable reads every part origin.json lists as one list, each checked against what it says.
 func readNotable(t *testing.T, dir string) NotableDump {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, NotableFile))
-	if err != nil {
+	var info Info
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &info); err != nil {
 		t.Fatal(err)
 	}
-	var nd NotableDump
-	if err := json.Unmarshal(b, &nd); err != nil {
-		t.Fatal(err)
+	var all NotableDump
+	for i, p := range info.NotableParts {
+		if want := fmt.Sprintf("/%s/%d.json", NotableDir, i); p.Path != want {
+			t.Errorf("part %d is %s, want %s", i, p.Path, want)
+		}
+		b := readFileString(t, filepath.Join(dir, filepath.FromSlash(p.Path)))
+		var nd NotableDump
+		if err := json.Unmarshal([]byte(b), &nd); err != nil {
+			t.Fatal(err)
+		}
+		remotes := 0
+		for _, s := range nd.Servers {
+			remotes += len(s.Remotes)
+		}
+		if p.Bytes != len(b) || p.Servers != len(nd.Servers) || p.Remotes != remotes {
+			t.Errorf("origin.json says %+v, the part has %d bytes, %d servers and %d remotes", p, len(b), len(nd.Servers), remotes)
+		}
+		if nd.Info.GeneratedAt != info.GeneratedAt || nd.Info.NotableParts != nil || nd.Info.DeletedOmitted == nil {
+			t.Errorf("%s: info %+v", p.Path, nd.Info)
+		}
+		all.Info = nd.Info
+		all.Servers = append(all.Servers, nd.Servers...)
 	}
-	return nd
+	return all
 }
 
 // readCatalog reads origin.json and every part it lists, as a client does.
@@ -978,7 +1010,7 @@ func TestCatalogParts(t *testing.T) {
 				t.Errorf("api.json is published: %v", err)
 			}
 			// Only origin.json lists the parts.
-			for _, rel := range []string{filepath.Join(PagesDir, "0.json"), filepath.Join(ByNameDir, "00.json"), NotableFile} {
+			for _, rel := range []string{filepath.Join(PagesDir, "0.json"), filepath.Join(ByNameDir, "00.json"), notablePart0} {
 				if strings.Contains(readFileString(t, filepath.Join(dir, rel)), `"catalog"`) {
 					t.Errorf("%s lists the catalog", rel)
 				}
@@ -999,13 +1031,13 @@ func TestEmptyCatalog(t *testing.T) {
 	}
 }
 
-// notable.json holds what the list shows and nothing a page or shard already has in full.
+// The notable list holds what the list shows and nothing a page or shard already has in full.
 func TestNotableIsSlim(t *testing.T) {
 	dir := publish(t, 12, 5)
 	var raw struct {
 		Servers []map[string]json.RawMessage `json:"servers"`
 	}
-	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, NotableFile))), &raw); err != nil {
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, notablePart0))), &raw); err != nil {
 		t.Fatal(err)
 	}
 	if len(raw.Servers) == 0 {
@@ -1017,7 +1049,7 @@ func TestNotableIsSlim(t *testing.T) {
 	for _, s := range raw.Servers {
 		for k := range s {
 			if !slices.Contains(allowedServer, k) {
-				t.Errorf("server field %q in notable.json", k)
+				t.Errorf("server field %q in the notable list", k)
 			}
 		}
 		var remotes []map[string]json.RawMessage
@@ -1027,7 +1059,7 @@ func TestNotableIsSlim(t *testing.T) {
 		for _, r := range remotes {
 			for k := range r {
 				if !slices.Contains(allowedRemote, k) {
-					t.Errorf("remote field %q in notable.json", k)
+					t.Errorf("remote field %q in the notable list", k)
 				}
 			}
 			var facts map[string]string
@@ -1045,7 +1077,7 @@ func TestNotableIsSlim(t *testing.T) {
 	// What was left out is still in the shard.
 	e := pageServer(t, dir, "com.notion/mcp")
 	if e.Server.Version == "" || e.Meta.Origin.Remotes[0].Facts.H.Detail == "" {
-		t.Errorf("the page lost what notable.json left out: %+v", e.Server)
+		t.Errorf("the page lost what the notable list left out: %+v", e.Server)
 	}
 }
 
@@ -1125,31 +1157,45 @@ func TestAnyFileOverCapFails(t *testing.T) {
 	}
 }
 
-// origin.json states notable.json's size and counts, so that nothing needs to hard-code them.
-func TestNotableInfo(t *testing.T) {
-	dir := publish(t, 12, 5)
-	var info Info
-	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, InfoFile))), &info); err != nil {
+// The notable list is split by servers, whatever the size: no server is lost, repeated or moved at a
+// boundary, and the one file it was is gone.
+func TestNotableParts(t *testing.T) {
+	whole := readNotable(t, publish(t, 40, 5)).Servers
+	if len(whole) < 4 {
+		t.Fatalf("fixture: %d notable servers", len(whole))
+	}
+	old := NotablePartServers
+	t.Cleanup(func() { NotablePartServers = old })
+	for _, size := range []int{1, 3, len(whole) - 1, len(whole), len(whole) + 1} {
+		NotablePartServers = size
+		dir := publish(t, 40, 5)
+		if got := readNotable(t, dir).Servers; !reflect.DeepEqual(got, whole) {
+			t.Errorf("parts of %d do not add up to the list", size)
+		}
+		files, _ := filepath.Glob(filepath.Join(dir, NotableDir, "*.json"))
+		if want := (len(whole) + size - 1) / size; len(files) != want {
+			t.Errorf("parts of %d: %d files, want %d", size, len(files), want)
+		}
+		for _, p := range files {
+			validateFile(t, compileSchema(t)("notable"), p)
+		}
+		validateFile(t, compileSchema(t)("publication"), filepath.Join(dir, InfoFile))
+		if _, err := os.Stat(filepath.Join(dir, "v0", "notable.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("v0/notable.json is published: %v", err)
+		}
+	}
+}
+
+// An empty list has one empty part, so a client always finds a first one.
+func TestEmptyNotable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "public")
+	if err := Write(dir, nil, Info{SchemaVersion: SchemaVersion, GeneratedAt: "g"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
-	nd := readNotable(t, dir)
-	remotes := 0
-	for _, s := range nd.Servers {
-		remotes += len(s.Remotes)
+	if b := readFileString(t, filepath.Join(dir, notablePart0)); !strings.Contains(b, `"servers":[]`) {
+		t.Errorf("empty part: %s", b)
 	}
-	n := info.Notable
-	if n == nil {
-		t.Fatal("origin.json has no notable")
-	}
-	if want := int64(len(readFileString(t, filepath.Join(dir, NotableFile)))); int64(n.Bytes) != want {
-		t.Errorf("notable.bytes = %d, the file is %d", n.Bytes, want)
-	}
-	if n.Path != "/"+NotableFile || n.Servers != len(nd.Servers) || n.Remotes != remotes || remotes == 0 {
-		t.Errorf("notable = %+v, the file lists %d servers and %d remotes", *n, len(nd.Servers), remotes)
-	}
-	if nd.Info.Notable != nil {
-		t.Error("notable.json carries its own size")
-	}
+	readNotable(t, dir)
 }
 
 // unconfirmedByEnum reads the schema's list of reasons.
@@ -1174,7 +1220,7 @@ func unconfirmedByEnum(t *testing.T) []string {
 
 // The schema's reasons are exactly the ones judge can give, and unconfirmedBy is on a remote
 // exactly when its tier is unconfirmed: on pages, in shards and in the catalog, not in
-// notable.json (which holds no unconfirmed remote).
+// the notable list (which holds no unconfirmed remote).
 func TestUnconfirmedBy(t *testing.T) {
 	got := unconfirmedByEnum(t)
 	want := []string{judge.UnconfirmedStatus, judge.UnconfirmedGitHub, judge.UnconfirmedPlatform, judge.UnconfirmedNotRead, judge.UnconfirmedIssuerUnknown, judge.UnconfirmedHost}
@@ -1278,12 +1324,12 @@ func TestUnconfirmedBy(t *testing.T) {
 	if inPages != n {
 		t.Errorf("checked %d remotes on pages, want %d", inPages, n)
 	}
-	nb, err := os.ReadFile(filepath.Join(dir, NotableFile))
+	nb, err := os.ReadFile(filepath.Join(dir, notablePart0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(nb), "unconfirmedBy") {
-		t.Error("notable.json has an unconfirmedBy")
+		t.Error("the notable list has an unconfirmedBy")
 	}
 
 	// The schema holds a remote to it, in a page (`remote`) and in the catalog (`catalogRemote`):
@@ -1363,7 +1409,7 @@ func TestUnconfirmedBy(t *testing.T) {
 }
 
 // warningBy is on a remote exactly when its tier is warning: on pages, in shards, in the catalog
-// and in notable.json, which leaves out a deleted server. The values add up to the warnings, the
+// and in the notable list, which leaves out a deleted server. The values add up to the warnings, the
 // schema lists exactly judge's, and in all three kinds of remote it refuses any other value and the
 // field on another tier, but accepts a warning without it.
 func TestWarningBy(t *testing.T) {
@@ -1451,12 +1497,12 @@ func TestWarningBy(t *testing.T) {
 	var nf struct {
 		Servers []NotableServer `json:"servers"`
 	}
-	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, NotableFile))), &nf); err != nil {
+	if err := json.Unmarshal([]byte(readFileString(t, filepath.Join(dir, notablePart0))), &nf); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range nf.Servers {
 		if s.Name == "com.example/gone" {
-			t.Error("notable.json lists a deleted server")
+			t.Error("the notable list lists a deleted server")
 		}
 		for _, r := range s.Remotes {
 			check("notable", s.Name, r.Tier, r.WarningBy)
@@ -1464,7 +1510,7 @@ func TestWarningBy(t *testing.T) {
 		}
 	}
 	if pages != len(es) || shards != len(es) || catalog != len(es) || notable != len(es)-1 {
-		t.Errorf("checked %d on pages, %d in shards, %d in the catalog, %d in notable.json", pages, shards, catalog, notable)
+		t.Errorf("checked %d on pages, %d in shards, %d in the catalog, %d in the notable list", pages, shards, catalog, notable)
 	}
 
 	// The schema, on real remotes of the published files, changed one way each.
@@ -1509,7 +1555,7 @@ func TestWarningBy(t *testing.T) {
 	}{
 		{"remote", filepath.Join(PagesDir, "0.json"), []string{"_meta", OriginKey}},
 		{"catalogRemote", filepath.Join(CatalogDir, "0.json"), nil},
-		{"notableRemote", NotableFile, nil},
+		{"notableRemote", notablePart0, nil},
 	} {
 		warn, other := remotes(d.file, d.path...)
 		for _, c := range []struct {

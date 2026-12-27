@@ -20,7 +20,7 @@ import (
 const SchemaVersion = 3
 
 // SpecVersion is the version of SPEC.md the feed is computed by; SPEC.md states the same value.
-const SpecVersion = "0.24-draft"
+const SpecVersion = "0.25-draft"
 
 // Meta keys, as the Registry names its own.
 const (
@@ -48,21 +48,20 @@ type Info struct {
 	Remotes  int    `json:"remotes"`
 	PageSize int    `json:"pageSize,omitempty"`
 	Pages    int    `json:"pages,omitempty"`
-	// DeletedOmitted is set in notable.json only: the notable remotes of deleted servers it leaves
-	// out.
+	// DeletedOmitted is set in the notable list's parts only: the notable remotes of deleted servers
+	// the whole list leaves out, the same in every part.
 	DeletedOmitted *int `json:"deletedOmitted,omitempty"`
 	// Catalog is set in v0/origin.json only: the parts of the catalog, in order.
 	Catalog []CatalogPart `json:"catalog,omitempty"`
-	// Notable is set in v0/origin.json only: the size of notable.json, so that a page that
-	// tells a reader what it is about to load never states a figure of its own.
-	Notable *NotableInfo `json:"notable,omitempty"`
+	// NotableParts is set in v0/origin.json only: the parts of the notable list, in order.
+	NotableParts []NotablePart `json:"notableParts,omitempty"`
 	// Shortlist is set in v0/origin.json only, when shortlist.json is published.
 	Shortlist *ShortlistInfo `json:"shortlist,omitempty"`
 }
 
-// NotableInfo describes notable.json (SPEC.md, The catalog): its path, how many servers and
-// remotes it lists and its size.
-type NotableInfo struct {
+// NotablePart names one file of the notable list (SPEC.md, The catalog): its path, how many servers
+// and remotes it lists and its size.
+type NotablePart struct {
 	Path    string `json:"path"`
 	Servers int    `json:"servers"`
 	Remotes int    `json:"remotes"`
@@ -331,10 +330,10 @@ func catalogRemote(r RemoteOrigin) CatalogRemote {
 	return c
 }
 
-// NotableServer is one server in notable.json: the fields the catalog's list shows, for its
+// NotableServer is one server in the notable list: the fields the catalog's list shows, for its
 // remotes that are first-party, third-party or a warning. Its version, website, full description
 // and each fact's values and detail are in its page and by-name shard.
-// Deleted servers are left out: notable.json is what to show, and a deleted entry is not; pages,
+// Deleted servers are left out: the list is what to show, and a deleted entry is not; pages,
 // shards and the catalog keep it as a warning.
 type NotableServer struct {
 	Name               string          `json:"name"`
@@ -352,7 +351,7 @@ type NotableRemote struct {
 	Reading *Outcome `json:"reading,omitempty"`
 }
 
-// Notable returns s as notable.json lists it, and false when none of its remotes is notable. A
+// Notable returns s as the notable list has it, and false when none of its remotes is notable. A
 // deleted server is never listed; omitted counts the notable remotes it would have had.
 func Notable(s Server) (n NotableServer, ok bool, omitted int) {
 	if s.Meta.Official.Status == "deleted" {

@@ -84,7 +84,7 @@ test("a publication without a shortlist: nothing is asked for and nothing fails"
   assert.equal(await loadShortlist(AT, host({}).fetchJSON), null, "no origin.json either");
   const gone = host({ "/v0/origin.json": origin(AT) });
   assert.equal(await loadShortlist(AT, gone.fetchJSON), null, "named but missing");
-  assert.equal(await loadShortlist(Promise.reject(new Error("no notable.json")), host({}).fetchJSON), null);
+  assert.equal(await loadShortlist(Promise.reject(new Error("no notable list")), host({}).fetchJSON), null);
 });
 
 test("a stale origin.json that names a shortlist does not send a request for a withdrawn one", async () => {

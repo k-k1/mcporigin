@@ -1,6 +1,6 @@
 # mcporigin specification (draft)
 
-Version: `0.24-draft`. The feed states the version it was computed by (`specVersion`).
+Version: `0.25-draft`. The feed states the version it was computed by (`specVersion`).
 
 This document defines the facts mcporigin computes for each remote of each Registry server version,
 and the tier derived from them. It is the contract: implementations, in this repository or in a
@@ -837,9 +837,9 @@ feed object, and is not in it. The schema is published with the feed, at its `$i
 | `/v0/urlkeys.json` | The conformance cases of URL normalisation (By URL), for a client that normalises URLs itself: `internal/feed/testdata/urlkeys.json` byte for byte, `{comment, cases}`, each case an `input` with its `host` and `key`, or `ok: false` (no key). No `info`: it states the rules of the code that published, whose `specVersion` is in `/v0/origin.json`. |
 | `/v0/lookup?name=<name>`, `/v0/lookup?url=<url>` | Not files: a function over the two kinds of shard that answers one question with one server (or the servers that publish a URL). See Lookup. |
 | `/v0/servers/{name}/versions/latest` | Not a file either: the Registry's own route for one server, answered from its by-name shard. See Lookup. |
-| `/v0/notable.json` | What to show: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
+| `/v0/notable/<n>.json` | What to show, in parts: every remote of an active or deprecated server whose tier is `first-party`, `third-party` or `warning`, with the fields a list shows (`$defs/notable`, see The catalog). Deleted servers are left out, and `info.deletedOmitted` counts their remotes, for the whole list in every part. `<n>` counts from `0`. `/v0/origin.json` lists the parts in `notableParts`. There is no `/v0/notable.json` since spec `0.25-draft`. They stay warnings on the pages, in the shards and in the catalog, where a client holding a stale reference finds them. |
 | `/v0/catalog/<n>.json` | The catalog, in parts: every server in one unindented file per 10,000 servers, for search (`$defs/dump`). `<n>` counts from `0`. `/v0/origin.json` lists the parts. There is no `/api.json`: a client that read it reads `catalog` in `/v0/origin.json` (a top-level field: origin.json is the publication info itself, with no `info` wrapper) and each part it lists, every part being the old `{info, servers}` for a run of the servers. |
-| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notable`, the size of `notable.json` (`{path, servers, remotes, bytes}`; `publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3), and `shortlist`, the size of `shortlist.json` in the same shape, when one is published. No other file carries any of them: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
+| `/v0/origin.json` | The publication info alone (`$defs/publication`: `$defs/info` with `catalog` required), with `catalog`, the list of the catalog's parts, and `notableParts`, the list of the notable list's parts, each `{path, servers, remotes, bytes}` (`publish` always writes it, the schema leaves it optional because it was added within `schemaVersion` 3), and `shortlist`, the size of `shortlist.json` as one such object, when one is published. No other file carries any of them: a figure kept in a file that was not replaced with the rest would outlive what it describes. |
 | `/v0/shortlist.json` | The remotes worth showing first (`$defs/shortlist`, see Shortlist): `{info, prominence, servers}`, each server with `name`, `version`, `title`, `websiteUrl` and its listed remotes, each as in the catalog with `listedBy`: `{"organisation": "<id>"}` or `{"prominence": {"source", "domain", "top"}}`. Absent when there is no usable prominence list. |
 | `/v0/history.json` | One row of aggregates for each run (`$defs/history`, see History). Not written by `publish`: it is carried on from the one published before. |
 | `/v0/history-backfill.json` | Rows for the time before that series (`$defs/history`, see History: backfill). |
@@ -862,6 +862,11 @@ differs, a new publication replaced the files mid-way (a server can have moved t
 and the client discards what it collected and restarts from page `0`.
 
 **The catalog holds within one publication too.** A client reads `/v0/origin.json`, then every part it lists in `catalog` (`path`, `servers`, `bytes`), and uses them only when each part's `info.generatedAt` equals `origin.json`'s own `generatedAt` and the parts together hold `origin.json`'s `servers` servers; otherwise a new publication replaced the files mid-way, and it starts again (past its cache). A server is in exactly one part: the parts split the servers in the order of the pages, so their concatenation is the list the pages give.
+
+**So does the notable list.** A client reads its parts the same way, from `notableParts`: each part's
+`info.generatedAt` equals `origin.json`'s and each holds the `servers` its entry says. There is no
+other figure to compare the total with, so a client that skips the check can show a part of the list
+as the whole.
 
 **By name.** A server's shard is the first two lower-case hex digits of the SHA-256 of its name's
 UTF-8 bytes: `com.notion/mcp` hashes to `5604fe60…`, so it is in `/v0/by-name/56.json` under the
@@ -1086,7 +1091,7 @@ the `unconfirmed` tier also has `unconfirmedBy`, so that the catalog can say why
 2026-12-06 that took the six parts from 20.1 to 21.5 MiB (the largest 3.7 MiB), and 16 KiB more when gzipped. A remote of
 the `warning` tier likewise has `warningBy`. Full descriptions,
 fact values, reasons and reading outcomes are on the pages, in the shards and, for notable remotes,
-the reasons and the reading outcome in `notable.json`.
+the reasons and the reading outcome in the notable list.
 
 Even so one file grew with the Registry (20.1 MiB for 59,399 servers, weeks from the 25 MiB
 cap), so the catalog is split by server count: part `n` holds servers `n * 10000` to
@@ -1096,26 +1101,32 @@ publication's, without that list. The count is fixed so that a part's size depen
 servers alone, and the catalog grows by one file every 10,000 servers instead of by one file's
 size. An empty feed has one empty part.
 
-`notable.json` is the list the home page shows, loaded on every visit, so it holds only what that
+The notable list is what the home page shows, loaded on every visit, so it holds only what that
 list shows: for each server `name`, `title`, `descriptionExcerpt` and `status`, and for each notable remote what the
 catalog has (`index`, `url`, `urlUnchanged`, `tier`, `relativeTo`, `auth`, `readAt`, `facts` as results by
 letter) plus `reasons` and `reading`; each `warning` one has its `warningBy`, and it holds no
 `unconfirmed` remote, so no `unconfirmedBy`. The server's `version` and `websiteUrl`, and each fact's
 values and detail, are on its page and in its shard.
 
+It was one file, `/v0/notable.json`, until it outgrew the host's cap as `api.json` had: 24.8 MiB on
+2026-12-26 for 42,846 servers and 25.1 MiB the day after, when `publish` refused it and the site kept
+the publication before. So it is split as the catalog is: part `n` holds servers `n * 10000` to
+`n * 10000 + 9999` of the notable servers, in the order of the pages, about 6 MiB a part, and
+`notableParts` in `/v0/origin.json` lists the parts in order. An empty list has one empty part.
+
 The two list formats include `descriptionExcerpt` when the redacted Registry description has text.
 The excerpt collapses whitespace and takes at most 120 Unicode code points, including an ellipsis
 when truncated. It is publisher-provided text. The cards show its source and link to the full
 description on the server page. The excerpt travels with the list so that drawing or filtering
 cards makes no additional feed requests. In a replay of the 2026-12-08 publication, the excerpts
-added about 1.3 MiB gzipped to `notable.json` and 2.4 MiB gzipped across all catalog parts.
+added about 1.3 MiB gzipped to the notable list and 2.4 MiB gzipped across all catalog parts.
 
 Measured on 2026-12-06 (59,399 servers, 60,835 remotes): the catalog 20.1 MiB in 6 parts of 3.2
 to 3.6 MiB (2.0 MiB gzipped in all), where `api.json` was 20.1 MiB; `notable.json` 4.6 MiB
 (0.4 MiB gzipped) for 11,581 remotes of 11,418 servers, where it was 10.9 MiB (0.9 MiB
 gzipped); the by-url shards 5.8 MiB in all, the largest 0.33 MiB. The files are not shipped
 compressed: the host compresses on the fly. `/v0/origin.json` states these sizes (`catalog[].bytes`
-and `notable.bytes`), so that no page needs to repeat a figure that would go stale.
+and `notableParts[].bytes`), so that no page needs to repeat a figure that would go stale.
 
 ### History
 
@@ -1269,7 +1280,7 @@ does not know; `historyVersion` changes when a field is removed or changes meani
 ### Changes
 
 For a client that watches what the feed says (a server that stops being `first-party`, a new
-warning), so that it need not download `notable.json` or the catalog and compare them itself. Both
+warning), so that it need not download the notable list or the catalog and compare them itself. Both
 files are made by `mcporigin changes`, after `publish`, from the publication just written and the
 one that is live. There are no webhooks: the feed stays static and account-free.
 
@@ -1362,7 +1373,7 @@ So that a client can check that the files it fetched are the ones the publishing
 `/v0/manifest.json` (named for what it is, and under `/v0/` with the files it lists) is
 `{schemaVersion, specVersion, generatedAt, files}`: the three of the publication's
 `/v0/origin.json`, and `files`, each `{path, sha256, size}`, sorted by `path`. `path` is the one
-requested (`/v0/notable.json`), `sha256` the lower-case hex digest and `size` the number of bytes of
+requested (`/v0/notable/0.json`), `sha256` the lower-case hex digest and `size` the number of bytes of
 the file, after any transfer encoding is undone.
 
 **What it covers.** Every file the deploy serves under `/v0/` and `/schema/`: the feed. Not the
@@ -1659,6 +1670,13 @@ published version with these files and `warningBy`.
 
 Adding `/v0/manifest.json` and its Sigstore bundle (spec `0.24-draft`, which follows `0.23-draft`)
 added two files and changed no existing field, fact or tier, so `schemaVersion` stays 3.
+
+Splitting the notable list (spec `0.25-draft`) removed `/v0/notable.json` and, from `origin.json`, the
+optional `notable` that sized it; `/v0/notable/<n>.json` and the optional `notableParts` replace them.
+No field of a server, a remote or a publication's shared `info` was removed or changed meaning, and
+`schemaVersion` 3 never promised `notable`, so `schemaVersion` stays 3: a new one would stop every
+client that checks it, most of which never read this list. A client of the old file gets a 404, not a
+part of the list that looks whole.
 
 `schemaVersion` 3 (spec `0.4-draft`) removed `/api.json`, which the catalog's parts and the list
 in `origin.json` replace, and removed `version`, `websiteUrl` and the facts' values and details

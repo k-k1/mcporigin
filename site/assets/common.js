@@ -149,7 +149,7 @@ export function listedReason(remote, listedBy) {
 export function orgIcon(remote, listedBy) {
   const org = listedBy?.organisation;
   if (!org || !appliesTo(remote, listedBy) || !ORG_ICONS.has(org)) return null;
-  // Catalog facts (catalog parts, notable.json) are results by letter; a shard's are full facts.
+  // Catalog facts (the parts of the catalog and of the notable list) are results by letter; a shard's are full facts.
   if ((remote.facts?.O ?? remote.facts?.organisation?.result) !== "pass") return null;
   // loading comes before src, so that an image outside the viewport is not fetched.
   return h("img", {
@@ -223,7 +223,7 @@ function resultCell(result) {
 }
 
 /** factsTable lists the seven facts. Full facts (pages, shards) carry values and a
- * detail; catalog facts (catalog parts and notable.json) carry only each result, keyed by letter. */
+ * detail; catalog facts (the parts of the catalog and of the notable list) carry only each result, keyed by letter. */
 export function factsTable(facts) {
   const t = strings();
   const rows = FACTS.map(([letter, key]) => {

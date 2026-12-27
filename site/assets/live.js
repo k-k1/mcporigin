@@ -11,8 +11,9 @@ export function liveText(info, t = strings()) {
   const text = {
     "catalog-total": t.docs.catalogTotal(parts.length, parts.length === 1 ? one : many, info.servers, size(total)),
   };
-  if (info.notable) {
-    text["notable-total"] = t.docs.notableTotal(size(info.notable.bytes), info.notable.remotes, info.notable.servers);
+  if (info.notableParts) {
+    const sum = (k) => info.notableParts.reduce((n, p) => n + p[k], 0);
+    text["notable-total"] = t.docs.notableTotal(size(sum("bytes")), sum("remotes"), sum("servers"));
   }
   return text;
 }

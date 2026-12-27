@@ -23,7 +23,7 @@ public metadata alone, whether three things belong to one party:
 It publishes each check with the reading behind it, so a client can show *why* a server is
 first-party, or why it is not.
 
-> Status: **early**, specification `0.24-draft`. The feed and the website are live on Cloudflare
+> Status: **early**, specification `0.25-draft`. The feed and the website are live on Cloudflare
 > Pages, and are rebuilt and deployed daily.
 
 Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applications](https://zenn.dev/kk1/articles/07e2e6b9eb04e4) — why it exists and how it checks who runs a server.
@@ -66,8 +66,9 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
   for it;
 - `v0/urlkeys.json`: the test cases of URL normalisation, so that a client can look a URL up in
   the shards itself without sending it (see `/docs/`);
-- `v0/notable.json`: every first-party, third-party and warning remote of a listed server, with
-  the fields a list shows (facts reduced to their results, the reasons, the reading);
+- `v0/notable/<n>.json`: every first-party, third-party and warning remote of a listed server, with
+  the fields a list shows (facts reduced to their results, the reasons, the reading), in parts of
+  10,000 servers (read `notableParts` in `origin.json`, then each part);
 - `v0/catalog/<n>.json`: every server, flat, for search, the facts reduced to their results, in
   parts of 10,000 servers so that no file nears the host's 25 MiB cap (read `catalog` in `origin.json`, then each part);
   an `unconfirmed` remote also says why (`unconfirmedBy`, one of `status-not-active`, `github-namespace`, `platform-account`, `not-read`, `issuer-unknown`, `host-not-in-namespace`, in the order SPEC.md tries them);
@@ -75,8 +76,8 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 - `v0/shortlist.json`: the first-party remotes worth showing first, about a hundred: those of an
   overlay organisation, and those of a domain in [Tranco](https://tranco-list.eu)'s top 10,000,
   each with why it is listed (`listedBy`). Prominence selects and orders; it never changes a tier;
-- `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the catalog's
-  parts and sizes `notable.json` and `shortlist.json`, and the schema.
+- `v0/origin.json` and `schema/feed.schema.json`: the publication info, which lists the parts of
+  the catalog and of the notable list and sizes `shortlist.json`, and the schema.
 
 `mcporigin changes` then writes `v0/changes.json`, the remotes that were added, removed or judged
 differently since the publication that is live, and `v0/changes.atom`, one entry for each of up to
