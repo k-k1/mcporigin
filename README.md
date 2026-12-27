@@ -222,6 +222,11 @@ A run that fails with "this run's row is already published" was a re-run: start 
 A red run whose deploy job succeeded failed to sign: the site is live without a manifest (`SPEC.md`,
 Manifest), and the next run signs again.
 
+**Alerts.** When a run on `main` fails, its `alert` job opens the issue "readings: a run failed",
+assigned to the owner, or comments on it while it is open. When a file of the site passes 20 MiB, it
+opens "readings: a file is near the host's size limit", once while that is open. Nothing closes them:
+close the issue when it is dealt with. A run that never starts opens nothing.
+
 **The daily start.** GitHub starts a `schedule` event hours late, or drops it, so the daily run is
 dispatched at 03:17 UTC by the Cron Trigger of a Worker, [`scheduler/`](scheduler/). The workflow's
 own `schedule`, at 03:47 UTC, stays as a fallback: when the live `v0/origin.json` is less than 20

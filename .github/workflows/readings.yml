@@ -30,8 +30,9 @@ concurrency:
   group: readings
   cancel-in-progress: false
 
-# Three jobs, so that only the one that signs can get the OIDC token of this workflow, and it runs no
-# code of the repository: build makes the publication, sign signs its manifest, deploy puts it live.
+# Separate jobs, so that only the one that signs can get the OIDC token of this workflow, and only the
+# one that alerts can write issues, and neither runs code of the repository: build makes the
+# publication, sign signs its manifest, deploy puts it live, alert says when something went wrong.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -44,6 +45,8 @@ jobs:
       # The artifacts' names: a re-run of a later job has another attempt number.
       attempt: ${{ github.run_attempt }}
       manifest: ${{ steps.upload-manifest.outcome }}
+      # The files near the host's cap, for the alert job; empty when there are none.
+      large: ${{ steps.large.outputs.files }}
     steps:
       # GitHub starts `schedule` hours late, so the daily run is started by the Cron Trigger of
       # scheduler/ (README, Deploying), and the schedule is only its fallback: it does nothing when the
@@ -345,6 +348,15 @@ jobs:
       # in functions/ is compiled by wrangler from the repository root, not copied here.
       - run: ./mcporigin site --site site --public public --out dist
         if: steps.recent.outputs.skip != 'true'
+      # Over 20 MiB, where publish warns too (warnBytes); at 25 MiB it refuses the publication.
+      - name: Files near the host's size limit
+        id: large
+        if: steps.recent.outputs.skip != 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          files=$(find dist -type f -size +20971520c -printf '%P (%s bytes), ' | head -c 2000)
+          echo "files=${files%, }" >> "$GITHUB_OUTPUT"
 
       # Its own step, so that no failure here stops the deploy: without the cache the next run only
       # starts from the readings it has. It says so in its output only when the sealed file was
@@ -640,3 +652,52 @@ jobs:
           npx --yes wrangler@4 pages deploy dist --project-name mcporigin --branch main --commit-hash "$GITHUB_SHA"
           # The run is not over, and the next cannot start, until the new series is what is served.
           ./mcporigin history --published dist/v0/history.json
+
+  # Opens an issue when a run fails, or when a file is near the host's size limit, so that it is seen
+  # without reading the logs. The only job that can write issues: it checks out nothing, runs no code
+  # of the repository and has no secret. The main branch of the project's own repository only.
+  alert:
+    needs: [build, sign, deploy]
+    if: always() && github.repository == 'k-k1/mcporigin' && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.build.outputs.large != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # One open issue for each kind, found by its title among those this workflow opened: anyone can
+      # open an issue with the same title, which must not silence this. A failure while its issue is
+      # open is a comment there, so that an issue left open hides nothing.
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: "build: ${{ needs.build.result }}, sign: ${{ needs.sign.result }}, deploy: ${{ needs.deploy.result }}"
+          LARGE: ${{ needs.build.outputs.large }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          # The number of the open issue with this title, or nothing.
+          find_open() {
+            gh api --method GET "$issues" -f state=open -f creator='github-actions[bot]' -F per_page=100 \
+              --jq "[.[] | select(.title == \"$1\") | .number][0] // empty"
+          }
+          open_issue() {
+            gh api "$issues" -f title="$1" -f body="$2" -f "assignees[]=$GITHUB_REPOSITORY_OWNER" --jq .html_url
+          }
+          if [ "$FAILED" = true ]; then
+            title="readings: a run failed"
+            body="[This run]($run) did not finish ($RESULTS). Unless deploy succeeded, the site keeps the publication before it. README, Deploying, says how to recover. Close this issue once a run succeeds."
+            number=$(find_open "$title")
+            if [ -n "$number" ]; then
+              gh api "$issues/$number/comments" -f body="Again: $body" --jq .html_url
+            else
+              open_issue "$title" "$body"
+            fi
+          fi
+          if [ -n "$LARGE" ]; then
+            title="readings: a file is near the host's size limit"
+            number=$(find_open "$title")
+            if [ -z "$number" ]; then
+              open_issue "$title" "Over 20 MiB in [this run]($run): $LARGE. At 25 MiB publish refuses the publication and the site stops updating (SPEC.md, Feed, Host limits). Split the file or make it smaller before then."
+            fi
+          fi
