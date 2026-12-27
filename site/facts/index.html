@@ -106,7 +106,7 @@
       </tbody>
     </table>
     </div>
-    <p class="not-prove"><strong>Does not prove:</strong> That the host's operator is the name's owner or that the server is safe. A subdomain can be run by someone else than the owner of its domain, and H says nothing about where a token comes from (that is R). A host outside the domain is common for legitimate servers, such as ones on a platform's domain.</p>
+    <p class="not-prove"><strong>Does not prove:</strong> That the host's operator is the name's owner or that the server is safe. A subdomain can be run by someone else than the owner of its domain, and H says nothing about where a token comes from (that is R). It judges the published URL, not an address that URL redirects to. A host outside the domain is common for legitimate servers, such as ones on a platform's domain.</p>
     <p class="spec-link"><a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#facts">SPEC.md, Facts</a></p>
   </section>
 
@@ -114,7 +114,7 @@
     <h2><span class="fact-letter">R</span> Issuer</h2>
     <dl class="fact-lines">
       <div><dt>Question</dt><dd>Is the issuer of the sign-in token tied to the server's own domain, or to an organisation or provider the overlay knows?</dd></div>
-      <div><dt>Read</dt><dd>The reading: an unauthenticated MCP <code>tools/list</code> request to the remote, then its OAuth protected resource metadata (looked for whatever the remote answered), then the listed authorization servers in order until one has valid metadata. R compares that issuer's domain with the remote's.</dd></div>
+      <div><dt>Read</dt><dd>The reading: an unauthenticated MCP <code>tools/list</code> request to the remote, then its OAuth protected resource metadata (looked for whatever the remote answered), then the listed authorization servers in order until one has valid metadata. A redirect is recorded, never followed. R compares that issuer's domain with the remote's.</dd></div>
     </dl>
     <div class="table-wrap">
     <table class="outcomes">

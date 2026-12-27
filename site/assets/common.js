@@ -247,12 +247,17 @@ export function factsTable(facts) {
     h("tbody", {}, rows));
 }
 
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/** readingLine says when a remote was read and what it answered. A reading never follows a redirect, so
+ * the line says so: the tier is about the listed URL, not about where it leads. */
 export function readingLine(remote) {
   const t = strings().reading;
   if (!remote.readAt) return h("span", { class: "muted", text: t.notRead });
   const parts = [h("span", {}, t.read + " ", timeEl(remote.readAt))];
   const r = remote.reading;
   if (r?.status) parts.push(t.http(r.status));
+  if (REDIRECTS.has(r?.status)) parts.push(t.redirect);
   if (r?.error) parts.push(t.stoppedAt(r.error.stage, r.error.kind, r.error.status));
   return h("span", { class: "reading" }, parts);
 }

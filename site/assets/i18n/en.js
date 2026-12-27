@@ -151,6 +151,7 @@ export default {
     notRead: "Not read yet",
     read: "Read",
     http: (status) => ` · HTTP ${status}`,
+    redirect: " (redirect, not followed)",
     stoppedAt: (stage, kind, status) => ` · stopped at ${stage}: ${kind}${status ? ` (HTTP ${status})` : ""}`,
   },
   why: {
