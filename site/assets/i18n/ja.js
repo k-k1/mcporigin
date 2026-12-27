@@ -148,6 +148,7 @@ export default {
     notRead: "未チェック",
     read: "チェック日時",
     http: (status) => ` · HTTP ${status}`,
+    redirect: "（リダイレクト、追跡なし）",
     stoppedAt: (stage, kind, status) => ` · ${stage} で中断: ${kind}${status ? `（HTTP ${status}）` : ""}`,
   },
   why: {
