@@ -1,6 +1,6 @@
-// The catalog: notable.json first (what to show), the catalog's parts (v0/catalog/<n>.json, listed
-// in v0/origin.json) only when the reader asks for every server, because they are several times
-// the size and most visits never need them. v0/shortlist.json, when published, orders the list and
+// The catalog: the notable list first (what to show; v0/notable/<n>.json), the catalog's parts
+// (v0/catalog/<n>.json) only when the reader asks for every server, because they are several times
+// the size and most visits never need them. v0/origin.json lists both. v0/shortlist.json, when published, orders the list and
 // is the view it opens on (shortlist.js, filters.js).
 import { h, fetchJSON, serverHref, tierBadge, authBadge, authLabel, listedBadge, listedReason, readingLine, whyBlock, formatTime, formatBytes, unconfirmedLabel, AUTH_KINDS, UNCONFIRMED_BY } from "./common.js";
 import { fromLink, chooseTier, chooseReason, loaded, linkParams, shortlistView } from "./filters.js";
@@ -41,7 +41,7 @@ const state = {
   servers: [], // {name, title, status, remotes, search, endpointSearch}
   at: "", // publication of the servers currently displayed
   notable: new Map(), // "name#index" -> notable remote, to show its reasons and reading once the catalog replaces the list
-  notableAt: "", // generatedAt of notable.json: its entries are only combined with the same publication
+  notableAt: "", // generatedAt of the notable list: its entries are only combined with the same publication
   filters: { tier: "", why: "", pendingTier: "", pendingWhy: "" }, // see filters.js
   all: false,
   notableReady: false,
@@ -189,7 +189,7 @@ function serverCard({ s, remotes }) {
         h("span", { class: "source", text: T.catalog.publisherDescription }),
         h("span", { class: "excerpt", text: description })) : null),
     h("ul", { class: "remotes" }, preview.map((r) => {
-      // The catalog's remote and notable.json's have the same facts (their results); a notable
+      // The catalog's remote and the notable list's have the same facts (their results); a notable
       // remote adds why its tier is what it is and what its reading got. Values and details are
       // on the server's page for both.
       const notable = state.notable.get(`${s.name}#${r.index}`);
@@ -220,18 +220,17 @@ function catalogRemote(remote, note, listedBy, heading, deprecated) {
     whyBlock(remote, { context, note }));
 }
 
-// reloadNotable fetches notable.json past the browser's cache and returns its index only if it is
-// now the publication at and can be read whole. It changes nothing: the list on the page is still
+// reloadNotable fetches the notable list of the publication info past the browser's cache and
+// returns its index only if it can be read whole. It changes nothing: the list on the page is still
 // the old publication's.
-async function reloadNotable(at) {
+async function reloadNotable(info) {
   try {
-    const nd = await fetchJSON("/v0/notable.json", { cache: "reload" });
-    if (nd.info.generatedAt === at) return indexNotable(nd);
+    return indexNotable({ info, servers: await fetchNotable(info, { cache: "reload" }) });
   } catch {}
   return null;
 }
 
-// indexNotable maps a notable.json's remotes; it throws on one it cannot read.
+// indexNotable maps the notable list's remotes; it throws on one it cannot read.
 function indexNotable(nd) {
   const remotes = new Map();
   for (const s of nd.servers) for (const r of s.remotes) remotes.set(`${s.name}#${r.index}`, r);
@@ -250,30 +249,41 @@ function useShortlist(shortlist) {
   state.listed = state.servers.filter((s) => s.remotes.some((r) => entryFor(shortlist, s.name, r))).length;
 }
 
-// fetchCatalog fetches v0/origin.json and every part it lists once, and returns {info, servers}
-// only when all of them are one publication (the same generatedAt) and together hold exactly the
-// servers the info counts.
-async function fetchCatalog(init) {
-  const info = await fetchJSON("/v0/origin.json", init);
-  if (!Array.isArray(info.catalog) || !info.catalog.length) throw new Error("origin.json lists no catalog parts");
-  const parts = await Promise.all(info.catalog.map((p) => {
-    if (!/^\/v0\/catalog\/\d+\.json$/.test(p.path)) throw new Error(`unexpected catalog part ${p.path}`);
+// fetchParts fetches every part a v0/origin.json's info lists once and returns their servers, only
+// when each is of the info's publication (the same generatedAt) and holds as many as it says.
+async function fetchParts(info, field, path, init) {
+  const listed = info[field];
+  if (!Array.isArray(listed) || !listed.length) throw new Error(`origin.json lists no ${field}`);
+  const parts = await Promise.all(listed.map((p) => {
+    if (!path.test(p.path)) throw new Error(`unexpected part ${p.path}`);
     return fetchJSON(p.path, init);
   }));
-  if (!parts.every((p) => p.info.generatedAt === info.generatedAt)) throw new Error("the catalog's parts are from different publications");
-  const servers = parts.flatMap((p) => p.servers);
-  if (servers.length !== info.servers) throw new Error(`the catalog holds ${servers.length} servers, not ${info.servers}`);
-  return { info, servers };
+  if (!parts.every((p) => p.info.generatedAt === info.generatedAt)) throw new Error("the parts are from different publications");
+  parts.forEach((p, i) => {
+    if (p.servers.length !== listed[i].servers) throw new Error(`${listed[i].path} holds ${p.servers.length} servers, not ${listed[i].servers}`);
+  });
+  return parts.flatMap((p) => p.servers);
 }
 
-// loadCatalog tries once with the browser's cache and, whatever went wrong (a deploy between the
-// fetches, a cached origin.json that lists a part the new publication no longer has, an older
-// shape), once more from origin.json past the cache. Only the second failure is reported.
-async function loadCatalog() {
+const fetchNotable = (info, init) => fetchParts(info, "notableParts", /^\/v0\/notable\/\d+\.json$/, init);
+
+async function fetchCatalog(info, init) {
+  const servers = await fetchParts(info, "catalog", /^\/v0\/catalog\/\d+\.json$/, init);
+  if (servers.length !== info.servers) throw new Error(`the catalog holds ${servers.length} servers, not ${info.servers}`);
+  return servers;
+}
+
+// load returns {info, servers} of a list. It tries once with the browser's cache and, whatever went
+// wrong (a deploy between the fetches, a cached origin.json that lists a part the new publication no
+// longer has, an older shape), once more from origin.json past the cache. Only the second failure is
+// reported.
+async function load(fetchList, origin = fetchJSON("/v0/origin.json")) {
   try {
-    return await fetchCatalog({});
+    const info = await origin;
+    return { info, servers: await fetchList(info, {}) };
   } catch {
-    return fetchCatalog({ cache: "reload" });
+    const info = await fetchJSON("/v0/origin.json", { cache: "reload" });
+    return { info, servers: await fetchList(info, { cache: "reload" }) };
   }
 }
 
@@ -281,15 +291,15 @@ async function loadAll() {
   allBtn.disabled = true;
   allNote.textContent = T.catalog.loadingAll;
   try {
-    const dump = await loadCatalog();
+    const dump = await load(fetchCatalog);
     const at = dump.info.generatedAt;
-    // notable.json can come from another publication than the catalog (a deploy between the
+    // The notable list can come from another publication than the catalog (a deploy between the
     // fetches, or separately cached copies). A stale notable entry must never stand in for a
     // newer remote, so its reasons and reading are used only from the same publication. The
     // shortlist too: one of another publication is replaced or dropped.
     const sameNotable = at === state.notableAt;
     const [notable, shortlist] = await Promise.all([
-      sameNotable ? null : reloadNotable(at),
+      sameNotable ? null : reloadNotable(dump.info),
       state.shortlist?.at === at ? state.shortlist : within(loadShortlist(at, fetchJSON, dump.info), SHORTLIST_WAIT),
     ]);
     // Everything of the page changes here at once: until now a redraw showed the old publication.
@@ -395,10 +405,10 @@ async function main() {
   allBtn.addEventListener("click", loadAll);
   for (const b of viewButtons) b.addEventListener("click", () => viewChosen(b.dataset.view));
 
-  // "Search all" stays disabled (in the HTML too) until notable.json has settled. Were the catalog to
+  // "Search all" stays disabled (in the HTML too) until the notable list has settled. Were the catalog to
   // arrive first, the late notable response would replace the full list and its matched entries.
   status.textContent = T.catalog.loadingNotable;
-  const notable = fetchJSON("/v0/notable.json");
+  const notable = load(fetchNotable, origin);
   const shortlist = loadShortlist(notable.then((nd) => nd.info.generatedAt), fetchJSON, origin);
   try {
     const nd = await notable;
@@ -416,7 +426,7 @@ async function main() {
   } catch (e) {
     status.textContent = T.catalog.couldNotLoad(e.message);
   } finally {
-    // A failed notable.json still leaves every server reachable through the catalog.
+    // A failed notable list still leaves every server reachable through the catalog.
     allBtn.disabled = false;
   }
 }

@@ -40,7 +40,7 @@ func rawRemotes(t *testing.T, dir, glob string) map[string]map[string]any {
 			t.Fatal(err)
 		}
 		for _, s := range doc.Servers {
-			// A page nests what the catalog and notable.json have flat.
+			// A page nests what the catalog and the notable list have flat.
 			if s.Server.Name != "" {
 				out[s.Server.Name] = s.Meta.Origin.Remotes[0]
 			} else {
@@ -93,17 +93,17 @@ func TestRegistrableDomain(t *testing.T) {
 	}
 	schema := compileSchema(t)
 	validateFile(t, schema("page"), filepath.Join(dir, "v0", "servers", "pages", "0.json"))
-	validateFile(t, schema("notable"), filepath.Join(dir, NotableFile))
+	validateFile(t, schema("notable"), filepath.Join(dir, notablePart0))
 
 	files := map[string]map[string]map[string]any{
 		"page":    rawRemotes(t, dir, "v0/servers/pages/*.json"),
 		"catalog": rawRemotes(t, dir, "v0/catalog/*.json"),
-		"notable": rawRemotes(t, dir, NotableFile),
+		"notable": rawRemotes(t, dir, notablePart0),
 	}
 	for _, c := range cases {
 		for file, remotes := range files {
 			rem, listed := remotes[c.name]
-			// notable.json has no unconfirmed remote; every other file has every server.
+			// The notable list has no unconfirmed remote; every other file has every server.
 			if wantListed := file != "notable" || c.tier == judge.TierFirstParty; listed != wantListed {
 				t.Errorf("%s in %s: listed %v, want %v", c.name, file, listed, wantListed)
 			}

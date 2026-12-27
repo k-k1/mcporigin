@@ -289,7 +289,7 @@ test("the setup dialog only opens and creates client actions for eligible endpoi
 });
 
 test("the sizes and counts on the docs page follow the language, with the same numbers", () => {
-  const info = { servers: 12345, pages: 124, catalog: [{ bytes: 2048 }, { bytes: 1024 * 1024 }], notable: { bytes: 4096, remotes: 77, servers: 66 } };
+  const info = { servers: 12345, pages: 124, catalog: [{ bytes: 2048 }, { bytes: 1024 * 1024 }], notableParts: [{ bytes: 1024, remotes: 7, servers: 6 }, { bytes: 3072, remotes: 70, servers: 60 }] };
   const en = liveText(info, CATALOGUES.en);
   const ja = liveText(info, CATALOGUES.ja);
   assert.deepEqual(Object.keys(ja), Object.keys(en));

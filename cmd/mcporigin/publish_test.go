@@ -90,7 +90,7 @@ func TestWarnLarge(t *testing.T) {
 	dir := t.TempDir()
 	for rel, size := range map[string]int64{
 		"v0/catalog/3.json": warnBytes + 1,
-		"v0/notable.json":   warnBytes + 1,
+		"v0/notable/0.json": warnBytes + 1,
 		"v0/catalog/0.json": warnBytes,
 		"v0/origin.json":    10,
 	} {
@@ -112,7 +112,7 @@ func TestWarnLarge(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"v0/catalog/3.json is 20.0 MiB", "v0/notable.json is 20.0 MiB"} {
+	for _, want := range []string{"v0/catalog/3.json is 20.0 MiB", "v0/notable/0.json is 20.0 MiB"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no warning %q in %q", want, got)
 		}

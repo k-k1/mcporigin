@@ -115,14 +115,15 @@
   }
   throw new Error("the feed kept changing; try again later");
 }</code></pre>
-  <p><strong>見るところ：</strong>各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>（種類が不明な場合はなし）、<code>readAt</code>、<code>unconfirmedBy</code> または <code>warningBy</code>（未確認・警告の理由）、そして 7 つの判定項目の結果を項目の文字ごとにまとめたもの（<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。文字の意味は<a href="/ja/facts/">判定の仕組み</a>）です。各ファイルの <code>info.generatedAt</code> が <code>origin.json</code> と同じで、<em>かつ</em>サーバーの合計が <code>origin.json</code> の <code>servers</code> と一致していることを確認してください。一致しなければ 2 つの時点のデータが混ざっています。一致したときだけ使い、食い違いやリクエストの失敗があれば <code>origin.json</code> からやり直します。値・理由・チェックの詳細はカタログには入っていません。lookup のレスポンスと <code>notable.json</code> にあります。</p>
+  <p><strong>見るところ：</strong>各サーバーの <code>remotes[]</code> にある <code>tier</code>、<code>relativeTo</code>、<code>auth</code>（種類が不明な場合はなし）、<code>readAt</code>、<code>unconfirmedBy</code> または <code>warningBy</code>（未確認・警告の理由）、そして 7 つの判定項目の結果を項目の文字ごとにまとめたもの（<code>{"N":"pass","H":"pass","R":"unknown",…}</code>。文字の意味は<a href="/ja/facts/">判定の仕組み</a>）です。各ファイルの <code>info.generatedAt</code> が <code>origin.json</code> と同じで、<em>かつ</em>サーバーの合計が <code>origin.json</code> の <code>servers</code> と一致していることを確認してください。一致しなければ 2 つの時点のデータが混ざっています。一致したときだけ使い、食い違いやリクエストの失敗があれば <code>origin.json</code> からやり直します。値・理由・チェックの詳細はカタログには入っていません。lookup のレスポンスと注目の一覧にあります。</p>
   <p>Registry と同じページングも使えます。<code>GET /v0/servers</code> から始めて、<code>metadata.nextCursor</code> がなくなるまで <code>GET /v0/servers?cursor=&lt;n&gt;</code> を呼びます（1 ページ 100 サーバー。<code>limit</code> は受け付けますが無視します。不正なカーソルは 400、最終ページより後は 404）。各ページの <code>_meta["dev.mcporigin/origin"]</code> にはそのデータの <code>generatedAt</code> が入っているので、最初のページと違っていたらページ 0 からやり直してください。同じページは <code>/v0/servers/pages/&lt;n&gt;.json</code> のファイルとしても取得できます。</p>
 
   <h2 id="search">検索する</h2>
-  <p><strong>呼び出す：</strong>注目のサーバーを検索するなら <code>GET /v0/notable.json</code>（<span data-live="notable-total">…</span>）、全サーバーなら <code>GET /v0/catalog/&lt;n&gt;.json</code> です。検索用のエンドポイントはないので、<a href="/ja/">トップページ</a>と同じようにクライアント側で絞り込んでください。</p>
-<pre><code>curl -s --compressed https://mcporigin.dev/v0/notable.json \
+  <p><strong>呼び出す：</strong>注目のサーバーを検索するなら <code>GET /v0/notable/&lt;n&gt;.json</code>（<code>origin.json</code> の <code>notableParts</code> に載っているファイル。<span data-live="notable-total">…</span>）、全サーバーなら <code>GET /v0/catalog/&lt;n&gt;.json</code> です。検索用のエンドポイントはないので、<a href="/ja/">トップページ</a>と同じようにクライアント側で絞り込んでください。</p>
+<pre><code>curl -s https://mcporigin.dev/v0/origin.json | jq -r '.notableParts[].path' \
+  | while read -r part; do curl -s --compressed "https://mcporigin.dev$part"; done \
   | jq -r '.servers[] | select(.remotes[].tier == "warning") | .name'</code></pre>
-  <p><strong>見るところ：</strong><code>servers[].remotes[]</code>。カタログと同じフィールドに加えて、<code>reasons</code>（ファーストパーティでない理由。人が読むための文で、仕様として固定したものではありません）と <code>reading</code>（チェックで得た HTTP ステータスと、どこでどう中断したか）が入っています。<code>notable.json</code> に入っているのは、Registry で active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のリモートです。未確認のリモートと deleted のサーバーはカタログにだけあります。前の節と同じく、一覧とカタログのファイルは同じ時点のデータを使ってください。</p>
+  <p><strong>見るところ：</strong><code>servers[].remotes[]</code>。カタログと同じフィールドに加えて、<code>reasons</code>（ファーストパーティでない理由。人が読むための文で、仕様として固定したものではありません）と <code>reading</code>（チェックで得た HTTP ステータスと、どこでどう中断したか）が入っています。注目の一覧に入っているのは、Registry で active または deprecated のサーバーのうち、ファーストパーティ・サードパーティ・警告のリモートです。未確認のリモートと deleted のサーバーはカタログにだけあります。前の節と同じく、すべてのファイルで同じ時点のデータを使ってください。<code>info.generatedAt</code> が <code>origin.json</code> と同じで、サーバーの数も記載と一致していることを確認します。仕様 <code>0.24-draft</code> までは <code>/v0/notable.json</code> という 1 つのファイルでしたが、ホストのファイルサイズの上限を超えたため、公開を終了しました。</p>
 
   <h2 id="answers">レスポンスの例</h2>
   <p>lookup の実際のレスポンスを短くしたもので、それぞれ記載の時点のデータから取っています。各判定項目は結果だけにしています（実際のレスポンスには各項目の値と詳細も入ります）。形の参考として見てください。最新の値は 1 回呼べば取得できます。</p>
@@ -167,10 +168,10 @@
       <tr><td><code>relativeTo</code></td><td>ファーストパーティのときは必ず表示します。「Notion を基準にファーストパーティ」（<code>name</code>）や「<code>notion.com</code> を基準に」（<code>domain</code>）のように示します。このフィールドは分類がファーストパーティのときだけ入っています。<code>domain</code> と一緒に入る <code>registrableDomain</code> は<a href="#popularity">人気で絞り込む</a>ためのもので、基準のドメインとして表示するものではありません。</td></tr>
       <tr><td><code>auth.kind</code></td><td>クライアントの認証方式（<code>oauth</code>、<code>none</code>、<code>other</code>、<code>unknown</code>）で、サーバーの運営元とは関係ありません。<code>oauth</code> のときは <code>issuer</code>、<code>metadataValid</code>、<code>s256</code>、<code>registration</code> もあります。</td></tr>
       <tr><td><code>readAt</code></td><td>チェックした日時を「2026-12-05 にチェック」のように表示し、現在の状態だと誤解されないようにします。未チェックのリモートには入っていないので、その場合は「未チェック」と表示します。</td></tr>
-      <tr><td><code>reading.status</code></td><td>リモートが返した HTTP ステータスです。リダイレクト（<code>301</code>、<code>302</code>、<code>303</code>、<code>307</code>、<code>308</code>）は追跡していないので、そのことも表示します。分類は載っている URL についてのもので、リダイレクト先についてのものではありません。lookup、ページ、<code>notable.json</code> に入っていて、カタログと <code>shortlist.json</code> には入っていません。</td></tr>
+      <tr><td><code>reading.status</code></td><td>リモートが返した HTTP ステータスです。リダイレクト（<code>301</code>、<code>302</code>、<code>303</code>、<code>307</code>、<code>308</code>）は追跡していないので、そのことも表示します。分類は載っている URL についてのもので、リダイレクト先についてのものではありません。lookup、ページ、注目の一覧に入っていて、カタログと <code>shortlist.json</code> には入っていません。</td></tr>
       <tr><td><code>reasons</code></td><td>ファーストパーティ以外のとき、1 行ずつテキストで表示します。</td></tr>
       <tr><td><code>warningBy</code></td><td>分類が <code>warning</code> である理由を表す値です。ほかの分類には入りません。仕様 <code>0.23-draft</code> 以降で公開したデータでは、警告のすべてに入っています。次のうち、この順で最初に当てはまるものです。<code>lookalike</code>（<a href="/ja/facts/#L">L</a> が fail）、<code>deleted</code>（Registry で削除済み）、<code>issuer</code>（<a href="/ja/facts/#R">R</a> が fail）、<code>insecure-url</code>（URL にホストがあって変数を含まず、URL が <code>https</code> でないか、ホストが IP リテラル。IP リテラルは IP アドレスか、オーバーレイに載っている <a href="/ja/facts/#H">IP アドレス用のワイルドカード DNS サービス</a>の下の名前です）。<code>reasons</code> と違って仕様として固定しているので、件数の集計や絞り込み、ブロックに使えます。<code>unconfirmed</code> の理由は <code>unconfirmedBy</code> に入ります。</td></tr>
-      <tr><td><code>facts</code></td><td>7 つの項目を文字で示し、それぞれ説明にリンクします。<a href="/ja/facts/#N">N</a> 名前空間、<a href="/ja/facts/#H">H</a> ホスト、<a href="/ja/facts/#R">R</a> 認可サーバー、<a href="/ja/facts/#O">O</a> 組織、<a href="/ja/facts/#C">C</a> ブランドの名乗り、<a href="/ja/facts/#L">L</a> 類似ドメイン、<a href="/ja/facts/#S">S</a> ステータス。結果は <code>pass</code>、<code>fail</code>、<code>unknown</code>、<code>n/a</code> のどれかです。lookup では各項目が名前（<code>namespace</code>、<code>host</code>、<code>issuer</code> など）の下に <code>{result, detail, …values}</code> として入り、カタログと <code>notable.json</code> では文字の下に結果だけが入ります。</td></tr>
+      <tr><td><code>facts</code></td><td>7 つの項目を文字で示し、それぞれ説明にリンクします。<a href="/ja/facts/#N">N</a> 名前空間、<a href="/ja/facts/#H">H</a> ホスト、<a href="/ja/facts/#R">R</a> 認可サーバー、<a href="/ja/facts/#O">O</a> 組織、<a href="/ja/facts/#C">C</a> ブランドの名乗り、<a href="/ja/facts/#L">L</a> 類似ドメイン、<a href="/ja/facts/#S">S</a> ステータス。結果は <code>pass</code>、<code>fail</code>、<code>unknown</code>、<code>n/a</code> のどれかです。lookup では各項目が名前（<code>namespace</code>、<code>host</code>、<code>issuer</code> など）の下に <code>{result, detail, …values}</code> として入り、カタログと注目の一覧では文字の下に結果だけが入ります。</td></tr>
     </tbody>
   </table>
   </div>
@@ -289,10 +290,10 @@ cosign verify-blob --bundle manifest.json.sigstore.json \
   --certificate-identity https://github.com/k-k1/mcporigin/.github/workflows/readings.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   manifest.json &amp;&amp;
-curl -fsS --compressed -o notable.json https://mcporigin.dev/v0/notable.json &amp;&amp;
-jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.json"' manifest.json \
+curl -fsS --compressed -o notable-0.json https://mcporigin.dev/v0/notable/0.json &amp;&amp;
+jq -r '.files[] | select(.path == "/v0/notable/0.json") | .sha256 + "  notable-0.json"' manifest.json \
   | sha256sum -c -</code></pre>
-  <p>コマンドは失敗した時点で止まります。最後に <code>notable.json: OK</code> と出たときだけ、そのファイルを使ってください。必要なのは <code>jq</code>、<code>sha256sum</code>、そして cosign <strong>3.1.6 以降</strong>（2.x 系なら 2.6.6 以降）です。古い cosign は使わないでください。3.1.3 と 2.6.5 より前の版では、旧形式のバンドルだと<a href="https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98">署名者の識別子が確認されないまま検証に通ることがあり</a>、どのバンドルを渡すかはファイルを配信する側が決められます。</p>
+  <p>コマンドは失敗した時点で止まります。最後に <code>notable-0.json: OK</code> と出たときだけ、そのファイルを使ってください。必要なのは <code>jq</code>、<code>sha256sum</code>、そして cosign <strong>3.1.6 以降</strong>（2.x 系なら 2.6.6 以降）です。古い cosign は使わないでください。3.1.3 と 2.6.5 より前の版では、旧形式のバンドルだと<a href="https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98">署名者の識別子が確認されないまま検証に通ることがあり</a>、どのバンドルを渡すかはファイルを配信する側が決められます。</p>
   <ul>
     <li><strong>不一致は、公開の入れ替わりのこともあります。</strong>リクエストの間に配備でファイルが差し替わることがあります。マニフェストとバンドルの間でも起こります。また、<code>/v0/</code> のファイルは数分間、スキーマは 1 時間、キャッシュから返ることがあります。マニフェスト、バンドル、ファイルを、キャッシュを通さずに取り直してください。それでも一致しなければ、そのファイルは使わないでください。</li>
     <li><strong>対象外:</strong> 関数の応答（<code>/v0/lookup</code>、<code>/v0/servers</code>、<code>/v0/servers/{name}/versions/latest</code>）はリクエストのたびに作られるので含まれません。スクリプトを含むウェブサイトも対象外です。確かめた答えが必要なら、ファイルを読んでください。マニフェストにないパスは対象外です。</li>
@@ -312,10 +313,10 @@ jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.jso
       <tr><td><code>/v0/by-url/&lt;shard&gt;.json</code></td><td>リモートの URL から公開しているサーバーを引くための、256 個の小さなファイル。</td></tr>
       <tr><td><code>/v0/urlkeys.json</code></td><td>自作の URL 正規化をテストする（<a href="#local-lookup">URL を送らずに調べる</a>ためのもの）。</td></tr>
       <tr><td><code>/v0/servers?cursor=&lt;n&gt;</code></td><td>全サーバーを Registry の API と同じ形でページングする（<code>/v0/servers/pages/&lt;n&gt;.json</code> を読む関数）。</td></tr>
-      <tr><td><code>/v0/notable.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
+      <tr><td><code>/v0/notable/&lt;n&gt;.json</code></td><td>注目のサーバーを表示する：<span data-live="notable-total">…</span></td></tr>
       <tr><td><code>/v0/shortlist.json</code></td><td>最初に見せる候補（サイトでの名前は<em>主要サービス</em>）。オーバーレイの組織か、Tranco の上位 1 万位に入るドメインの first-party な remote が 100 件ほどあり、それぞれに載った理由（<code>listedBy</code>）が付いています。人気で選んでいるだけで、信頼できるという意味ではありません。tier も変わりません。</td></tr>
       <tr><td><code>/v0/catalog/&lt;n&gt;.json</code></td><td>全サーバーを検索する：<span data-live="catalog-total">…</span></td></tr>
-      <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>notable.json</code> と <code>shortlist.json</code> とカタログの各ファイルのサイズ。</td></tr>
+      <tr><td><code>/v0/origin.json</code></td><td>公開データの情報だけ。生成日時、件数、判定に使ったオーバーレイ、<code>shortlist.json</code> のサイズと、カタログと注目の一覧の各ファイル。</td></tr>
       <tr><td><code>/v0/changes.json</code></td><td>1 つ前の公開から変わったリモート。</td></tr>
       <tr><td><code>/v0/changes.atom</code></td><td>フィードリーダーで公開を追う: 最大で直近 30 回分の件数。</td></tr>
       <tr><td><code>/v0/history.json</code></td><td>件数の推移を追う: 公開 1 回につき 1 行。</td></tr>
@@ -342,7 +343,7 @@ jq -r '.files[] | select(.path == "/v0/notable.json") | .sha256 + "  notable.jso
     <li><strong>独自の人気のしきい値を使う。</strong><code>relativeTo.registrableDomain</code> で調べます（<a href="#popularity">人気で絞り込む</a>）。人気があることは、信頼できるという意味ではありません。</li>
   </ul>
   <h3>例：組織で選ぶ</h3>
-  <p><a href="https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json">overlay</a> の <code>id</code> で組織を選び、そのリモートを <code>/v0/notable.json</code> から取り出します。このファイルには、active なサーバーのファーストパーティのリモートがすべて入っています。</p>
+  <p><a href="https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json">overlay</a> の <code>id</code> で組織を選び、そのリモートを注目の一覧（<code>/v0/notable/&lt;n&gt;.json</code>）から取り出します。この一覧には、active なサーバーのファーストパーティのリモートがすべて入っています。</p>
 <pre id="allowlist-code"><code>// trusted: the overlay ids of the organisations you chose, such as ["notion"]
 function allowlist(notable, trusted) {
   return notable.servers
@@ -355,9 +356,17 @@ function allowlist(notable, trusted) {
     );
 }
 
-const res = await fetch("https://mcporigin.dev/v0/notable.json");
-if (!res.ok) throw new Error(`HTTP ${res.status}`); // keep the list you have
-console.log(allowlist(await res.json(), ["notion"]));</code></pre>
+const get = async (path) =&gt; {
+  const res = await fetch(`https://mcporigin.dev${path}`);
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`); // keep the list you have
+  return res.json();
+};
+const info = await get("/v0/origin.json");
+const parts = await Promise.all(info.notableParts.map((p) =&gt; get(p.path)));
+if (parts.some((p, i) =&gt; p.info.generatedAt !== info.generatedAt || p.servers.length !== info.notableParts[i].servers)) {
+  throw new Error("two publications are mixed: start again");
+}
+console.log(allowlist({ servers: parts.flatMap((p) =&gt; p.servers) }, ["notion"]));</code></pre>
   <p>フィードがマスクしたアドレスや <code>{variable}</code> を含むアドレスは、そのまま許可できる完全なアドレスではないため、例では除外します。そのため、<code>urlUnchanged</code> を持たない公開回では結果が空になります。さらに絞るには、代わりに <a href="/v0/shortlist.json"><code>/v0/shortlist.json</code></a> を読み、<code>listedBy.organisation</code> で選びます。ここに入るのは、組織のリモートのうち <a href="https://github.com/k-k1/mcporigin/blob/main/SPEC.md#shortlist"><code>SPEC.md</code></a> の Shortlist にあるほかの条件（最近チェックしたことなど）も満たすもので、公開回によってはファイル自体がありません。</p>
   <h3>利用者側で必要なこと</h3>
   <ul>

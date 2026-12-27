@@ -115,7 +115,7 @@ test("published setup availability distinguishes a complete URL from removed cre
   assert.doesNotMatch(text, /setup-fixture|fixture-secret/);
   assert.equal(canSetUpClient(status, server.name, full), true);
   assert.equal(canSetUpClient(status, server.name, redacted), false);
-  for (const path of ["v0/catalog/0.json", "v0/notable.json"]) {
+  for (const path of ["v0/catalog/0.json", "v0/notable/0.json"]) {
     const dump = JSON.parse(await readFile(join(feed, path), "utf8"));
     const { remotes } = dump.servers.find((entry) => entry.name === server.name);
     const later = "2026-12-07T00:00:00Z";
@@ -510,15 +510,15 @@ async function guideAllowlist(page) {
   assert.ok(block, `${page} has no allowlist example`);
   const code = block[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
   // The page goes on to fetch the file and print the list: only the function is run here.
-  const [definition, use] = code.split("\nconst res = ");
-  assert.match(use, /v0\/notable\.json/);
+  const [definition, use] = code.split("\nconst get = ");
+  assert.match(use, /notableParts/);
   return new Function(`${definition}\nreturn allowlist;`)();
 }
 
 for (const page of ["../site/docs/index.html", "../site/ja/docs/index.html"]) {
   test(`the allowlist of ${page} holds only the chosen organisation's remotes`, { skip }, async () => {
     const allowlist = await guideAllowlist(page);
-    const notable = JSON.parse(await readFile(join(feed, "v0/notable.json"), "utf8"));
+    const notable = JSON.parse(await readFile(join(feed, "v0/notable/0.json"), "utf8"));
     const firstParty = notable.servers.filter((s) => s.remotes.some((r) => r.tier === "first-party")).map((s) => s.name);
     assert.ok(firstParty.includes("com.hostile/mcp"), "the fixture needs a server that is first-party by its domain alone");
     assert.deepEqual(allowlist(notable, ["notion"]), [{ name: "com.notion/mcp", url: "https://mcp.notion.com/mcp", organisation: "notion" }]);

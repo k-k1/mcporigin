@@ -21,7 +21,7 @@ const (
 	ByNameDir   = "v0/by-name"       // <shard>.json, see Shard
 	ByURLDir    = "v0/by-url"        // <shard>.json, see NormalizeURL and URLShard
 	CatalogDir  = "v0/catalog"       // <n>.json, the catalog's parts, listed in origin.json
-	NotableFile = "v0/notable.json"
+	NotableDir  = "v0/notable"       // <n>.json, the notable list's parts, listed in origin.json
 	InfoFile    = "v0/origin.json"
 	URLKeysFile = "v0/urlkeys.json" // the conformance cases of URL normalisation (SPEC.md, By URL)
 )
@@ -32,6 +32,10 @@ func PagePath(n int) string { return filepath.Join(PagesDir, strconv.Itoa(n)+".j
 // CatalogPartServers is how many servers a catalog part holds. A part is about 360 bytes a server
 // (3.5 MiB for 10,000), so the catalog grows by files, never past the host's cap in one.
 var CatalogPartServers = 10000
+
+// NotablePartServers is how many servers a part of the notable list holds. A notable server is about
+// 600 bytes, so a part is about 6 MiB and the list, too, grows by files.
+var NotablePartServers = 10000
 
 // Limits of the host (Cloudflare Pages): a file larger than MaxFileBytes or a site with more than
 // MaxFiles files cannot be deployed. Write fails before it replaces the previous publication.
@@ -66,7 +70,8 @@ type Dump struct {
 	Servers []CatalogServer `json:"servers"`
 }
 
-// NotableDump is notable.json.
+// NotableDump is one part of the notable list: a run of NotablePartServers servers, in the order of
+// the pages.
 type NotableDump struct {
 	Info    Info            `json:"info"`
 	Servers []NotableServer `json:"servers"`
@@ -250,32 +255,34 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		parts = append(parts, CatalogPart{Path: "/" + rel, Servers: hi - lo, Bytes: n})
 	}
 
-	nd := NotableDump{Info: info, Servers: []NotableServer{}}
+	notable := []NotableServer{}
 	omitted := 0
 	for _, s := range servers {
 		n, ok, o := Notable(s)
 		if ok {
-			nd.Servers = append(nd.Servers, n)
+			notable = append(notable, n)
 		}
 		omitted += o
 	}
-	nd.Info.DeletedOmitted = &omitted
-	nbytes, err := w.json(NotableFile, nd)
-	if err != nil {
-		return err
+	notableParts := []NotablePart{}
+	for lo := 0; lo == 0 || lo < len(notable); lo += NotablePartServers {
+		hi := min(lo+NotablePartServers, len(notable))
+		nd := NotableDump{Info: info, Servers: notable[lo:hi]}
+		nd.Info.DeletedOmitted = &omitted
+		remotes := 0
+		for _, s := range nd.Servers {
+			remotes += len(s.Remotes)
+		}
+		rel := path.Join(NotableDir, strconv.Itoa(len(notableParts))+".json")
+		n, err := w.json(rel, nd)
+		if err != nil {
+			return err
+		}
+		notableParts = append(notableParts, NotablePart{Path: "/" + rel, Servers: hi - lo, Remotes: remotes, Bytes: n})
 	}
-	// Only origin.json lists the parts and sizes the notable list: a part or a page carries the
-	// publication's generatedAt, which is what ties it to them.
-	info.Catalog = parts
-	remotes := 0
-	for _, n := range nd.Servers {
-		remotes += len(n.Remotes)
-	}
-	info.Notable = &NotableInfo{Path: "/" + NotableFile, Servers: len(nd.Servers), Remotes: remotes, Bytes: nbytes}
 	if sl != nil {
 		out := *sl
-		out.Info = nd.Info
-		out.Info.DeletedOmitted = nil
+		out.Info = info
 		if out.Servers == nil {
 			out.Servers = []ShortlistItem{}
 		}
@@ -289,6 +296,9 @@ func (w *writer) feed(servers []Server, info Info, pageSize int, extra map[strin
 		}
 		info.Shortlist = &ShortlistInfo{Path: "/" + ShortlistFile, Servers: len(out.Servers), Remotes: remotes, Bytes: n}
 	}
+	// Only origin.json lists the parts: a part or a page carries the publication's generatedAt, which
+	// is what ties it to them.
+	info.Catalog, info.NotableParts = parts, notableParts
 	if _, err := w.json(InfoFile, info); err != nil {
 		return err
 	}
