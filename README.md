@@ -112,6 +112,18 @@ URLs are published with every query value, and every path segment or query key t
 credential, replaced by `…`. `SPEC.md` (Feed) describes the layout
 and every field.
 
+### Used by
+
+- [Agent Fleet](https://agent-fleet.org/docs/user/integrations/mcp-servers/#add-a-server-from-the-mcp-catalog),
+  by the author of mcporigin, shows the tier of each remote as a badge when a member adds a server
+  from the Registry, and lets administrators limit which tiers may be added.
+- [Lyrito](https://github.com/SerialNumber9/Lyrito/blob/main/README.en.md#remote-mcp-endpoint-attribution)
+  shows who operates a remote endpoint before installation, separately from its own review of the
+  configuration.
+
+These are examples of how the feed is used, not endorsements: being listed says nothing about an
+app's safety.
+
 ## The website
 
 The site is in English (at the root) and Japanese (under `/ja/`), both plain static files (the server
