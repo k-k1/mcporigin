@@ -306,9 +306,17 @@ func TestWorkflowHistory(t *testing.T) {
 			t.Errorf("no artifact %q: a re-run cannot reuse a name", name)
 		}
 	}
-	for _, step := range strings.Split(w, "\n      - ") {
-		if strings.Contains(step, "mcporigin history") && (strings.Contains(step, "continue-on-error") || strings.Contains(step, "always()")) {
-			t.Errorf("a history failure must stop the run:\n%s", step)
+	n := 0
+	for _, s := range workflowSteps(t) {
+		if !strings.Contains(s.Run, "mcporigin history") {
+			continue
 		}
+		n++
+		if s.ContinueOnError || strings.Contains(s.If, "always()") {
+			t.Errorf("a history failure must stop the run: %+v", s)
+		}
+	}
+	if n < 2 {
+		t.Errorf("%d steps run history: the build and the deploy both do", n)
 	}
 }

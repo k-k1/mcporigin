@@ -351,7 +351,7 @@ func readingsJobs(t *testing.T) map[string]wfJob {
 		jobs[j.Name] = j
 		order = append(order, j.Name)
 	}
-	if !slices.Equal(order, []string{"build", "sign", "deploy"}) {
+	if !slices.Equal(order, []string{"build", "sign", "deploy", "alert"}) {
 		t.Fatalf("the jobs are %q", order)
 	}
 	return jobs
@@ -381,7 +381,8 @@ func stepNamed(t *testing.T, j wfJob, name string) wfStep {
 	return j.Steps[i]
 }
 
-// id-token is what signing needs, and only the signing job has it. No pull request starts the
+// id-token is what signing needs, and only the signing job has it; only the alert job can write
+// issues, and nothing else. No pull request starts the
 // workflow, so a fork's pull request never does.
 func TestWorkflowPermissions(t *testing.T) {
 	b, err := os.ReadFile("../../.github/workflows/readings.yml")
@@ -401,6 +402,9 @@ func TestWorkflowPermissions(t *testing.T) {
 	jobs := readingsJobs(t)
 	if got := jobs["sign"].Permissions; !maps.Equal(got, map[string]string{"contents": "read", "id-token": "write"}) {
 		t.Errorf("sign's permissions are %v", got)
+	}
+	if got := jobs["alert"].Permissions; !maps.Equal(got, map[string]string{"issues": "write"}) {
+		t.Errorf("alert's permissions are %v", got)
 	}
 	for _, name := range []string{"build", "deploy"} {
 		if got := jobs[name].Permissions; got != nil {
@@ -718,6 +722,102 @@ func TestWorkflowChecksTheDeployDirectory(t *testing.T) {
 		}
 		if (err != nil) != signed || string(calls) != want {
 			t.Errorf("signed %v: err %v, calls %q: %s", signed, err, calls, out)
+		}
+	}
+}
+
+// The step names every file over warnBytes, where publish warns, and only those.
+func TestWorkflowFindsLargeFiles(t *testing.T) {
+	build := readingsJobs(t)["build"]
+	step := stepNamed(t, build, "Files near the host's size limit")
+	if step.ID != "large" || !step.ContinueOnError || build.Outputs["large"] != "${{ steps.large.outputs.files }}" {
+		t.Errorf("the step can stop the publication, or its answer goes nowhere: %+v", step)
+	}
+	for _, c := range []struct {
+		size int64
+		want string
+	}{
+		{warnBytes, "files=\n"},
+		{warnBytes + 1, fmt.Sprintf("files=v0/a.json (%d bytes)\n", warnBytes+1)},
+	} {
+		dir := t.TempDir()
+		writeFiles(t, dir, map[string]string{"dist/v0/a.json": "", "dist/v0/b.json": "{}"})
+		if err := os.Truncate(filepath.Join(dir, "dist/v0/a.json"), c.size); err != nil { // sparse
+			t.Fatal(err)
+		}
+		output := filepath.Join(dir, "output")
+		cmd := exec.Command("bash", "-e", "-c", step.Run)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GITHUB_OUTPUT="+output)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		if got, _ := os.ReadFile(output); string(got) != c.want {
+			t.Errorf("%d bytes: output %q, want %q", c.size, got, c.want)
+		}
+	}
+}
+
+// The alert job can write issues, so it runs nothing of the repository and no action, and has no
+// secret. It runs after a failure of any job, and never for another branch or a fork.
+func TestWorkflowAlertJob(t *testing.T) {
+	alert := readingsJobs(t)["alert"]
+	var needs []string
+	if err := alert.Needs.Decode(&needs); err != nil || !slices.Equal(needs, []string{"build", "sign", "deploy"}) {
+		t.Errorf("alert needs %q (%v)", needs, err)
+	}
+	for _, term := range []string{"github.repository == 'k-k1/mcporigin'", "github.ref == 'refs/heads/main'"} {
+		if !requires(alert.If, term) {
+			t.Errorf("alert does not require %s: %q", term, alert.If)
+		}
+	}
+	if !strings.HasPrefix(alert.If, "always() && ") || !strings.HasSuffix(alert.If, " && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.build.outputs.large != '')") {
+		t.Errorf("alert runs when %q", alert.If)
+	}
+	if len(alert.Steps) != 1 || alert.Steps[0].Uses != "" || strings.Contains(fmt.Sprint(alert.Env, alert.Steps), "secrets.") || strings.Contains(alert.Steps[0].Run, "${{") {
+		t.Errorf("the alert job uses an action, a secret or an expression in its script: %+v", alert.Steps)
+	}
+}
+
+// The alert's script with a stand-in for gh, which answers the search for an open issue.
+func TestWorkflowAlertScript(t *testing.T) {
+	script := stepNamed(t, readingsJobs(t)["alert"], "Open an issue").Run
+	const failed, large = "title=readings: a run failed", "title=readings: a file is near the host's size limit"
+	for _, c := range []struct {
+		name, failed, large, open string
+		want, not                 []string
+	}{
+		{"a failure", "true", "", "", []string{failed, "build: failure", "/actions/runs/12/attempts/3", "assignees[]=k-k1"}, []string{large, "/comments"}},
+		{"another failure", "true", "", "7", []string{"repos/k-k1/mcporigin/issues/7/comments", "Again: "}, []string{failed}},
+		{"a large file", "false", "v0/a.json (20971521 bytes)", "", []string{large, "v0/a.json (20971521 bytes)"}, []string{failed, "/comments"}},
+		{"a large file, known", "false", "v0/a.json (20971521 bytes)", "7", nil, []string{large, failed, "/comments"}},
+		{"both", "true", "v0/a.json (20971521 bytes)", "", []string{failed, large}, []string{"/comments"}},
+	} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> calls\ncase \"$*\" in *'--method GET'*) printf '%s' \"$OPEN\";; esac\n"
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "OPEN="+c.open, "FAILED="+c.failed, "LARGE="+c.large,
+			"RESULTS=build: failure, sign: skipped, deploy: skipped", "GITHUB_SERVER_URL=https://github.com",
+			"GITHUB_REPOSITORY=k-k1/mcporigin", "GITHUB_REPOSITORY_OWNER=k-k1", "GITHUB_RUN_ID=12", "GITHUB_RUN_ATTEMPT=3")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: %v: %s", c.name, err, out)
+			continue
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "calls"))
+		calls := string(b)
+		for _, w := range append(c.want, "creator=github-actions[bot]") {
+			if !strings.Contains(calls, w) {
+				t.Errorf("%s: gh was not given %q:\n%s", c.name, w, calls)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(calls, n) {
+				t.Errorf("%s: gh was given %q:\n%s", c.name, n, calls)
+			}
 		}
 	}
 }
