@@ -55,13 +55,16 @@ func TestOwnedPlatformEntries(t *testing.T) {
 		"a suffix below a registrable one": {p(nil, "googleapis.com")},
 		"a zone with an empty label":       {p(nil, "u..acme.com")},
 		"a zone with a root dot":           {p(nil, "u.acme.com.")},
-		"an IP wildcard below a domain":    {{ID: "x", Domains: []string{"u.acme.com"}, Kind: KindIPWildcard}},
+		"an organisation's IP wildcard":    {{ID: "x", Domains: []string{"u.acme.com"}, Kind: KindIPWildcard}},
 		"an IP wildcard with own hosts":    {{ID: "x", Domains: []string{"acme.com"}, Own: []string{"www.acme.com"}, Kind: KindIPWildcard}},
 		"a zone listed twice":              {p(nil, "u.acme.com"), {ID: "y", Domains: []string{"U.acme.com"}}},
 	} {
 		if err := load(bad...); err == nil {
 			t.Errorf("accepted %s: %+v", name, bad)
 		}
+	}
+	if err := load(SharedPlatform{ID: "x", Domains: []string{"u.other.com"}, Kind: KindIPWildcard}); err != nil {
+		t.Errorf("an IP wildcard zone of no organisation: %v", err)
 	}
 	// A user-content rule is about the organisation's own host, never a customer's.
 	o := org(UserContent{Host: "u.acme.com"})

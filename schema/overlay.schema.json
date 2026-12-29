@@ -53,7 +53,7 @@
             "items": { "type": "string", "minLength": 1 }
           },
           "kind": {
-            "description": "Absent: each tenant is the label below the platform's domain (<user>.chatgpt.site). pathAccount: one host, each account in the path (server.smithery.ai/@<user>/...). ipWildcard: wildcard DNS that resolves any name spelling an IP address to that address, for anyone (sslip.io, nip.io).",
+            "description": "Absent: each tenant is the label below the platform's domain (<user>.chatgpt.site). pathAccount: one host, each account in the path (server.smithery.ai/@<user>/...). ipWildcard: a domain whose names spell IP addresses, by wildcard DNS for anyone (sslip.io, nip.io) or as a hosting company's default names (clients.your-server.de).",
             "enum": ["ipWildcard", "pathAccount"]
           },
           "evidence": { "$ref": "#/$defs/evidence" }

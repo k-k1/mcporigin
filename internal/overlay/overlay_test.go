@@ -38,14 +38,15 @@ func badDomains(ov *Overlay) (bad []string) {
 		}
 	}
 	// A shared platform that is a public suffix already gives each tenant its own registrable
-	// domain and needs no entry. A zone is below an organisation's registrable domain (Load).
+	// domain and needs no entry. A zone is below an organisation's registrable domain, or
+	// holds names that spell IP addresses (Load).
 	for _, p := range ov.SharedPlatforms {
 		if len(p.Evidence) == 0 {
 			fail("%s has no evidence", p.ID)
 		}
 		for _, d := range p.Domains {
 			r, err := publicsuffix.EffectiveTLDPlusOne(d)
-			if err != nil || d != strings.ToLower(d) || (r != d && ov.ByDomain(r) == nil) {
+			if err != nil || d != strings.ToLower(d) || (r != d && ov.ByDomain(r) == nil && p.Kind != KindIPWildcard) {
 				fail("%s: %q is neither a registrable domain nor a zone of an organisation's (eTLD+1 %q, err %v)", p.ID, d, r, err)
 			}
 		}

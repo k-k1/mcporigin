@@ -82,9 +82,10 @@ type SharedPlatform struct {
 }
 
 // The kinds of shared platform. KindSubdomains, the default, gives each tenant the label below
-// the platform's domain (<user>.chatgpt.site). KindIPWildcard is wildcard DNS that resolves any
-// name spelling an IP address to that address, for anyone (sslip.io, nip.io): who controls such a
-// host is whoever holds the address. KindPathAccount is one host that serves many accounts' servers,
+// the platform's domain (<user>.chatgpt.site). KindIPWildcard is a domain whose names spell IP
+// addresses: wildcard DNS that resolves any such name to its address, for anyone (sslip.io,
+// nip.io), or a hosting company's default names (static.<reversed address>.clients.your-server.de).
+// Who controls such a host is whoever holds the address. KindPathAccount is one host that serves many accounts' servers,
 // told apart by the path (server.smithery.ai/@<account>/...).
 const (
 	KindSubdomains  = ""
@@ -275,7 +276,8 @@ func (o *Overlay) IdentityProvider(host string) *IdentityProvider {
 
 // indexPlatforms indexes and checks the shared platforms; the organisations are indexed already.
 // Domains and own hosts are lower-case host names that are not public suffixes. A zone below a
-// registrable domain, and Own, are for an organisation's domain only; the whole domain of an
+// registrable domain is for an organisation's domain or a KindIPWildcard platform of none
+// (clients.your-server.de), and Own for an organisation's domain only; the whole domain of an
 // organisation needs Own, or none of its hosts but the apex would be left to it. An own host is
 // below one of its entry's domains and not another listed domain or within a more specific one,
 // where it would never apply.
@@ -300,9 +302,9 @@ func (o *Overlay) indexPlatforms() error {
 			}
 			org := o.byDomain[r]
 			switch {
-			case p.Kind == KindIPWildcard && (d != r || org != nil || len(p.Own) > 0):
-				return fmt.Errorf("shared platform %s: an IP wildcard platform is a registrable domain of no organisation, without own hosts", p.ID)
-			case d != r && org == nil:
+			case p.Kind == KindIPWildcard && (org != nil || len(p.Own) > 0):
+				return fmt.Errorf("shared platform %s: an IP wildcard platform is on no organisation's domain, without own hosts", p.ID)
+			case d != r && org == nil && p.Kind != KindIPWildcard:
 				return fmt.Errorf("shared platform %s: %s is below %s, which is no organisation's domain", p.ID, d, r)
 			case len(p.Own) > 0 && org == nil:
 				return fmt.Errorf("shared platform %s lists own hosts, but %s is no organisation's domain", p.ID, r)

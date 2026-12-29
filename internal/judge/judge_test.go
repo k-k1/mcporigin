@@ -109,6 +109,10 @@ func TestRegistrable(t *testing.T) {
 		"13-62-217-51.sslip.io":            "",
 		"agentproof.173.199.122.43.nip.io": "",
 		"nip.io":                           "",
+		// So is a hosting company's default name; the rest of its domain is untouched.
+		"static.1.113.0.203.clients.your-server.de": "",
+		"clients.your-server.de":                    "",
+		"www.your-server.de":                        "your-server.de",
 		// Root dots, ASCII or ideographic, and empty labels.
 		"alice.chatgpt.site。":      "alice.chatgpt.site",
 		"app.alice.chatgpt.site.":  "alice.chatgpt.site",
@@ -167,9 +171,11 @@ func TestSharedPlatforms(t *testing.T) {
 		{"tenant imitating a brand", "site.chatgpt.gogle.app/mcp", "https://app.gogle.chatgpt.site/mcp", open,
 			TierWarning, "", "look-alike"},
 		{"IP wildcard, dashed", "io.sslip.149-56-208-69/x", "https://149-56-208-69.sslip.io/mcp", oauth("https://149-56-208-69.sslip.io"),
-			TierWarning, "", "an IP literal: a name under sslip.io, wildcard DNS for IP addresses"},
+			TierWarning, "", "an IP literal: a name under sslip.io, whose names stand for IP addresses"},
 		{"IP wildcard, dotted", "io.nip.43.122.199.173.agentproof/x", "https://agentproof.173.199.122.43.nip.io/mcp", open,
 			TierWarning, "", "a name under nip.io"},
+		{"hosting company's default name", "de.your-server.clients.203.0.113.1.static/x", "https://static.1.113.0.203.clients.your-server.de/mcp", open,
+			TierWarning, "", "a name under Hetzner"},
 		// Every name under the platform is one, not only those that spell an address.
 		{"IP wildcard, any name", "io.sslip.docs/x", "https://docs.sslip.io/mcp", open,
 			TierWarning, "", "a name under sslip.io"},
