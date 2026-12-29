@@ -222,8 +222,8 @@ func ipLiteral(ov *overlay.Overlay, host string) bool {
 }
 
 // ipName reports whether host is a name under an IP wildcard platform of the overlay
-// (13-62-217-51.sslip.io), which SPEC.md treats as an IP literal: the platform resolves such
-// names for anyone. The platform's own domain is not one.
+// (13-62-217-51.sslip.io), which SPEC.md treats as an IP literal: such a name belongs to whoever
+// holds the address. The platform's own domain is not one.
 func ipName(ov *overlay.Overlay, host string) (bool, string) {
 	if !validHost(host) {
 		return false, ""
@@ -342,7 +342,7 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 		f.H = Fact{Result: Fail, Detail: "no host"}
 	case https && onIPName:
 		// The host is in the fact, not the detail: reasons are counted by their text (summary).
-		f.H = Fact{Result: Fail, Detail: "an IP literal: a name under " + ipPlatform + ", wildcard DNS for IP addresses", Host: host, NamespaceDomain: d}
+		f.H = Fact{Result: Fail, Detail: "an IP literal: a name under " + ipPlatform + ", whose names stand for IP addresses", Host: host, NamespaceDomain: d}
 	case !https || isIP:
 		f.H = Fact{Result: Fail, Detail: "not https, or an IP literal", Host: host, NamespaceDomain: d}
 	case !validHost(host):

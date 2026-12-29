@@ -883,6 +883,26 @@
       ]
     },
     {
+      "id": "hetzner-default-names",
+      "name": "Hetzner default host names",
+      "domains": [
+        "clients.your-server.de"
+      ],
+      "kind": "ipWildcard",
+      "evidence": [
+        {
+          "date": "2026-12-29",
+          "note": "Hetzner's documentation: by default the PTR record of a customer's IP address names static.<reversed address>.clients.your-server.de. The label below the zone is the address's first number, which unrelated customers share, so it names no tenant. Not in the Public Suffix List.",
+          "url": "https://docs.hetzner.com/networking/dns/record-types/ptr-record"
+        },
+        {
+          "date": "2026-12-29",
+          "note": "Measured on the publication of 2026-12-29: de.your-server.clients.167.233.152.96.static/career-board-signals on static.96.152.233.167.clients.your-server.de, which resolves to 167.233.152.96, was on the shortlist by the rank of your-server.de.",
+          "url": "https://mcporigin.dev/v0/shortlist.json"
+        }
+      ]
+    },
+    {
       "id": "hostinger-vps",
       "name": "Hostinger VPS host names",
       "domains": [

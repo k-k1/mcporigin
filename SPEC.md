@@ -91,7 +91,7 @@ history rows.
     specific listed domain decides.
 
   The overlay is refused when a listed domain is a public suffix, when a zone or `own` is not on an
-  organisation's domain, when an organisation's whole domain is listed without an `own` host below
+  organisation's domain (a zone of kind `ipWildcard` is on none), when an organisation's whole domain is listed without an `own` host below
   it, when an `own` host is not below one of its entry's domains (or is a listed domain, or within a
   more specific one), and when an `ipWildcard` platform is on an organisation's domain or has `own`.
 - **Platform account**: a host whose registrable domain is directly under a suffix of the PSL's
@@ -150,9 +150,11 @@ history rows.
   one; with a `prefix`, it does not start with `@` either); when `exact` is set on a platform of another kind or is not a boolean; when a `prefix` is not one plain segment that does not
   start with `@`, or is set on a platform of another kind; and when two entries list one host.
 - **IP literal**: a host that is an IP address, or any name under a shared platform of kind
-  `ipWildcard` other than the platform's own domain: wildcard DNS that resolves any name spelling
-  an IP address to that address, for anyone (`13-62-217-51.sslip.io`,
-  `app.173.199.122.43.nip.io`). Such a name is controlled by whoever holds the address, as the
+  `ipWildcard` other than the platform's own domain. Its names spell IP addresses: wildcard DNS
+  that resolves any such name to its address, for anyone (`13-62-217-51.sslip.io`,
+  `app.173.199.122.43.nip.io`), or the default names a hosting company gives its addresses
+  (`static.1.113.0.203.clients.your-server.de`; the zone is listed, and the rest of the company's
+  domain is untouched). Such a name is controlled by whoever holds the address, as the
   address itself is, and has no registrable domain. A name under the platform that spells no
   address is an IP literal too: the platform, not the spelling, is what is listed.
 - **Namespace domain D**: for a reverse-DNS namespace, the part of `server.name` before `/`, read
