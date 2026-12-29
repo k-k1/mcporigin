@@ -760,6 +760,52 @@ dated evidence that it publishes other people's servers there.
   reviewer dismisses: one operator with a namespace per subdomain (`clauxel.com` 74), 14 account
   subdomains of `workers.dev`, and gateways (`apify.com`, 316 publishers on one host).
 
+## Approvals
+
+mcporigin asked to join the [Eclipse AI Registry](https://ai.open-vsx.org/), where organizations
+approve MCP servers (issue #142). An approval from mcporigin means **operator confirmed**. It is not a
+security review. `mcporigin approvals` compares the approvals with the publication and the Registry.
+It changes no fact, tier or file of the feed.
+
+*What is approved.* An approval covers a whole server. A server qualifies when, in its latest Registry
+version:
+
+- it is `active`;
+- every remote is a `first-party` `streamable-http` one, read within 30 days of the publication, or
+  a remote of another type at the URL of one that is (who operates a URL does not depend on the
+  transport);
+- it has no local package, which mcporigin does not check.
+
+Those of the shortlist that qualify are proposed. A person looks at each before it is added: the
+shortlist can hold a customer's machine on a hosting company's popular domain when the overlay does
+not list that platform. The file holds `serverId`, `date` and `version`, the Registry version judged.
+
+*When an approval goes.* The shortlist decides what is added, never what is withdrawn: a rank that
+moves says nothing about the operator.
+
+| What the latest version or the publication shows | Approval |
+|---|---|
+| Not in the Registry, or `deleted` | withdrawn |
+| A local package, no remote, or a remote whose URL is not judged | withdrawn |
+| A `warning` or `third-party` remote | withdrawn |
+| An `unconfirmed` remote whose `unconfirmedBy` is neither `issuer-unknown` nor `not-read`: another reading would not change it | withdrawn |
+| A `first-party` remote with no reading from the last 30 days | withdrawn |
+| An `unconfirmed` remote that is `issuer-unknown` or `not-read` | withdrawn after 3 readings in a row |
+| `deprecated`, or a status other than `active`, with none of the first three rows | a person decides |
+| The publication and the Registry have different versions, statuses or remotes | kept until a publication has the same |
+| It left the shortlist | kept |
+
+The 3 readings are different ones. A candidate is read weekly (Readings), so 3 publications in a row
+can repeat one failed reading, which counts once. A remote with no reading has the publications
+counted instead.
+
+An approval is dated again, with the new version, when the set of the server's remote URLs is not the
+approved version's. A new version with the same URLs leaves it as it is.
+
+*When mcporigin is wrong.* Nothing is withdrawn when the publication, the shortlist it announces or
+an answer of the Registry cannot be read, when the publication is more than 3 days old, or when more
+than 10 approvals, or a tenth of them if that is more, would go at once, unless a person allows it.
+
 ## Calibration
 
 **L, 2026-12-06**, on the full Registry: a `mcporigin sync` that finished at 01:04 JST (59,358

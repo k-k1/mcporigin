@@ -45,7 +45,7 @@ Background (in Japanese): [Building mcporigin.dev, an MCP catalog for applicatio
 | [`overlay/organisations.json`](overlay/organisations.json) | Organisations whose servers span several domains, with brand terms used for warnings; shared platforms, where other people get names or paths |
 | [`overlay/README.md`](overlay/README.md) | What an overlay entry needs; [`declined.json`](overlay/declined.json) lists reviewed candidates that are no organisation |
 | [`schema/`](schema/) | JSON Schemas for the overlay and the feed |
-| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`), `manifest` (list the bytes of the feed in `dist/`, which the workflow signs) |
+| [`cmd/mcporigin`](cmd/mcporigin) | `sync` (list the Registry), `read` (take the readings), `judge` (facts and tiers), `prominence` (download the ranking the shortlist uses), `publish` (write the feed to `public/`), `history` (add this run's counts to the published series), `changes` (what differs from the publication that is live), `archive` / `rejudge` (keep the run's inputs; recount the series), `cache` (seal and open the readings the Actions cache keeps), `site` (combine `site/` and `public/` into `dist/`), `manifest` (list the bytes of the feed in `dist/`, which the workflow signs), `approvals` (compare our AI Registry approvals with the feed) |
 | [`site/`](site/) | The website, in English and Japanese (`site/ja/`): the catalog with a box to check a server by name or URL, a page per server, what the facts mean, how to use the JSON, by task, and charts of how the counts change. Plain HTML, CSS and ES modules, no build step; `_headers` and `_routes.json` for the host |
 | [`functions/`](functions/) | The Pages Functions: `/v0/servers?cursor=<n>` serves page `<n>` ([`servers.js`](functions/v0/servers.js)), `/v0/lookup` looks a server up by name or URL ([`lookup.js`](functions/v0/lookup.js)), `/v0/servers/{name}/versions/latest` answers the Registry's route ([`servers/[[path]].js`](functions/v0/servers/%5B%5Bpath%5D%5D.js)); tests in `functions/lookup.test.mjs`, run by `go test ./cmd/mcporigin` |
 | [`scheduler/`](scheduler/) | The Cloudflare Worker whose Cron Trigger starts the daily run; deployed by hand (Deploying) |
@@ -385,6 +385,26 @@ go run ./cmd/mcporigin rejudge --from https://archive.mcporigin.dev --since 2026
 `rejudge --from r2`, the default, needs `ARCHIVE_R2_ACCOUNT_ID`, `ARCHIVE_RAW_KEY`,
 `ARCHIVE_RAW_ACCESS_KEY_ID` and `ARCHIVE_RAW_SECRET_ACCESS_KEY` in the environment. A dry run
 encrypts the raw form only when `ARCHIVE_RAW_KEY` is set.
+
+## AI Registry approvals
+
+mcporigin [asked to join](https://github.com/eclipsefdn-ai-registry/ai-registry-core/issues/268) the
+Eclipse AI Registry, where its approval of a server means "operator confirmed", not a security review
+(`SPEC.md`, Approvals). `mcporigin approvals` compares a checkout of the organization repository
+with the live feed and the Registry. It takes about a minute, because it asks the Registry for one
+server at a time.
+
+```sh
+# What to withdraw, decide about and add, with the reasons. Changes nothing.
+go run ./cmd/mcporigin approvals --repo ../ai-registry-mcporigin
+# Withdraw, and date again what changed its remotes. --add also adds: read the list first.
+go run ./cmd/mcporigin approvals --repo ../ai-registry-mcporigin --write
+# Withdraw one that a person decided about.
+go run ./cmd/mcporigin approvals --repo ../ai-registry-mcporigin --write --withdraw com.example/mcp
+```
+
+Then commit the change there and open a pull request. `--state <file>` keeps the count of readings in
+a row that did not confirm a server; without it, such a server is only listed.
 
 ## Contributing an organisation
 

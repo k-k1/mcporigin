@@ -5,7 +5,8 @@
 // before, archive stores the run's inputs, cache seals the readings for the Actions cache, rejudge
 // recomputes the series from them, site
 // combines the feed with the website into the directory the host deploys, manifest lists the bytes of
-// the feed in that directory, for the workflow to sign.
+// the feed in that directory, for the workflow to sign, approvals compares mcporigin's approvals in the
+// Eclipse AI Registry with the publication.
 package main
 
 import (
@@ -64,6 +65,8 @@ func main() {
 		err = runSite(os.Args[2:])
 	case "manifest":
 		err = runManifest(os.Args[2:])
+	case "approvals":
+		err = runApprovals(ctx, os.Args[2:], os.Stdout)
 	default:
 		usage()
 	}
@@ -74,7 +77,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|registry-dns|judge|prominence|publish|history|changes|backfill|archive|cache|rejudge|site|manifest [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|registry-dns|judge|prominence|publish|history|changes|backfill|archive|cache|rejudge|site|manifest|approvals [flags]")
 	os.Exit(2)
 }
 
