@@ -488,6 +488,21 @@ func (o *Overlay) PathAccount(d, host, raw string) bool {
 	return account
 }
 
+// SharesHost reports whether the path of a URL on host, a lower-case ASCII name without a root dot,
+// can say whose server it is: host is a KindPathAccount platform's, whatever the namespace. The
+// platform's own accounts count too.
+func (o *Overlay) SharesHost(host string) bool {
+	if o == nil {
+		return false
+	}
+	for _, p := range o.pathHost {
+		if isPlatformHost(p, host) {
+			return true
+		}
+	}
+	return false
+}
+
 // isPlatformHost reports whether host is a KindPathAccount platform's: the listed one, the same
 // behind "www.", or any internationalised name within the platform's namespace domain, which could
 // pass for the listed host. Other ASCII names there are not the platform's host.

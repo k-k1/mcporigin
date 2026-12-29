@@ -19,6 +19,7 @@ import (
 
 	"github.com/k-k1/mcporigin/internal/approvals"
 	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
@@ -43,6 +44,7 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 	repo := fl.String("repo", "", "checkout of the organization repository (required)")
 	from := fl.String("feed", siteOrigin, "the publication: where it is served, or the directory publish wrote")
 	base := fl.String("registry", registry.DefaultBaseURL, "registry base URL")
+	ovPath := fl.String("overlay", "overlay/organisations.json", "overlay file")
 	statePath := fl.String("state", "", "file that keeps the counts of unsettled readings between runs")
 	write := fl.Bool("write", false, "change the approval files: withdraw and date again, and add with --add")
 	add := fl.Bool("add", false, "with --write, also add approvals; look at the list first")
@@ -59,6 +61,10 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("approvals: --repo is required")
 	}
 
+	ov, err := overlay.Load(*ovPath)
+	if err != nil {
+		return fmt.Errorf("approvals: %w", err)
+	}
 	approved, err := readApprovals(*repo)
 	if err != nil {
 		return fmt.Errorf("approvals: %w", err)
@@ -78,7 +84,7 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 
 	client := &registry.Client{BaseURL: *base, HTTP: &http.Client{Timeout: 30 * time.Second}, UserAgent: userAgent}
 	plan, err := approvals.Make(approvals.Input{
-		Publication: pub, Shortlist: shortlist, Approved: approved, State: state, Withdraw: withdraw,
+		Overlay: ov, Publication: pub, Shortlist: shortlist, Approved: approved, State: state, Withdraw: withdraw,
 		Date: now.Format(time.DateOnly),
 		Detail: func(name, version string) (d *registry.Detail, err error) {
 			select {
@@ -241,6 +247,9 @@ func printPlan(w io.Writer, pub *feed.Publication, approved int, p *approvals.Pl
 				fmt.Fprintf(w, " (relative to %s)", a.RelativeTo)
 			}
 			fmt.Fprintln(w)
+			for _, u := range p.Unread[a.ServerID] {
+				fmt.Fprintf(w, "    not read, covered by its origin: %s\n", feed.RedactURL(u))
+			}
 		}
 	}
 	items := func(title string, l []approvals.Item) {
