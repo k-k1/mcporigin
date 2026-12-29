@@ -70,13 +70,13 @@ func TestApprovalsCommand(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		fmt.Fprintf(w, `{"server":{"name":%q,"version":"1","remotes":[{"type":"streamable-http","url":"https://s%d.example/mcp"}]},
-			"_meta":{"io.modelcontextprotocol.registry/official":{"status":"active"}}}`, name(i), i)
+		fmt.Fprintf(w, `{"server":{"name":%q,"version":"1","remotes":[{"type":"streamable-http","url":"https://s%d.example/mcp"},{"type":"sse","url":"https://s%d.example/sse"}]},
+			"_meta":{"io.modelcontextprotocol.registry/official":{"status":"active"}}}`, name(i), i, i)
 	}))
 	defer reg.Close()
 	run := func(public, repo string, args ...string) (string, error) {
 		var out bytes.Buffer
-		err := runApprovals(context.Background(), append([]string{"-repo", repo, "-feed", public, "-registry", reg.URL}, args...), &out)
+		err := runApprovals(context.Background(), append([]string{"-overlay", filepath.Join("..", "..", "overlay", "organisations.json"), "-repo", repo, "-feed", public, "-registry", reg.URL}, args...), &out)
 		return out.String(), err
 	}
 	approved := func(t *testing.T, repo string) []string {
@@ -98,7 +98,7 @@ func TestApprovalsCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Withdraw: 1\n  example.s1/mcp: https://s1.example/mcp is warning (issuer)", "example.s2/mcp 1 (relative to s2.example)"} {
+		for _, want := range []string{"Withdraw: 1\n  example.s1/mcp: https://s1.example/mcp is warning (issuer)", "example.s2/mcp 1 (relative to s2.example)\n    not read, covered by its origin: https://s2.example/sse\n"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("the plan lacks %q:\n%s", want, out)
 			}

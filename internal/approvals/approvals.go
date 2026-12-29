@@ -7,12 +7,14 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
 	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
@@ -61,8 +63,9 @@ type Assessment struct {
 }
 
 // Assess judges one server from its latest Registry version, nil when it has none, and its entry in
-// the publication made at generatedAt, nil when it has none.
-func Assess(latest *registry.Detail, judged *feed.CatalogServer, generatedAt time.Time) Assessment {
+// the publication made at generatedAt, nil when it has none. The overlay says on which hosts the path
+// names an account.
+func Assess(ov *overlay.Overlay, latest *registry.Detail, judged *feed.CatalogServer, generatedAt time.Time) Assessment {
 	fails := func(format string, a ...any) Assessment {
 		return Assessment{Verdict: Fails, Reason: fmt.Sprintf(format, a...)}
 	}
@@ -77,17 +80,21 @@ func Assess(latest *registry.Detail, judged *feed.CatalogServer, generatedAt tim
 	case len(latest.Remotes) == 0:
 		return fails("version %s has no remote", latest.Version)
 	}
-	// Who operates a URL does not depend on the transport, so a remote of another type is covered
-	// when a judged one has the same URL.
+	// Who operates a URL depends on its host and not on the transport, so a remote of another type is
+	// covered by a judged one at the same URL or on the same origin. That one has to be first-party,
+	// as every judged remote has to, below.
 	covered := map[string]bool{}
 	for _, r := range latest.Remotes {
 		if r.Type == "streamable-http" {
 			covered[r.URL] = true
+			if o := origin(ov, r.URL); o != "" {
+				covered[o] = true
+			}
 		}
 	}
 	for _, r := range latest.Remotes {
-		if !covered[r.URL] {
-			return fails("version %s has a remote of type %s, which mcporigin does not judge: %s", latest.Version, r.Type, feed.RedactURL(r.URL))
+		if !covered[r.URL] && !covered[origin(ov, r.URL)] {
+			return fails("version %s has a remote of type %s, which mcporigin does not judge, and no judged one covers it: %s", latest.Version, r.Type, feed.RedactURL(r.URL))
 		}
 	}
 
@@ -146,6 +153,38 @@ func Assess(latest *registry.Detail, judged *feed.CatalogServer, generatedAt tim
 	return Assessment{Verdict: Holds}
 }
 
+// origin is raw's host and port, when they alone say who operates it, and "" otherwise: raw is not a
+// plain https URL, has a variable, or is on a host where the path names an account. A host in another
+// spelling (internationalised, with a root dot) is not looked into.
+func origin(ov *overlay.Overlay, raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || strings.Contains(raw, "{") {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || strings.HasSuffix(host, ".") || strings.ContainsFunc(host, func(r rune) bool { return r > 0x7f }) || ov.SharesHost(host) {
+		return ""
+	}
+	return host + ":" + cmp.Or(u.Port(), "443")
+}
+
+// unread returns the URLs of d that no reading is of: those of another type at a URL of their own.
+func unread(d *registry.Detail) []string {
+	read := map[string]bool{}
+	for _, r := range d.Remotes {
+		if r.Type == "streamable-http" {
+			read[r.URL] = true
+		}
+	}
+	var out []string
+	for _, r := range d.Remotes {
+		if !read[r.URL] {
+			out = append(out, r.URL)
+		}
+	}
+	return out
+}
+
 func because(r feed.CatalogRemote) string {
 	if why := cmp.Or(r.WarningBy, r.UnconfirmedBy); why != "" {
 		return r.Tier + " (" + why + ")"
@@ -194,12 +233,16 @@ type Plan struct {
 	// Decide are approvals a person has to decide about.
 	Decide []Item
 	// Held are shortlisted servers that are not approved, and why.
-	Held  []Item
-	State State
+	Held []Item
+	// Unread are, for each server of Add, the URLs that only their origin covers (SPEC.md,
+	// Approvals), for the person who reviews it.
+	Unread map[string][]string
+	State  State
 }
 
 // Input is what a plan is made from.
 type Input struct {
+	Overlay     *overlay.Overlay
 	Publication *feed.Publication
 	// Shortlist names the servers to approve when their evidence holds.
 	Shortlist []string
@@ -229,10 +272,10 @@ func Make(in Input) (*Plan, error) {
 		if err != nil {
 			return nil, Assessment{}, err
 		}
-		return latest, Assess(latest, judged[name], generatedAt), nil
+		return latest, Assess(in.Overlay, latest, judged[name], generatedAt), nil
 	}
 
-	p := &Plan{State: State{}}
+	p := &Plan{Unread: map[string][]string{}, State: State{}}
 	approved := map[string]bool{}
 	for _, a := range in.Approved {
 		approved[a.ServerID] = true
@@ -294,6 +337,9 @@ func Make(in Input) (*Plan, error) {
 		}
 		if as.Verdict == Holds {
 			p.Add = append(p.Add, Approval{ServerID: name, Date: in.Date, Version: latest.Version, RelativeTo: relativeTo(judged[name])})
+			if u := unread(latest); len(u) > 0 {
+				p.Unread[name] = u
+			}
 		} else {
 			p.Held = append(p.Held, Item{name, as.Reason})
 		}

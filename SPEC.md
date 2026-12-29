@@ -774,9 +774,18 @@ version:
 
 - it is `active`;
 - every remote is a `first-party` `streamable-http` one, read within 30 days of the publication, or
-  a remote of another type at the URL of one that is (who operates a URL does not depend on the
-  transport);
+  a remote of another type (SSE) that one of them covers (below);
 - it has no local package, which mcporigin does not check.
+
+*Remotes of another type* (issue #146). mcporigin judges `streamable-http` remotes only. Who operates a
+URL depends on its host and not on the transport, so a remote of another type is covered when a
+`streamable-http` one of the same version has the same URL or the same origin: `https`, the same host
+and the same port, with no user name or variable in either URL. On the host of a `pathAccount` platform
+(Definitions) the path names the operator, so there only the same URL counts. A remote covered by its
+origin is **not read**: it may be down, and its OAuth metadata, which can differ by path, may name
+another authorization server. The command lists these URLs with each server it proposes. On
+2026-12-29, 130 active servers had `first-party` `streamable-http` remotes only and an SSE one beside
+them: 17 at the same URL, 112 on the same origin, 1 on another host.
 
 Those of the shortlist that qualify are proposed. A person looks at each before it is added: the
 shortlist can hold a customer's machine on a hosting company's popular domain when the overlay does
@@ -788,7 +797,7 @@ moves says nothing about the operator.
 | What the latest version or the publication shows | Approval |
 |---|---|
 | Not in the Registry, or `deleted` | withdrawn |
-| A local package, no remote, or a remote whose URL is not judged | withdrawn |
+| A local package, no remote, or a remote neither judged nor covered by a judged one | withdrawn |
 | A `warning` or `third-party` remote | withdrawn |
 | An `unconfirmed` remote whose `unconfirmedBy` is neither `issuer-unknown` nor `not-read`: another reading would not change it | withdrawn |
 | A `first-party` remote with no reading from the last 30 days | withdrawn |

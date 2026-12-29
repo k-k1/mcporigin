@@ -3,12 +3,14 @@ package approvals
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/registry"
 )
 
@@ -50,6 +52,10 @@ func with[T any](v *T, change func(*T)) *T {
 
 func TestAssess(t *testing.T) {
 	now, _ := time.Parse(time.RFC3339, at)
+	ov, err := overlay.Load(filepath.Join("..", "..", "overlay", "organisations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	old := first(0, mcp)
 	old.ReadAt = "2026-11-28T00:00:00Z"
 	one := func() *registry.Detail { return detail("1", http(mcp)) }
@@ -68,15 +74,26 @@ func TestAssess(t *testing.T) {
 		want   Verdict
 		reason string
 	}{
-		"holds":                     {one(), judged("1", first(0, mcp)), Holds, ""},
-		"gone":                      {nil, judged("1", first(0, mcp)), Fails, "not in the Registry"},
-		"deleted":                   {deleted, deletedJudged, Fails, "deleted"},
-		"deprecated":                {deprecated, deprecatedJudged, Review, "deprecated"},
-		"deprecated and a warning":  {bad, badJudged, Fails, "warning (issuer)"},
-		"package":                   {with(one(), func(d *registry.Detail) { d.Packages = 1 }), judged("1", first(0, mcp)), Fails, "local package"},
-		"package in a newer one":    {with(detail("2", http(mcp)), func(d *registry.Detail) { d.Packages = 1 }), judged("1", first(0, mcp)), Fails, "local package"},
-		"no remote":                 {detail("1"), nil, Fails, "no remote"},
-		"sse at its own URL":        {detail("1", http(mcp), sse("https://a.example/sse?key=secret")), judged("1", first(0, mcp)), Fails, "https://a.example/sse?key=…"},
+		"holds":                    {one(), judged("1", first(0, mcp)), Holds, ""},
+		"gone":                     {nil, judged("1", first(0, mcp)), Fails, "not in the Registry"},
+		"deleted":                  {deleted, deletedJudged, Fails, "deleted"},
+		"deprecated":               {deprecated, deprecatedJudged, Review, "deprecated"},
+		"deprecated and a warning": {bad, badJudged, Fails, "warning (issuer)"},
+		"package":                  {with(one(), func(d *registry.Detail) { d.Packages = 1 }), judged("1", first(0, mcp)), Fails, "local package"},
+		"package in a newer one":   {with(detail("2", http(mcp)), func(d *registry.Detail) { d.Packages = 1 }), judged("1", first(0, mcp)), Fails, "local package"},
+		"no remote":                {detail("1"), nil, Fails, "no remote"},
+		"sse on the same origin":   {detail("1", sse("https://A.example:443/sse"), http(mcp)), judged("1", first(1, mcp)), Holds, ""},
+		"sse on another host":      {detail("1", http(mcp), sse("https://b.a.example/sse?key=secret")), judged("1", first(0, mcp)), Fails, "https://b.a.example/sse?key=…"},
+		"sse on another port":      {detail("1", http(mcp), sse("https://a.example:8443/sse")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"sse over http":            {detail("1", http(mcp), sse("http://a.example/sse")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"sse with a variable":      {detail("1", http(mcp), sse("https://a.example/{team}/sse")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"sse with a user name":     {detail("1", http(mcp), sse("https://b.example@a.example/sse")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"sse in another spelling":  {detail("1", http(mcp), sse("https://a.example./sse")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"two hosts without origin": {detail("1", http("https://a.example/{x}"), sse("https://b.example/{x}")), judged("1", first(0, mcp)), Fails, "no judged one covers it"},
+		"sse beside an account": {detail("1", http("https://server.smithery.ai/@smithery/a"), sse("https://server.smithery.ai/@other/a")),
+			judged("1", first(0, "https://server.smithery.ai/@smithery/a")), Fails, "no judged one covers it"},
+		"sse beside a warning":      {detail("1", http(mcp), sse("https://a.example/sse")), judged("1", tier("warning", "issuer", read)), Fails, "warning (issuer)"},
+		"sse beside one unread":     {detail("1", http(mcp), sse("https://a.example/sse")), judged("1", tier("unconfirmed", "issuer-unknown", read)), Unsettled, mcp},
 		"sse at a judged URL":       {detail("1", sse(mcp), http(mcp)), judged("1", first(1, mcp)), Holds, ""},
 		"not published yet":         {one(), nil, Wait, "does not have it yet"},
 		"newer version":             {detail("2", http(mcp)), judged("1", first(0, mcp)), Wait, "version 1"},
@@ -94,7 +111,7 @@ func TestAssess(t *testing.T) {
 			judged("1", tier("unconfirmed", "issuer-unknown", read), first(1, "https://a.example/two")), Unsettled, mcp},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := Assess(c.latest, c.judged, now)
+			got := Assess(ov, c.latest, c.judged, now)
 			if got.Verdict != c.want || !strings.Contains(got.Reason, c.reason) || (c.reason == "") != (got.Reason == "") {
 				t.Errorf("got %v %q, want %v with %q", got.Verdict, got.Reason, c.want, c.reason)
 			}
