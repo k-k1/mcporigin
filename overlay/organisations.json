@@ -864,6 +864,25 @@
       ]
     },
     {
+      "id": "contabo-servers",
+      "name": "Contabo server host names",
+      "domains": [
+        "contaboserver.net"
+      ],
+      "evidence": [
+        {
+          "date": "2026-12-29",
+          "note": "Contabo's tutorial gives a customer's server the host name vmiXXXXX.contaboserver.net (VPS) or mXXXX.contaboserver.net (dedicated server). Not in the Public Suffix List.",
+          "url": "https://contabo.com/blog/connect-server-rdp/"
+        },
+        {
+          "date": "2026-12-29",
+          "note": "Measured on the publication of 2026-12-29: net.contaboserver.vmi3880219/small-tools on vmi3880219.contaboserver.net was on the shortlist by the rank of contaboserver.net.",
+          "url": "https://mcporigin.dev/v0/shortlist.json"
+        }
+      ]
+    },
+    {
       "id": "hostinger-vps",
       "name": "Hostinger VPS host names",
       "domains": [
