@@ -103,6 +103,7 @@ func TestRegistrable(t *testing.T) {
 		"Snugguppy5.ChatGPT.site.":            "snugguppy5.chatgpt.site",
 		"chatgpt.site":                        "",
 		"aval.srv1024618.hstgr.cloud":         "srv1024618.hstgr.cloud",
+		"vmi3880219.contaboserver.net":        "vmi3880219.contaboserver.net",
 		"notchatgpt.site":                     "notchatgpt.site",
 		// A name on an IP wildcard platform is an IP literal and has none.
 		"13-62-217-51.sslip.io":            "",
@@ -158,6 +159,8 @@ func TestSharedPlatforms(t *testing.T) {
 		{"issuer on the platform itself", "site.chatgpt.alice.app/mcp", "https://app.alice.chatgpt.site/mcp", oauth("https://chatgpt.site"),
 			TierWarning, "", "token issuer"},
 		{"VPS host name", "cloud.hstgr.srv1024618.aval/trust", "https://aval.srv1024618.hstgr.cloud/mcp", open,
+			TierUnconfirmed, "", "account on a hosting platform"},
+		{"VPS host name as the namespace", "net.contaboserver.vmi3880219/small-tools", "https://vmi3880219.contaboserver.net/mcp", open,
 			TierUnconfirmed, "", "account on a hosting platform"},
 		// The tenant's own label is what L reads, not the platform's: "gogle" is one edit from
 		// Google, "gogle.chatgpt" is not.
