@@ -170,8 +170,14 @@ func TestUnsettledReadings(t *testing.T) {
 	if n := state["example.a/mcp"][mcp].Readings; n != 2 {
 		t.Fatalf("%d readings counted, want 2", n)
 	}
-	if p := step(day(22), unread(day(22))); len(p.Withdraw) != 1 || len(state) != 0 {
+	if p := step(day(22), unread(day(22))); len(p.Withdraw) != 1 {
 		t.Fatalf("the third reading does not withdraw: %+v", p)
+	}
+	// Still approved, so still to withdraw, whether the next publication repeats the reading or not.
+	for d, readAt := range map[int]string{23: day(22), 24: day(24)} {
+		if p := plan(t, day(d), unread(readAt), latest, func(in *Input) { in.State = state }); len(p.Withdraw) != 1 || len(p.Watch) != 0 {
+			t.Fatalf("day %d: the withdrawal is no longer proposed: %+v", d, p)
+		}
 	}
 
 	// A remote with no reading has the publications to count.

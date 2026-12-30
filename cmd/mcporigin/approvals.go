@@ -120,6 +120,9 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 		if err := writeApprovals(*repo, plan, *add); err != nil {
 			return fmt.Errorf("approvals: %w", err)
 		}
+		for _, i := range plan.Withdraw {
+			delete(plan.State, i.Name)
+		}
 	}
 	if *statePath != "" {
 		if err := writeJSON(*statePath, plan.State); err != nil {

@@ -808,7 +808,8 @@ moves says nothing about the operator.
 
 The 3 readings are different ones. A candidate is read weekly (Readings), so 3 publications in a row
 can repeat one failed reading, which counts once. A remote with no reading has the publications
-counted instead.
+counted instead. The count stays until the approval is withdrawn, so that every comparison until then
+says so.
 
 An approval is dated again, with the new version, when the set of the server's remote URLs is not the
 approved version's. A new version with the same URLs leaves it as it is.
