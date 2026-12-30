@@ -299,12 +299,14 @@ func Make(in Input) (*Plan, error) {
 		case Fails:
 			p.Withdraw = append(p.Withdraw, Item{name, as.Reason})
 		case Unsettled:
+			// The count stays with a withdrawal too: a plan only proposes it, and the next one must
+			// propose it again while the approval is there.
 			state, readings := next(in.State[name], as)
+			p.State[name] = state
 			if readings >= UnsettledReadings {
 				p.Withdraw = append(p.Withdraw, Item{name, fmt.Sprintf("%d readings in a row: %s", readings, as.Reason)})
 				continue
 			}
-			p.State[name] = state
 			p.Watch = append(p.Watch, Item{name, fmt.Sprintf("%d of %d readings: %s", readings, UnsettledReadings, as.Reason)})
 		case Wait:
 			// Nothing was learnt, so what was counted stays.

@@ -151,6 +151,14 @@ func TestApprovalsCommand(t *testing.T) {
 					t.Fatalf("run %d: %s, %v", i, b, err)
 				}
 			}
+			// Without --write the approval stays, and so does the count, for the next run.
+			if i == 2 {
+				for range 2 {
+					if out, err := run(public, repo, "-state", state); err != nil || !strings.Contains(out, "Withdraw: 1\n") {
+						t.Fatalf("the withdrawal is not proposed again: %v\n%s", err, out)
+					}
+				}
+			}
 			if _, err := run(public, repo, "-state", state, "-write"); err != nil {
 				t.Fatal(err)
 			}
@@ -160,6 +168,9 @@ func TestApprovalsCommand(t *testing.T) {
 		}
 		if got := approved(t, repo); len(got) != 0 {
 			t.Errorf("not withdrawn after 3 readings: %v", got)
+		}
+		if b, err := os.ReadFile(state); err != nil || strings.TrimSpace(string(b)) != "{}" {
+			t.Errorf("the count of a withdrawn approval was kept: %s, %v", b, err)
 		}
 	})
 
