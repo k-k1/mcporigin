@@ -46,6 +46,7 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 	base := fl.String("registry", registry.DefaultBaseURL, "registry base URL")
 	ovPath := fl.String("overlay", "overlay/organisations.json", "overlay file")
 	statePath := fl.String("state", "", "file that keeps the counts of unsettled readings between runs")
+	reportPath := fl.String("report", "", "file to write what needs a person to, one line for each approval to withdraw or decide about")
 	write := fl.Bool("write", false, "change the approval files: withdraw and date again, and add with --add")
 	add := fl.Bool("add", false, "with --write, also add approvals; look at the list first")
 	var withdraw []string
@@ -122,6 +123,11 @@ func runApprovals(ctx context.Context, args []string, out io.Writer) error {
 		}
 		for _, i := range plan.Withdraw {
 			delete(plan.State, i.Name)
+		}
+	}
+	if *reportPath != "" {
+		if err := writeFile(*reportPath, []byte(approvalsReport(plan))); err != nil {
+			return fmt.Errorf("approvals: %w", err)
 		}
 	}
 	if *statePath != "" {
@@ -267,6 +273,23 @@ func printPlan(w io.Writer, pub *feed.Publication, approved int, p *approvals.Pl
 	files("Date again, its remotes changed", p.Rewrite)
 	files("Add (with --write --add)", p.Add)
 	items("Not approved, though shortlisted", p.Held)
+}
+
+// approvalsReport is what the daily job opens an issue about: "withdraw <server>: <reason>" and
+// "decide <server>: <reason>", a line each, and nothing when no approval needs a person. Reasons quote
+// what publishers wrote, so each is kept to its line and out of the code block it is shown in.
+func approvalsReport(p *approvals.Plan) string {
+	var b strings.Builder
+	for _, l := range []struct {
+		what  string
+		items []approvals.Item
+	}{{"withdraw", p.Withdraw}, {"decide", p.Decide}} {
+		for _, i := range l.items {
+			reason := strings.ReplaceAll(strings.Join(strings.Fields(i.Reason), " "), "`", "'")
+			fmt.Fprintf(&b, "%s %s: %s\n", l.what, i.Name, reason)
+		}
+	}
+	return b.String()
 }
 
 func writeApprovals(repo string, p *approvals.Plan, add bool) error {

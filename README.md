@@ -236,8 +236,9 @@ Manifest), and the next run signs again.
 
 **Alerts.** When a run on `main` fails, its `alert` job opens the issue "readings: a run failed",
 assigned to the owner, or comments on it while it is open. When a file of the site passes 20 MiB, it
-opens "readings: a file is near the host's size limit", once while that is open. Nothing closes them:
-close the issue when it is dealt with. A run that never starts opens nothing.
+opens "readings: a file is near the host's size limit", once while that is open. Nothing closes these
+two: close the issue when it is dealt with. The issues about our AI Registry approvals (below) close
+themselves. A run that never starts opens nothing.
 
 **The daily start.** GitHub starts a `schedule` event hours late, or drops it, so the daily run is
 dispatched at 03:17 UTC by the Cron Trigger of a Worker, [`scheduler/`](scheduler/). The workflow's
@@ -388,9 +389,9 @@ encrypts the raw form only when `ARCHIVE_RAW_KEY` is set.
 
 ## AI Registry approvals
 
-mcporigin [asked to join](https://github.com/eclipsefdn-ai-registry/ai-registry-core/issues/268) the
-Eclipse AI Registry, where its approval of a server means "operator confirmed", not a security review
-(`SPEC.md`, Approvals). `mcporigin approvals` compares a checkout of the organization repository
+mcporigin is an organization of the Eclipse AI Registry, where its approval of a server means "operator
+confirmed", not a security review (`SPEC.md`, Approvals). The approvals are in
+[`ai-registry-mcporigin`](https://github.com/eclipsefdn-ai-registry/ai-registry-mcporigin). `mcporigin approvals` compares a checkout of the organization repository
 with the live feed and the Registry. It takes about a minute, because it asks the Registry for one
 server at a time.
 
@@ -403,8 +404,22 @@ go run ./cmd/mcporigin approvals --repo ../ai-registry-mcporigin --write
 go run ./cmd/mcporigin approvals --repo ../ai-registry-mcporigin --write --withdraw com.example/mcp
 ```
 
-Then commit the change there and open a pull request. `--state <file>` keeps the count of readings in
-a row that did not confirm a server; without it, such a server is only listed.
+Then commit the change there and open a pull request; its checks are the AI Registry's validation and
+the Eclipse Contributor Agreement of the commit's author. That organization restricts OAuth apps, so a
+`gh` signed in through one cannot push there: push to a fork and open the pull request in the browser.
+
+`--state <file>` keeps the count of readings in a row that did not confirm a server; without it, such a
+server is only listed. The daily run keeps that count in the Actions cache, so to withdraw one that its
+issue lists as "3 readings in a row", name it with `--withdraw`.
+
+**Every day**, after the deploy, the `approvals` job makes this comparison without changing anything:
+
+- "approvals: something to withdraw or decide" is one issue with the current list. It gets a comment
+  only when something is new, and is closed when nothing is left. If you decide to keep an approval it
+  asks about, leave the issue open: a closed one is opened again the next day.
+- "approvals: the comparison failed" says why. The site is not affected. When it says that too many
+  approvals would go, look for a mistake of ours first; `--max-withdraw` allows them.
+- What could be added or dated again is in the run's summary, and opens nothing.
 
 ## Contributing an organisation
 

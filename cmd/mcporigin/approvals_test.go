@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/k-k1/mcporigin/internal/approvals"
 	"github.com/k-k1/mcporigin/internal/feed"
 )
 
@@ -128,6 +129,26 @@ func TestApprovalsCommand(t *testing.T) {
 		}
 		if got := approved(t, repo); !slices.Equal(got, []string{file(2)}) {
 			t.Errorf("after --withdraw: %v", got)
+		}
+	})
+
+	t.Run("report", func(t *testing.T) {
+		report := filepath.Join(t.TempDir(), "report.txt")
+		for tier, want := range map[string]string{
+			"warning":     "withdraw example.s0/mcp: https://s0.example/mcp is warning (issuer)\n",
+			"first-party": "",
+		} {
+			public, repo := setup(t, now, 1, tier, "first-party")
+			if _, err := run(public, repo, "-report", report); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(report); err != nil || string(b) != want {
+				t.Errorf("%s: the report is %q, %v", tier, b, err)
+			}
+		}
+		got := approvalsReport(&approvals.Plan{Decide: []approvals.Item{{Name: "a.b/mcp", Reason: "it is `odd`\nwithdraw c.d/mcp: x"}}})
+		if want := "decide a.b/mcp: it is 'odd' withdraw c.d/mcp: x\n"; got != want {
+			t.Errorf("a reason leaves its line: %q", got)
 		}
 	})
 
