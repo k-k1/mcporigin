@@ -764,8 +764,9 @@ dated evidence that it publishes other people's servers there.
 
 ## Approvals
 
-mcporigin asked to join the [Eclipse AI Registry](https://ai.open-vsx.org/), where organizations
-approve MCP servers (issue #142). An approval from mcporigin means **operator confirmed**. It is not a
+mcporigin is an organization of the [Eclipse AI Registry](https://ai.open-vsx.org/), where organizations
+approve MCP servers (issue #142). Its approvals are in
+[their repository](https://github.com/eclipsefdn-ai-registry/ai-registry-mcporigin). An approval from mcporigin means **operator confirmed**. It is not a
 security review. `mcporigin approvals` compares the approvals with the publication and the Registry.
 It changes no fact, tier or file of the feed.
 
@@ -817,6 +818,11 @@ approved version's. A new version with the same URLs leaves it as it is.
 *When mcporigin is wrong.* Nothing is withdrawn when the publication, the shortlist it announces or
 an answer of the Registry cannot be read, when the publication is more than 3 days old, or when more
 than 10 approvals, or a tenth of them if that is more, would go at once, unless a person allows it.
+
+*Every day.* After a publication is live, the daily run makes the comparison and changes nothing. It
+opens an issue in this repository when an approval is to be withdrawn or decided about, or when the
+comparison fails, and closes it when that is over. What could be added or dated again is in the run's summary only. A
+person changes the approvals, in a pull request there.
 
 ## Calibration
 

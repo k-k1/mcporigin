@@ -35,11 +35,12 @@ var (
 		"dist", "!dist/v0/manifest.json", "dist/v0/manifest.json", "signed/manifest.json", "signed/manifest.json.sigstore.json",
 	}
 	// What the cache may save: the sealed readings, the public prominence list, and the
-	// timestamped results of public DNS lookups (without TXT contents).
-	cacheSavePaths = []string{"data/readings.sealed", "data/prominence.json", registryDNSFile}
+	// timestamped results of public DNS lookups (without TXT contents), and how often in a row a
+	// remote of an approved server was not confirmed, by its URL as published.
+	cacheSavePaths = []string{"data/readings.sealed", "data/prominence.json", registryDNSFile, approvalsStateFile}
 	// What it may restore: the same, and the readings of the former cache, which are vetted and
 	// saved back sealed, never saved as they are.
-	cacheRestorePaths = []string{"data/readings.sealed", "data/prominence.json", "data/readings.json", registryDNSFile}
+	cacheRestorePaths = []string{"data/readings.sealed", "data/prominence.json", "data/readings.json", registryDNSFile, approvalsStateFile}
 	// The actions the workflow may use. Another one (an upload or a cache of another kind, a local
 	// action) could carry a path this test does not read: add it here, with its paths above, in
 	// the same change.
@@ -48,6 +49,9 @@ var (
 		"actions/cache/restore", "actions/cache/save", "actions/download-artifact",
 	}
 )
+
+// approvalsStateFile is what the approvals job keeps between runs.
+const approvalsStateFile = "data/approvals-state.json"
 
 type wfStep struct {
 	Name            string            `yaml:"name"`
@@ -351,7 +355,7 @@ func readingsJobs(t *testing.T) map[string]wfJob {
 		jobs[j.Name] = j
 		order = append(order, j.Name)
 	}
-	if !slices.Equal(order, []string{"build", "sign", "deploy", "alert"}) {
+	if !slices.Equal(order, []string{"build", "sign", "deploy", "alert", "approvals", "approvals-issue"}) {
 		t.Fatalf("the jobs are %q", order)
 	}
 	return jobs
@@ -381,8 +385,8 @@ func stepNamed(t *testing.T, j wfJob, name string) wfStep {
 	return j.Steps[i]
 }
 
-// id-token is what signing needs, and only the signing job has it; only the alert job can write
-// issues, and nothing else. No pull request starts the
+// id-token is what signing needs, and only the signing job has it; only the two jobs that
+// open issues can write them, and nothing else. No pull request starts the
 // workflow, so a fork's pull request never does.
 func TestWorkflowPermissions(t *testing.T) {
 	b, err := os.ReadFile("../../.github/workflows/readings.yml")
@@ -403,10 +407,12 @@ func TestWorkflowPermissions(t *testing.T) {
 	if got := jobs["sign"].Permissions; !maps.Equal(got, map[string]string{"contents": "read", "id-token": "write"}) {
 		t.Errorf("sign's permissions are %v", got)
 	}
-	if got := jobs["alert"].Permissions; !maps.Equal(got, map[string]string{"issues": "write"}) {
-		t.Errorf("alert's permissions are %v", got)
+	for _, name := range []string{"alert", "approvals-issue"} {
+		if got := jobs[name].Permissions; !maps.Equal(got, map[string]string{"issues": "write"}) {
+			t.Errorf("%s's permissions are %v", name, got)
+		}
 	}
-	for _, name := range []string{"build", "deploy"} {
+	for _, name := range []string{"build", "deploy", "approvals"} {
 		if got := jobs[name].Permissions; got != nil {
 			t.Errorf("%s sets permissions %v: it has the workflow's", name, got)
 		}
@@ -803,6 +809,155 @@ func TestWorkflowAlertScript(t *testing.T) {
 		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "OPEN="+c.open, "FAILED="+c.failed, "LARGE="+c.large,
 			"RESULTS=build: failure, sign: skipped, deploy: skipped", "GITHUB_SERVER_URL=https://github.com",
 			"GITHUB_REPOSITORY=k-k1/mcporigin", "GITHUB_REPOSITORY_OWNER=k-k1", "GITHUB_RUN_ID=12", "GITHUB_RUN_ATTEMPT=3")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: %v: %s", c.name, err, out)
+			continue
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "calls"))
+		calls := string(b)
+		for _, w := range append(c.want, "creator=github-actions[bot]") {
+			if !strings.Contains(calls, w) {
+				t.Errorf("%s: gh was not given %q:\n%s", c.name, w, calls)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(calls, n) {
+				t.Errorf("%s: gh was given %q:\n%s", c.name, n, calls)
+			}
+		}
+	}
+}
+
+// The approvals are compared only with a publication that is live, on the project's own main branch,
+// and by a job that holds nothing: no secret, no permission, and it leaves no token in a checkout.
+func TestWorkflowApprovalsJobs(t *testing.T) {
+	jobs := readingsJobs(t)
+	job, issue := jobs["approvals"], jobs["approvals-issue"]
+	for _, j := range []wfJob{job, issue} {
+		for _, term := range []string{"github.repository == 'k-k1/mcporigin'", "github.ref == 'refs/heads/main'"} {
+			if !requires(j.If, term) {
+				t.Errorf("%s does not require %s: %q", j.Name, term, j.If)
+			}
+		}
+		if strings.Contains(fmt.Sprint(j.Env, j.Steps), "secrets.") {
+			t.Errorf("%s has a secret", j.Name)
+		}
+	}
+	if !requires(job.If, "needs.deploy.result == 'success'") || !requires(issue.If, "needs.approvals.result != 'skipped'") {
+		t.Errorf("they run when %q and %q", job.If, issue.If)
+	}
+	// Were a job of the publication to need them, a failure here could hold it back.
+	for _, name := range []string{"build", "sign", "deploy", "alert"} {
+		var needs []string
+		if n := jobs[name].Needs; n.Kind == yaml.SequenceNode {
+			_ = n.Decode(&needs)
+		} else {
+			needs = []string{n.Value}
+		}
+		if slices.Contains(needs, "approvals") || slices.Contains(needs, "approvals-issue") {
+			t.Errorf("%s waits for the approvals", name)
+		}
+	}
+	for _, s := range job.Steps {
+		if strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["persist-credentials"] != "false" {
+			t.Errorf("checkout %q leaves its token", s.Name)
+		}
+		if strings.Contains(s.Run, "${{") {
+			t.Errorf("step %q has an expression in its script", s.Name)
+		}
+	}
+	compare := stepNamed(t, job, "Compare the approvals").Run
+	if strings.Contains(compare, "--write") || strings.Contains(compare, "--add") {
+		t.Errorf("the job changes the approvals: %q", compare)
+	}
+	if save := stepNamed(t, job, "Save the counts"); save.If != "steps.compare.outputs.status == 'ok'" {
+		t.Errorf("the counts are saved when %q", save.If)
+	}
+	if len(issue.Steps) != 1 || issue.Steps[0].Uses != "" || strings.Contains(issue.Steps[0].Run, "${{") {
+		t.Errorf("approvals-issue uses an action or an expression in its script: %+v", issue.Steps)
+	}
+}
+
+// The comparison's script with a stand-in for the program: it never fails the job, and what it hands
+// over is the report, or the last line of the error.
+func TestWorkflowApprovalsScript(t *testing.T) {
+	script := stepNamed(t, readingsJobs(t)["approvals"], "Compare the approvals").Run
+	for _, c := range []struct{ name, report, fail, want string }{
+		{"nothing", "", "", ""},
+		{"a withdrawal", "withdraw a.b/mcp: https://b.a/mcp is warning (issuer)\n", "", "withdraw a.b/mcp: https://b.a/mcp is warning (issuer)"},
+		{"a refusal", "", "first\nmcporigin: approvals: `x` … cannot be read", "mcporigin: approvals: 'x' … cannot be read"},
+	} {
+		dir := t.TempDir()
+		fake := "#!/bin/sh\nprintf 'Publication\\n'\nif [ -n \"$FAIL\" ]; then printf '%s\\n' \"$FAIL\" >&2; exit 1; fi\nwhile [ \"$1\" != --report ]; do shift; done\nprintf '%s' \"$REPORT_FILE\" > \"$2\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "mcporigin"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		output, summary := filepath.Join(dir, "output"), filepath.Join(dir, "summary")
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "FAIL="+c.fail, "REPORT_FILE="+c.report, "GITHUB_OUTPUT="+output, "GITHUB_STEP_SUMMARY="+summary)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: the job would fail: %v: %s", c.name, err, out)
+			continue
+		}
+		b, _ := os.ReadFile(output)
+		m := regexp.MustCompile(`(?s)^status=(ok|failed)\nreport<<(end-[0-9a-f]{32})\n(.*)\n(end-[0-9a-f]{32})\n$`).FindStringSubmatch(string(b))
+		if m == nil || m[2] != m[4] || (m[1] == "failed") != (c.fail != "") || strings.TrimSpace(m[3]) != c.want {
+			t.Errorf("%s: the output is %q", c.name, b)
+		}
+		if told, _ := os.ReadFile(summary); !strings.Contains(string(told), "Publication") {
+			t.Errorf("%s: the summary is %q", c.name, told)
+		}
+	}
+}
+
+// The issue's script with a stand-in for gh, which knows which issues are open.
+func TestWorkflowApprovalsIssueScript(t *testing.T) {
+	script := stepNamed(t, readingsJobs(t)["approvals-issue"], "Update the issue").Run
+	const (
+		todo, broken = "title=approvals: something to withdraw or decide", "title=approvals: the comparison failed"
+		one, two     = "withdraw a.b/mcp: https://b.a/mcp is warning (issuer)", "decide c.d/mcp: it is deprecated in the Registry"
+		comment7     = "repos/k-k1/mcporigin/issues/7/comments"
+		comment8     = "repos/k-k1/mcporigin/issues/8/comments"
+		closed       = "state=closed"
+	)
+	for _, c := range []struct {
+		name, status, report string
+		// The body of the open issue 7 about the approvals, and whether 8, about a failure, is open.
+		body      string
+		broken    bool
+		want, not []string
+	}{
+		{"nothing to say", "ok", "", "", false, nil, []string{"title=", "body=", closed}},
+		{"the first", "ok", one + "\n", "", false, []string{todo, one, "assignees[]=k-k1", "/actions/runs/12/attempts/3"}, []string{"/comments", closed, broken}},
+		{"the same again", "ok", one + "\n", "x\n" + one + "\n", false, []string{"PATCH", one}, []string{todo, "/comments", closed}},
+		{"the same, for another reason", "ok", "withdraw a.b/mcp: it is deleted in the Registry", one, false, []string{"PATCH", "it is deleted"}, []string{todo, "/comments", closed}},
+		{"one more", "ok", two + "\n" + one + "\n", one, false, []string{"PATCH", comment7, "New in [this run]"}, []string{todo, closed}},
+		{"a longer name is another", "ok", "withdraw a.b/mcp-2: x", one, false, []string{comment7}, []string{todo, closed}},
+		{"now to withdraw", "ok", "withdraw c.d/mcp: x", two, false, []string{comment7}, []string{todo, closed}},
+		{"all done", "ok", "\n", one, false, []string{comment7, closed, "Nothing is left"}, []string{todo}},
+		{"a failure", "failed", "too old to decide from", one, false, []string{broken, "too old to decide from"}, []string{todo, "/comments", closed, "PATCH"}},
+		{"no comparison", "", "", "", false, []string{broken, "A step before the comparison failed."}, []string{todo}},
+		{"another failure", "failed", "x", one, true, nil, []string{"title=", "/comments", closed}},
+		{"compared again", "ok", one, one, true, []string{comment8, closed, "PATCH"}, []string{"title=", comment7}},
+	} {
+		dir := t.TempDir()
+		fake := `#!/bin/sh
+printf '%s\n' "$@" >> calls
+case "$*" in
+*'--method GET'*'something to withdraw'*) [ -z "$BODY" ] || printf 7 ;;
+*'--method GET'*'comparison failed'*) [ "$BROKEN" != true ] || printf 8 ;;
+*'issues/7 --jq .body'*) printf '%s' "$BODY" ;;
+esac
+`
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "STATUS="+c.status, "REPORT="+c.report, "BODY="+c.body,
+			"BROKEN="+strconv.FormatBool(c.broken), "GITHUB_SERVER_URL=https://github.com", "GITHUB_REPOSITORY=k-k1/mcporigin",
+			"GITHUB_REPOSITORY_OWNER=k-k1", "GITHUB_RUN_ID=12", "GITHUB_RUN_ATTEMPT=3")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s: %v: %s", c.name, err, out)
 			continue

@@ -31,8 +31,10 @@ concurrency:
   cancel-in-progress: false
 
 # Separate jobs, so that only the one that signs can get the OIDC token of this workflow, and only the
-# one that alerts can write issues, and neither runs code of the repository: build makes the
-# publication, sign signs its manifest, deploy puts it live, alert says when something went wrong.
+# two that open issues can write them, and none of the three runs code of the repository: build makes
+# the publication, sign signs its manifest, deploy puts it live, alert says when something went wrong.
+# Then approvals compares our approvals in the AI Registry with the publication, and approvals-issue
+# says when one of them needs a person.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -654,7 +656,7 @@ jobs:
           ./mcporigin history --published dist/v0/history.json
 
   # Opens an issue when a run fails, or when a file is near the host's size limit, so that it is seen
-  # without reading the logs. The only job that can write issues: it checks out nothing, runs no code
+  # without reading the logs. Like approvals-issue, it can write issues: it checks out nothing, runs no code
   # of the repository and has no secret. The main branch of the project's own repository only.
   alert:
     needs: [build, sign, deploy]
@@ -700,4 +702,150 @@ jobs:
             if [ -z "$number" ]; then
               open_issue "$title" "Over 20 MiB in [this run]($run): $LARGE. At 25 MiB publish refuses the publication and the site stops updating (SPEC.md, Feed, Host limits). Split the file or make it smaller before then."
             fi
+          fi
+
+  # Compares mcporigin's approvals in the Eclipse AI Registry with what is live now (SPEC.md,
+  # Approvals). It only reads: their repository is public, and a person makes the pull request there.
+  # The site is live already, so nothing here can hold it back.
+  approvals:
+    needs: [build, deploy]
+    # Runs when the signing failed too, as deploy does.
+    if: "!cancelled() && needs.deploy.result == 'success' && github.repository == 'k-k1/mcporigin' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      # "ok" or "failed"; empty when a step before the comparison failed.
+      status: ${{ steps.compare.outputs.status }}
+      # What needs a person, a line each, or why the comparison failed.
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mcporigin ./cmd/mcporigin
+      - name: Get the approvals
+        uses: actions/checkout@v7
+        with:
+          repository: eclipsefdn-ai-registry/ai-registry-mcporigin
+          ref: main
+          path: ai-registry
+          persist-credentials: false
+      # How often in a row a remote was not confirmed. Redacted URLs and times of the public feed.
+      - name: Restore the counts
+        uses: actions/cache/restore@v6
+        with:
+          path: data/approvals-state.json
+          key: approvals-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: approvals-state-
+      - name: Compare the approvals
+        id: compare
+        run: |
+          mkdir -p data
+          status=ok
+          ./mcporigin approvals --repo ai-registry --state data/approvals-state.json --report data/approvals-report.txt \
+            > data/approvals.txt 2> data/approvals-error.txt || status=failed
+          if [ "$status" = failed ]; then
+            echo "::error::the approvals were not compared (see this run's summary)."
+            tail -n 1 data/approvals-error.txt | tr '`' "'" | head -c 1000 | iconv -c -f utf-8 -t utf-8 > data/approvals-report.txt
+          fi
+          {
+            echo "### AI Registry approvals"
+            echo '````'
+            cat data/approvals.txt data/approvals-error.txt | tr '`' "'"
+            echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # The report quotes names and URLs of others: a delimiter they cannot know.
+          end="end-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "status=$status"
+            echo "report<<$end"
+            cat data/approvals-report.txt
+            echo
+            echo "$end"
+          } >> "$GITHUB_OUTPUT"
+      - name: Save the counts
+        if: steps.compare.outputs.status == 'ok'
+        uses: actions/cache/save@v6
+        with:
+          path: data/approvals-state.json
+          key: approvals-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Keeps one open issue about the approvals that need a person, and one about a failed comparison,
+  # and closes each when there is no more to say. Like alert, it checks out nothing, runs no code of
+  # the repository and has no secret.
+  approvals-issue:
+    needs: approvals
+    if: "!cancelled() && needs.approvals.result != 'skipped' && github.repository == 'k-k1/mcporigin' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ needs.approvals.outputs.status }}
+          REPORT: ${{ needs.approvals.outputs.report }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          todo="approvals: something to withdraw or decide"
+          broken="approvals: the comparison failed"
+          REPORT=$(printf '%s' "$REPORT") # without the newline at its end
+          # The number of the open issue with this title, of those this workflow opened, or nothing.
+          find_open() {
+            gh api --method GET "$issues" -f state=open -f creator='github-actions[bot]' -F per_page=100 \
+              --jq "[.[] | select(.title == \"$1\") | .number][0] // empty"
+          }
+          open_issue() {
+            gh api "$issues" -f title="$1" -f body="$2" -f "assignees[]=$GITHUB_REPOSITORY_OWNER" --jq .html_url
+          }
+          close_issue() {
+            number=$(find_open "$1")
+            if [ -n "$number" ]; then
+              gh api "$issues/$number/comments" -f body="$2" --jq .html_url
+              gh api --method PATCH "$issues/$number" -f state=closed --jq .html_url
+            fi
+          }
+          # In a code block, so that nothing quoted is a mention or a link.
+          block() { printf '````text\n%s\n````' "$1"; }
+
+          if [ "$STATUS" != ok ]; then
+            # Nothing was learnt about the approvals, so their issue stays as it is.
+            if [ -z "$(find_open "$broken")" ]; then
+              open_issue "$broken" "[This run]($run) could not compare our AI Registry approvals with the publication, so nobody is told when one should go. The site is not affected. The next run that can closes this issue.
+
+          $(block "${REPORT:-A step before the comparison failed.}")"
+            fi
+            exit 0
+          fi
+          close_issue "$broken" "[This run]($run) compared them."
+          if [ -z "$REPORT" ]; then
+            close_issue "$todo" "Nothing is left to withdraw or decide, says [this run]($run)."
+            exit 0
+          fi
+          body="Our approvals in the AI Registry that no longer hold, or that need a decision, as of [this run]($run). README, AI Registry approvals, says how to change them. Each run updates this list, comments when something is new, and closes the issue when nothing is left.
+
+          $(block "$REPORT")"
+          number=$(find_open "$todo")
+          if [ -z "$number" ]; then
+            open_issue "$todo" "$body"
+            exit 0
+          fi
+          old=$(gh api "$issues/$number" --jq .body)
+          new=""
+          while IFS= read -r line; do
+            # Another reason for the same server is not news; "withdraw" after "decide" is.
+            if ! grep -qF -- "${line%%: *}: " <<< "$old"; then
+              new="$new$line"$'\n'
+            fi
+          done <<< "$REPORT"
+          gh api --method PATCH "$issues/$number" -f body="$body" --jq .html_url
+          if [ -n "$new" ]; then
+            gh api "$issues/$number/comments" -f body="New in [this run]($run):
+
+          $(block "${new%$'\n'}")" --jq .html_url
           fi
