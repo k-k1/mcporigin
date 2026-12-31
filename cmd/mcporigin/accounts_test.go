@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
 )
@@ -103,7 +104,7 @@ func TestVerifiedAccountsStops(t *testing.T) {
 		"too many":   {map[string]any{"a": ok, "b": http.StatusTooManyRequests}, 2},
 		"bad token":  {map[string]any{"a": ok, "b": http.StatusUnauthorized}, 2},
 		"down":       {map[string]any{"a": ok, "b": 500, "c": 502, "d": 503}, 4},
-		"bad login":  {map[string]any{"a": ok, "b": `{"login":" ","is_verified":true}`, "c": `{"login":"a/b","is_verified":true}`, "d": `{"login":"-","is_verified":true}`}, 4},
+		"bad login":  {map[string]any{"a": ok, "b": `{"login":" ","is_verified":true}`, "c": `{"login":"a/b","is_verified":true}`, "d": `{"login":"\u212aite","is_verified":true}`}, 4},
 		"no login":   {map[string]any{"a": ok, "b": `{}`, "c": `null`, "d": `{"login":null,"is_verified":true}`}, 4},
 	} {
 		g, asked := githubFake(t, c.answers)
@@ -145,6 +146,48 @@ func TestVerifiedAccountsRedirects(t *testing.T) {
 	}
 }
 
+// Out of time, what GitHub answered is kept and the rest is unanswered; a cancelled run is an error.
+func TestVerifiedAccountsBudget(t *testing.T) {
+	pool := accountPool("a", "slow", "c", "d")
+	for _, cancelled := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/orgs/a" {
+				fmt.Fprint(w, `{"login":"a","is_verified":true}`)
+				return
+			}
+			if cancelled {
+				cancel()
+			}
+			<-r.Context().Done()
+		}))
+		g := newGitHubOrgs(srv.URL, "test")
+		g.delay, g.budget = 0, 500*time.Millisecond
+		if cancelled {
+			g.budget = time.Minute
+		}
+		var warn strings.Builder
+		got, err := verifiedAccounts(ctx, g, pool, &warn)
+		cancel()
+		srv.Close()
+		if cancelled {
+			if err == nil {
+				t.Error("a cancelled run gave a list")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (feed.GitHubAnswers{Accounts: 4, Organisations: 1, Unanswered: 3}); *got.GitHub != want || !slices.Equal(names(got), []string{"a"}) {
+			t.Errorf("%+v, want %+v", *got.GitHub, want)
+		}
+		if !strings.Contains(warn.String(), "out of time after 500ms; 3 accounts") {
+			t.Errorf("warnings %q", warn.String())
+		}
+	}
+}
+
 func TestAccounts(t *testing.T) {
 	g, asked := githubFake(t, map[string]any{"zeta": `{"login":"zeta","is_verified":true}`})
 	dir := t.TempDir()
@@ -178,6 +221,7 @@ func TestAccounts(t *testing.T) {
 		"null": nil, "no accounts": feed.AccountCandidates{Prominence: good.Prominence},
 		"no source": feed.AccountCandidates{Accounts: good.Accounts}, "its own output": good, "missing": "",
 		"a null account": accountPool(""), "no account's name": accountPool("a/b"), "one twice": accountPool("zeta", "Zeta"),
+		"a letter that folds to ASCII": accountPool("\u212aite"),
 	} {
 		if err := writeJSON(out, good); err != nil {
 			t.Fatal(err)

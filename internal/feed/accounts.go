@@ -62,10 +62,12 @@ type AccountRemote struct {
 
 // githubAccount is what an account of the Registry's io.github.* names can be. Anything else in that
 // place has no page to review.
-var githubAccount = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var githubAccount = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 
-// IsGitHubAccount reports whether s, in any case, has the form of a GitHub account's name.
-func IsGitHubAccount(s string) bool { return githubAccount.MatchString(strings.ToLower(s)) }
+// IsGitHubAccount reports whether s, in any case, has the form of a GitHub account's name. Ask it
+// before folding the case: the lower case of some letters outside ASCII is an ASCII letter (U+212A,
+// the Kelvin sign, gives "k").
+func IsGitHubAccount(s string) bool { return githubAccount.MatchString(s) }
 
 // GitHubAccounts returns the GitHub accounts with a remote of an active server that is unconfirmed
 // because of its namespace alone, whose issuer passes R and whose registrable domain list ranks, in
@@ -91,7 +93,8 @@ func GitHubAccounts(servers []Server, ov *overlay.Overlay, declined []overlay.De
 		}
 		// Lower case first: NamespaceDomain matches the io.github. prefix as written.
 		_, account := judge.NamespaceDomain(strings.ToLower(s.Server.Name))
-		if !IsGitHubAccount(account) || skip[account] || ov.ByGitHub(account) != nil {
+		ns, _, _ := strings.Cut(s.Server.Name, "/")
+		if !IsGitHubAccount(ns[strings.LastIndex(ns, ".")+1:]) || !IsGitHubAccount(account) || skip[account] || ov.ByGitHub(account) != nil {
 			continue
 		}
 		for _, r := range s.Meta.Origin.Remotes {

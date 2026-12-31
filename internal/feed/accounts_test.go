@@ -47,6 +47,7 @@ func TestGitHubAccounts(t *testing.T) {
 	add("io.github.path-account/a", "active", "https://server.smithery.ai/@someone/x/mcp", "https://auth.smithery.ai")
 	add("io.github.customer/a", "active", "https://acme.typeform.com/mcp", "https://acme.typeform.com")
 	add("io.github.not_an_account/a", "active", "https://mcp.first.com/underscore", "https://mcp.first.com")
+	add("io.github.\u212aite/a", "active", "https://mcp.first.com/kelvin", "https://mcp.first.com")
 	add("io.github.github/a", "active", "https://api.githubcopilot.com/mcp/", "https://github.com/login/oauth")
 	// A listed account's server on a host that is not the organisation's is unconfirmed by its
 	// namespace too, and there is nothing left to list.

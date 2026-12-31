@@ -869,7 +869,7 @@ func TestWorkflowAccountsJob(t *testing.T) {
 			t.Errorf("the candidates are uploaded when %q", s.If)
 		}
 	}
-	if ask := stepNamed(t, job, "Ask GitHub about accounts"); ask.TimeoutMinutes == 0 || !ask.ContinueOnError {
+	if ask := stepNamed(t, job, "Ask GitHub about accounts"); time.Duration(ask.TimeoutMinutes)*time.Minute < githubBudget+20*time.Second || !ask.ContinueOnError {
 		t.Errorf("%+v", ask)
 	}
 }

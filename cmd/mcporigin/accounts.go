@@ -21,6 +21,10 @@ import (
 // down, or refuses us, and asking on would only make that worse.
 const githubMaxFailures = 3
 
+// githubBudget is how long the questions may take, a little less than the workflow gives the step
+// (readings.yml): what GitHub has answered by then is written, and says that it is not all.
+const githubBudget = 210 * time.Second
+
 // runAccounts asks GitHub which of the accounts publish found are verified organisations and writes
 // those, for a reviewer (SPEC.md, Shortlist, GitHub account candidates).
 func runAccounts(ctx context.Context, args []string) error {
@@ -48,7 +52,7 @@ func accounts(ctx context.Context, g *githubOrgs, in, out string) error {
 	seen := map[string]bool{}
 	for i, a := range pool.Accounts {
 		name := strings.ToLower(a.Account)
-		if !feed.IsGitHubAccount(name) || seen[name] {
+		if !feed.IsGitHubAccount(a.Account) || seen[name] {
 			return fmt.Errorf("%s: entry %d, %q, is no account or is there twice", in, i+1, a.Account)
 		}
 		seen[name] = true
@@ -67,17 +71,25 @@ func accounts(ctx context.Context, g *githubOrgs, in, out string) error {
 func verifiedAccounts(ctx context.Context, g *githubOrgs, pool feed.AccountCandidates, warn io.Writer) (feed.AccountCandidates, error) {
 	n := &feed.GitHubAnswers{Accounts: len(pool.Accounts)}
 	out := feed.AccountCandidates{Prominence: pool.Prominence, GitHub: n, Accounts: []feed.AccountCandidate{}}
+	bounded, cancel := context.WithTimeout(ctx, g.budget)
+	defer cancel()
 	failures := 0
 	for i, a := range pool.Accounts {
 		if i > 0 {
 			select {
-			case <-ctx.Done():
+			case <-bounded.Done():
 			case <-time.After(g.delay):
 			}
 		}
-		org, verified, err := g.verified(ctx, a.Account)
+		org, verified, err := g.verified(bounded, a.Account)
 		if ctx.Err() != nil {
 			return out, ctx.Err()
+		}
+		if err != nil && bounded.Err() != nil {
+			rest := len(pool.Accounts) - i
+			n.Unanswered += rest
+			fmt.Fprintf(warn, "accounts: warning: out of time after %s; %d accounts without an answer\n", g.budget, rest)
+			break
 		}
 		if err != nil {
 			n.Unanswered++
@@ -108,16 +120,17 @@ func verifiedAccounts(ctx context.Context, g *githubOrgs, pool feed.AccountCandi
 var errGitHubRefused = errors.New("GitHub refused the request")
 
 type githubOrgs struct {
-	base  string
-	http  *http.Client
-	token string
-	delay time.Duration
+	base   string
+	http   *http.Client
+	token  string
+	delay  time.Duration // between two questions
+	budget time.Duration // for all of them
 }
 
 // newGitHubOrgs returns a client that sends token to the origin of base only: a renamed account
 // redirects within it, and a redirect elsewhere is a failure, not followed.
 func newGitHubOrgs(base, token string) *githubOrgs {
-	return &githubOrgs{base: base, token: token, delay: 50 * time.Millisecond, http: &http.Client{
+	return &githubOrgs{base: base, token: token, delay: 50 * time.Millisecond, budget: githubBudget, http: &http.Client{
 		Timeout: 20 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {

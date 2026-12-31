@@ -711,7 +711,7 @@ one at a time). `account-candidates.json` holds those that GitHub says are organ
 overlay organisation that has the domain, if one does), servers, remote URLs and issuer hosts; it is
 the run's `account-candidates-<attempt>` artifact. An account whose name GitHub redirects to another
 is not one: the old name can be taken by anybody. `github` in the file counts those accounts
-(`accounts`), by answer; `unanswered` ones got none (GitHub failed, or refused, after which the run
+(`accounts`), by answer; `unanswered` ones got none (GitHub failed, refused or took too long, after which the run
 asks no further), so that a short list does not pass for a complete one. No answer changes the feed
 or stops the run.
 
