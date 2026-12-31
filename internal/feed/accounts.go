@@ -3,6 +3,7 @@ package feed
 import (
 	"cmp"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -59,10 +60,16 @@ type AccountRemote struct {
 	IssuerHost string `json:"issuerHost,omitempty"`
 }
 
+// githubAccount is what an account of the Registry's io.github.* names can be. Anything else in that
+// place has no page to review.
+var githubAccount = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
 // GitHubAccounts returns the GitHub accounts with a remote of an active server that is unconfirmed
 // because of its namespace alone, whose issuer passes R and whose registrable domain list ranks, in
 // the order of their best ranked domain. The accounts the overlay lists and the declined ones are
-// left out. A shared platform is no remote's registrable domain, so it makes no account one.
+// left out, and so is a remote on a shared platform: on an account's host, or on a host where the path
+// names the account, whose domain and rank are the platform's. The hosts an organisation keeps for
+// itself on its domain count.
 func GitHubAccounts(servers []Server, ov *overlay.Overlay, declined []overlay.Declined, list *prominence.List) AccountCandidates {
 	skip := map[string]bool{}
 	for _, d := range declined {
@@ -81,12 +88,15 @@ func GitHubAccounts(servers []Server, ov *overlay.Overlay, declined []overlay.De
 		}
 		// Lower case first: NamespaceDomain matches the io.github. prefix as written.
 		_, account := judge.NamespaceDomain(strings.ToLower(s.Server.Name))
-		if account == "" || skip[account] || ov.ByGitHub(account) != nil {
+		if !githubAccount.MatchString(account) || skip[account] || ov.ByGitHub(account) != nil {
 			continue
 		}
 		for _, r := range s.Meta.Origin.Remotes {
 			reg := r.Facts.C.HostDomain // the judge's own value, as in PlatformCandidates
 			if r.UnconfirmedBy != judge.UnconfirmedGitHub || r.Facts.R.Result != judge.Pass || reg == "" || list.Rank(reg) == 0 {
+				continue
+			}
+			if host := r.Facts.H.Host; judge.OnPlatformAccount(ov, host) || ov.SharesHost(host) {
 				continue
 			}
 			f := byAccount[account]

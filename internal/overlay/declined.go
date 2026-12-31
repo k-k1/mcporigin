@@ -26,7 +26,7 @@ type Declined struct {
 // declinedDomain and declinedGitHub are the schema's patterns for a domain and an account.
 var (
 	declinedDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
-	declinedGitHub = regexp.MustCompile(`^[a-z0-9-]+$`)
+	declinedGitHub = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
 // LoadDeclined reads the declined list. A file that schema/declined.schema.json rejects, and an

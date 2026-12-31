@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,6 +36,8 @@ func githubFake(t *testing.T, answers map[string]any) (*githubOrgs, *[]string) {
 		a := strings.TrimPrefix(r.URL.Path, "/orgs/")
 		*asked = append(*asked, a)
 		switch v := answers[a].(type) {
+		case *url.URL:
+			http.Redirect(w, r, v.String(), http.StatusMovedPermanently)
 		case int:
 			w.WriteHeader(v)
 		case string:
@@ -44,7 +47,9 @@ func githubFake(t *testing.T, answers map[string]any) (*githubOrgs, *[]string) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &githubOrgs{base: srv.URL, http: srv.Client(), token: "test"}, asked
+	g := newGitHubOrgs(srv.URL, "test")
+	g.delay = 0
+	return g, asked
 }
 
 func names(c feed.AccountCandidates) []string {
@@ -98,6 +103,7 @@ func TestVerifiedAccountsStops(t *testing.T) {
 		"too many":   {map[string]any{"a": ok, "b": http.StatusTooManyRequests}, 2},
 		"bad token":  {map[string]any{"a": ok, "b": http.StatusUnauthorized}, 2},
 		"down":       {map[string]any{"a": ok, "b": 500, "c": 502, "d": 503}, 4},
+		"no login":   {map[string]any{"a": ok, "b": `{}`, "c": `null`, "d": `{"login":null,"is_verified":true}`}, 4},
 	} {
 		g, asked := githubFake(t, c.answers)
 		got, err := verifiedAccounts(context.Background(), g, accountPool("a", "b", "c", "d", "e", "f"), &strings.Builder{})
@@ -113,26 +119,89 @@ func TestVerifiedAccountsStops(t *testing.T) {
 	}
 }
 
-func TestRunAccounts(t *testing.T) {
-	g, _ := githubFake(t, map[string]any{"zeta": `{"login":"zeta","is_verified":true}`})
-	t.Setenv("GITHUB_TOKEN", "test")
+// A renamed account redirects within GitHub; what the new name is says nothing of the old one. A
+// redirect to another origin is not followed, so the token never gets there.
+func TestVerifiedAccountsRedirects(t *testing.T) {
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("%s was asked, with Authorization %q", r.URL, r.Header.Get("Authorization"))
+	}))
+	defer elsewhere.Close()
+	away, err := url.Parse(elsewhere.URL + "/orgs/away")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, asked := githubFake(t, map[string]any{
+		"old": &url.URL{Path: "/orgs/new"}, "new": `{"login":"new","is_verified":true}`, "away": away})
+	got, err := verifiedAccounts(context.Background(), g, accountPool("old", "away"), &strings.Builder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (feed.GitHubAnswers{Accounts: 2, NotOrganisations: 1, Unanswered: 1}); *got.GitHub != want || len(got.Accounts) != 0 {
+		t.Errorf("%+v, want %+v", *got.GitHub, want)
+	}
+	if !slices.Equal(*asked, []string{"old", "new", "away"}) {
+		t.Errorf("asked %v", *asked)
+	}
+}
+
+func TestAccounts(t *testing.T) {
+	g, asked := githubFake(t, map[string]any{"zeta": `{"login":"zeta","is_verified":true}`})
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in.json"), filepath.Join(dir, "out.json")
-	if err := runAccounts(context.Background(), []string{"-in", in, "-out", out, "-api", g.base}); err == nil {
-		t.Error("no error without the accounts file")
+	run := func(input any) error {
+		t.Helper()
+		if err := writeJSON(in, input); err != nil {
+			t.Fatal(err)
+		}
+		return accounts(context.Background(), g, in, out)
 	}
-	if err := writeJSON(in, accountPool("zeta", "person")); err != nil {
+	read := func() feed.AccountCandidates {
+		t.Helper()
+		var c feed.AccountCandidates
+		if err := readJSON(out, &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if err := run(accountPool("zeta", "person")); err != nil {
 		t.Fatal(err)
 	}
-	if err := runAccounts(context.Background(), []string{"-in", in, "-out", out, "-api", g.base + "/"}); err != nil {
+	good := read()
+	if !slices.Equal(names(good), []string{"zeta"}) || good.GitHub.NotOrganisations != 1 {
+		t.Errorf("%+v", good)
+	}
+	// What is not publish's list is refused before GitHub is asked, and nothing of the run before is
+	// left to pass for this one's: a missing file, null, no accounts, no source, this command's output.
+	*asked = nil
+	for name, input := range map[string]any{
+		"null": nil, "no accounts": feed.AccountCandidates{Prominence: good.Prominence},
+		"no source": feed.AccountCandidates{Accounts: good.Accounts}, "its own output": good, "missing": "",
+	} {
+		if err := writeJSON(out, good); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if name == "missing" {
+			err = accounts(context.Background(), g, filepath.Join(dir, "none.json"), out)
+		} else {
+			err = run(input)
+		}
+		if err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Errorf("%s: the earlier candidates are still there (%v)", name, err)
+		}
+	}
+	if len(*asked) != 0 {
+		t.Errorf("asked %v", *asked)
+	}
+	// None to ask about is a list too.
+	if err := run(feed.AccountCandidates{Prominence: good.Prominence, Accounts: []feed.AccountCandidate{}}); err != nil {
 		t.Fatal(err)
 	}
-	var got feed.AccountCandidates
-	if err := readJSON(out, &got); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(names(got), []string{"zeta"}) || got.GitHub.NotOrganisations != 1 {
-		t.Errorf("%+v", got)
+	if c := read(); c.Accounts == nil || *c.GitHub != (feed.GitHubAnswers{}) {
+		t.Errorf("%+v", c)
 	}
 }
 
@@ -163,7 +232,7 @@ func TestWorkflowAccountCandidatesSummary(t *testing.T) {
 		}
 		return string(out)
 	}
-	if got := run(); !strings.Contains(got, "No GitHub account candidates file") {
+	if got := run(); !strings.Contains(got, "No GitHub account candidates") {
 		t.Errorf("without a file: %q", got)
 	}
 	var in []string
@@ -172,6 +241,7 @@ func TestWorkflowAccountCandidatesSummary(t *testing.T) {
 	}
 	c := accountPool(in...)
 	c.Accounts[1].Domains = []feed.AccountDomain{{Domain: "stripe.com", Organisation: "stripe"}}
+	c.Accounts[2].Servers[0].Remotes[0].IssuerHost = "www.x|`<b>\n.example.com"
 	c.GitHub = &feed.GitHubAnswers{Accounts: 245, Organisations: 112, NotOrganisations: 133}
 	write := func() {
 		if err := writeJSON(filepath.Join(dir, "data", "account-candidates.json"), c); err != nil {
@@ -181,7 +251,8 @@ func TestWorkflowAccountCandidatesSummary(t *testing.T) {
 	write()
 	got := run()
 	for _, want := range []string{"22 verified organisations of 245 accounts (tranco list AB12C of 2026-12-06, top 100000)",
-		"| [org00](https://github.com/org00) | org00.com | 1 | org00.com |", "| stripe.com (stripe) |", "[org19]"} {
+		"| [org00](https://github.com/org00) | `org00.com` | 1 | `org00.com` |", "| `stripe.com` (`stripe`) |",
+		"| `org02.com` | 1 | `www.x<b>.example.com` |", "[org19]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}

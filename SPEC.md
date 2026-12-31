@@ -693,24 +693,27 @@ Measured on the readings of run 47832038163 with Tranco list `8PN5V`, nothing de
 domains (380 servers, 408 remotes), 299 of them with an OAuth remote. At the shortlist's depth
 there would be 72.
 
-*GitHub account candidates.* A vendor that publishes under its GitHub account is `unconfirmed`
-(`github-namespace`) until the overlay lists the account, so the candidates above, which start from
-`first-party` remotes, cannot have it. Every run with a usable list also writes, outside the feed, the
-GitHub accounts that
+*GitHub account candidates.* A remote under an `io.github.*` namespace is never `first-party` until
+the overlay lists the account: at best it is `unconfirmed` (`github-namespace`). So the candidates
+above, which start from `first-party` remotes, cannot have a vendor that publishes under its GitHub
+account. Every run with a usable list also writes, outside the feed, the GitHub accounts that
 
 - have a remote of an `active` server that is `unconfirmed` by `github-namespace` and passes R,
-- on a registrable domain ranked within the prominence list's top **100,000** (so on no shared
-  platform),
+- on a registrable domain ranked within the prominence list's top **100,000**, and not on a shared
+  platform: neither on a platform account nor on the host of a path account platform (Definitions),
+  whose rank is the platform's,
 - are not under `github` of an overlay organisation, and
 - are not declined (`overlay/declined.json`, as `github`),
 
-and then asks GitHub about each (`GET /orgs/{org}`, one at a time). `account-candidates.json` holds
-those that GitHub says are organisations with `is_verified`, in the order of their best ranked domain,
-each with its ranked domains (and the overlay organisation that has the domain, if one does), servers,
-remote URLs and issuer hosts. An account whose name GitHub redirects to another is not one: the old
-name can be taken by anybody. `github` in the file counts the accounts asked about, by answer;
-`unanswered` ones got none (GitHub failed, or refused, after which the run asks no further), so that
-a short list does not pass for a complete one. No answer changes the feed or stops the run.
+and a job of its own, which nothing else waits for, then asks GitHub about each (`GET /orgs/{org}`,
+one at a time). `account-candidates.json` holds those that GitHub says are organisations with
+`is_verified`, in the order of their best ranked domain, each with its ranked domains (and the
+overlay organisation that has the domain, if one does), servers, remote URLs and issuer hosts; it is
+the run's `account-candidates-<attempt>` artifact. An account whose name GitHub redirects to another
+is not one: the old name can be taken by anybody. `github` in the file counts those accounts
+(`accounts`), by answer; `unanswered` ones got none (GitHub failed, or refused, after which the run
+asks no further), so that a short list does not pass for a complete one. No answer changes the feed
+or stops the run.
 
 The file proposes only: it changes no fact or tier, and a person lists an account with evidence
 ([`overlay/README.md`](overlay/README.md)). `is_verified` says that the organisation proved control of

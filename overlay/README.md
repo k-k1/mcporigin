@@ -20,10 +20,10 @@ is fine.
 
 ### Vendors that publish under a GitHub account
 
-A vendor under `io.github.<account>` is `unconfirmed` until the overlay lists the account. Each daily
-run asks GitHub which of these accounts, on a ranked domain, are verified organisations (`SPEC.md`,
+A vendor under `io.github.<account>` is `unconfirmed` at best until the overlay lists the account. Each
+daily run with a usable prominence list asks GitHub which of these accounts, on a ranked domain, are verified organisations (`SPEC.md`,
 Shortlist, GitHub account candidates): the first 20 in the step summary, all of them in
-`account-candidates.json` in the `data` artifact.
+`account-candidates.json` in the `account-candidates-<attempt>` artifact.
 
 The badge is a hint, not evidence that the account is the vendor's:
 

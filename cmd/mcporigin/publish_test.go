@@ -220,7 +220,7 @@ func TestWorkflowCandidatesCannotStopDeploy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"data/platform-candidates.json", "data/overlay-candidates.json", "data/account-candidates.json", "data/namespace-review.json"} {
+	for _, file := range []string{"data/platform-candidates.json", "data/overlay-candidates.json", "data/namespace-review.json"} {
 		readers := 0
 		for _, step := range strings.Split(string(b), "\n      - ") {
 			if !strings.Contains(step, `open("`+file+`")`) {

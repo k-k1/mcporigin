@@ -24,7 +24,7 @@
           "github": {
             "description": "The candidate's GitHub account, as the account candidates file writes it.",
             "type": "string",
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
           },
           "date": { "type": "string", "format": "date" },
           "reason": { "type": "string", "pattern": "^[^\\r\\n]*[^\\s][^\\r\\n]*$" }

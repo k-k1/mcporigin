@@ -138,6 +138,7 @@ func TestLoadDeclinedRejectsWhatTheSchemaRejects(t *testing.T) {
 		entry(`"domain":"example.com",`, ``),
 		entry(`"domain":"example.com"`, `"domain":"example.com","github":"example"`),
 		entry(`"domain":"example.com"`, `"github":"a/b"`),
+		entry(`"domain":"example.com"`, `"github":"-example"`),
 		entry(`"domain":"example.com"`, `"github":""`),
 		entry(`"domain":"example.com"`, `"github":null`),
 	} {

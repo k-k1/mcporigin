@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/k-k1/mcporigin/internal/feed"
+	"github.com/k-k1/mcporigin/internal/prominence"
 )
 
 // githubMaxFailures is how many requests in a row may fail before the rest are not sent: GitHub is
@@ -26,26 +27,31 @@ func runAccounts(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("accounts", flag.ExitOnError)
 	in := fs.String("in", "data/github-accounts.json", "accounts to ask about, from publish")
 	out := fs.String("out", "data/account-candidates.json", "where to write the verified organisations among them")
-	api := fs.String("api", "https://api.github.com", "GitHub API base URL")
 	_ = fs.Parse(args)
 
+	return accounts(ctx, newGitHubOrgs("https://api.github.com", os.Getenv("GITHUB_TOKEN")), *in, *out)
+}
+
+func accounts(ctx context.Context, g *githubOrgs, in, out string) error {
+	// Before anything can fail: an earlier run's answers must not pass for this one's.
+	if err := removeEarlier(out, func(c feed.AccountCandidates) bool { return c.GitHub != nil && c.Accounts != nil }); err != nil {
+		return fmt.Errorf("earlier account candidates not removed: %w", err)
+	}
 	var pool feed.AccountCandidates
-	if err := readJSON(*in, &pool); err != nil {
+	if err := readJSON(in, &pool); err != nil {
 		return err
 	}
-	g := &githubOrgs{
-		base:  strings.TrimSuffix(*api, "/"),
-		http:  &http.Client{Timeout: 20 * time.Second},
-		token: os.Getenv("GITHUB_TOKEN"),
-		delay: 50 * time.Millisecond,
+	// GitHub is set in this command's own output: a part of the accounts, which would pass for all.
+	if pool.Prominence.Source != prominence.Source || pool.Accounts == nil || pool.GitHub != nil {
+		return fmt.Errorf("%s is not a list of accounts from publish", in)
 	}
 	got, err := verifiedAccounts(ctx, g, pool, os.Stderr)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "accounts: asked GitHub about %d accounts: %d organisations, %d of them verified, %d without an answer\n",
+	fmt.Fprintf(os.Stderr, "accounts: %d accounts: %d organisations, %d of them verified, %d without an answer\n",
 		got.GitHub.Accounts, got.GitHub.Organisations, len(got.Accounts), got.GitHub.Unanswered)
-	return writeJSON(*out, got)
+	return writeJSON(out, got)
 }
 
 // verifiedAccounts returns pool with only its verified organisations, in the same order. An account
@@ -100,6 +106,23 @@ type githubOrgs struct {
 	delay time.Duration
 }
 
+// newGitHubOrgs returns a client that sends token to the origin of base only: a renamed account
+// redirects within it, and a redirect elsewhere is a failure, not followed.
+func newGitHubOrgs(base, token string) *githubOrgs {
+	return &githubOrgs{base: base, token: token, delay: 50 * time.Millisecond, http: &http.Client{
+		Timeout: 20 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+				return errors.New("GitHub redirects to another origin")
+			}
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			return nil
+		},
+	}}
+}
+
 // verified says whether account is an organisation, and whether GitHub marks it as verified. The
 // mark says that the organisation proved control of a domain, not of which one.
 func (g *githubOrgs) verified(ctx context.Context, account string) (org, verified bool, err error) {
@@ -133,6 +156,9 @@ func (g *githubOrgs) verified(ctx context.Context, account string) (org, verifie
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&o); err != nil {
 		return false, false, fmt.Errorf("GitHub's answer: %w", err)
+	}
+	if o.Login == "" {
+		return false, false, errors.New("GitHub's answer has no login")
 	}
 	// GitHub redirects a renamed account's old name to the new one, but the old name is free to
 	// take: what holds for the new name says nothing of who publishes under the old.
