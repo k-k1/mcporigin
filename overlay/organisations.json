@@ -725,6 +725,19 @@
           "commonWord": true
         }
       ],
+      "userContent": [
+        {
+          "host": "sentry.io",
+          "path": "/organizations/",
+          "own": [
+            "new"
+          ]
+        },
+        {
+          "host": "sentry.io",
+          "path": "/share/"
+        }
+      ],
       "evidence": [
         {
           "date": "2027-01-01",
@@ -732,13 +745,23 @@
         },
         {
           "date": "2027-01-01",
-          "note": "What ties sentry.dev to sentry.io: Sentry's documentation, on sentry.io, names https://mcp.sentry.dev/mcp as its server.",
+          "note": "What ties sentry.dev to sentry.io: the MCP page of Sentry's documentation redirects (301) to https://mcp.sentry.dev/.",
           "url": "https://docs.sentry.io/product/sentry-mcp/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Sentry's own source names https://mcp.sentry.dev/mcp as its MCP endpoint (MCP_CONFIG).",
+          "url": "https://github.com/getsentry/sentry/blob/master/src/sentry/web/api.py"
         },
         {
           "date": "2027-01-01",
           "note": "The GitHub organisation getsentry is verified for its domain (GitHub API is_verified; its website is https://sentry.io). Reported in #153.",
           "url": "https://github.com/getsentry"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Pages at sentry.io/organizations/<organisation>/ and sentry.io/share/ are customers' (userContent): Sentry's own routes. /organizations/new/ creates one.",
+          "url": "https://github.com/getsentry/sentry/blob/master/src/sentry/web/urls.py"
         }
       ]
     },
@@ -823,6 +846,12 @@
           "commonWord": true
         }
       ],
+      "userContent": [
+        {
+          "host": "zoom.us",
+          "path": "/j/"
+        }
+      ],
       "evidence": [
         {
           "date": "2027-01-01",
@@ -837,6 +866,11 @@
           "date": "2027-01-01",
           "note": "The GitHub organisation zoom is verified for developers.zoom.us, a name of the domain (GitHub API is_verified; its website is https://developers.zoom.us). Reported in #153.",
           "url": "https://github.com/zoom"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "zoom.us/j/<number> is the page of a customer's meeting (userContent): the join_url of the meeting API.",
+          "url": "https://developers.zoom.us/docs/api/meetings/"
         }
       ]
     }
@@ -1096,7 +1130,9 @@
         "sentry.io",
         "ingest.sentry.io",
         "ingest.de.sentry.io",
-        "ingest.us.sentry.io"
+        "ingest.us.sentry.io",
+        "de.ingest.sentry.io",
+        "us.ingest.sentry.io"
       ],
       "own": [
         "de.sentry.io",
@@ -1106,12 +1142,18 @@
       "evidence": [
         {
           "date": "2027-01-01",
-          "note": "An organisation gets names of its own: events go to o<number>.ingest.sentry.io, o<number>.<location>.ingest.sentry.io and o<number>.ingest.de.sentry.io (ingest.us.sentry.io is the same for the US region).",
-          "url": "https://docs.sentry.io/security-legal-pii/security/ip-ranges/"
+          "note": "An organisation has a name directly below the domain: the documentation's example is example-org.sentry.io. Measured too: a name nobody has included redirects to its own /auth/login/.",
+          "url": "https://docs.sentry.io/platforms/dotnet/guides/google-cloud-functions/configuration/msbuild/"
         },
         {
           "date": "2027-01-01",
-          "note": "Measured: https://<any name>.sentry.io/, a name nobody has included, redirects to that name's own /auth/login/."
+          "note": "Its events go to a name below .ingest.sentry.io, .ingest.de.sentry.io or .ingest.us.sentry.io.",
+          "url": "https://sentry.io/changelog/ingestion-ip-addresses-are-changing/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "The documentation also writes o<number>.<location>.ingest.sentry.io. No such name in use was found; de and us are listed in case.",
+          "url": "https://docs.sentry.io/security-legal-pii/security/ip-ranges/"
         },
         {
           "date": "2027-01-01",

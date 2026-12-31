@@ -192,6 +192,15 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://www.jotform.com/form-templates/":                     true,
 		"https://www.jotform.com/developers/mcp/":                     true,
 		"https://yourcompany.jotform.com/":                            false,
+		"https://zoom.us/j/55544443210":                               false,
+		"https://zoom.us/":                                            true,
+		"https://developers.zoom.us/docs/mcp/":                        true,
+		"https://yourcompany.zoom.us/":                                false,
+		"https://sentry.io/organizations/example-org/projects/x/":     false,
+		"https://sentry.io/share/issue/0123456789abcdef/":             false,
+		"https://sentry.io/organizations/new/":                        true,
+		"https://sentry.io/welcome/":                                  true,
+		"https://example-org.sentry.io/projects/x/":                   false,
 	} {
 		C := Judge(registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: website},
 			registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
@@ -220,7 +229,13 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		{"io.github.ipinfo/mcp", "https://mcp.ipinfo.io/", "https://ipinfo.io", "ipinfo"},
 		{"io.github.getsentry/sentry-mcp", "https://mcp.sentry.dev/mcp", "https://mcp.sentry.dev", "sentry"},
 		{"io.github.zoom/zoom-meetings", "https://mcp.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-au.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-ca.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 		{"io.github.zoom/zoom-meetings", "https://mcp-eu.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-in.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-sa.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-sg.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-us.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 	} {
 		rd := &reading.Reading{Status: 200}
 		if c.issuer != "" {
@@ -251,9 +266,29 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"o1.ingest.sentry.io",
 		"o1.ingest.de.sentry.io",
 		"o1.ingest.us.sentry.io",
+		"o1.us.ingest.sentry.io",
 	} {
 		if got := Registrable(ov, host); got != host {
 			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
+		}
+	}
+}
+
+// One customer's issuer does not vouch for another customer's host, nor the vendor's for either.
+func TestRepositoryCustomerIssuers(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct{ host, issuer string }{
+		{"acme.zoom.us", "https://other.zoom.us"},
+		{"acme.zoom.us", "https://zoom.us"},
+		{"x.mcp-eu.zoom.us", "https://zoom.us"},
+		{"x.docs.sentry.io", "https://sentry.io"},
+		{"acme.sentry.io", "https://other.sentry.io"},
+		{"o1.ingest.sentry.io", "https://o2.ingest.sentry.io"},
+	} {
+		got := Judge(registry.Entry{Name: "io.github.zoom/x", Status: "active"},
+			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, oauth(c.issuer), nil)
+		if got.Facts.R.Result == Pass || got.Facts.O.Result == Pass || got.Tier == TierFirstParty {
+			t.Errorf("%s with %s: R %+v, O %+v, tier %s", c.host, c.issuer, got.Facts.R, got.Facts.O, got.Tier)
 		}
 	}
 }
