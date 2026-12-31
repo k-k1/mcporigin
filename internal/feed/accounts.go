@@ -64,6 +64,9 @@ type AccountRemote struct {
 // place has no page to review.
 var githubAccount = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
+// IsGitHubAccount reports whether s, in any case, has the form of a GitHub account's name.
+func IsGitHubAccount(s string) bool { return githubAccount.MatchString(strings.ToLower(s)) }
+
 // GitHubAccounts returns the GitHub accounts with a remote of an active server that is unconfirmed
 // because of its namespace alone, whose issuer passes R and whose registrable domain list ranks, in
 // the order of their best ranked domain. The accounts the overlay lists and the declined ones are
@@ -88,7 +91,7 @@ func GitHubAccounts(servers []Server, ov *overlay.Overlay, declined []overlay.De
 		}
 		// Lower case first: NamespaceDomain matches the io.github. prefix as written.
 		_, account := judge.NamespaceDomain(strings.ToLower(s.Server.Name))
-		if !githubAccount.MatchString(account) || skip[account] || ov.ByGitHub(account) != nil {
+		if !IsGitHubAccount(account) || skip[account] || ov.ByGitHub(account) != nil {
 			continue
 		}
 		for _, r := range s.Meta.Origin.Remotes {

@@ -45,6 +45,14 @@ func accounts(ctx context.Context, g *githubOrgs, in, out string) error {
 	if pool.Prominence.Source != prominence.Source || pool.Accounts == nil || pool.GitHub != nil {
 		return fmt.Errorf("%s is not a list of accounts from publish", in)
 	}
+	seen := map[string]bool{}
+	for i, a := range pool.Accounts {
+		name := strings.ToLower(a.Account)
+		if !feed.IsGitHubAccount(name) || seen[name] {
+			return fmt.Errorf("%s: entry %d, %q, is no account or is there twice", in, i+1, a.Account)
+		}
+		seen[name] = true
+	}
 	got, err := verifiedAccounts(ctx, g, pool, os.Stderr)
 	if err != nil {
 		return err
@@ -157,7 +165,7 @@ func (g *githubOrgs) verified(ctx context.Context, account string) (org, verifie
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&o); err != nil {
 		return false, false, fmt.Errorf("GitHub's answer: %w", err)
 	}
-	if o.Login == "" {
+	if !feed.IsGitHubAccount(o.Login) {
 		return false, false, errors.New("GitHub's answer has no login")
 	}
 	// GitHub redirects a renamed account's old name to the new one, but the old name is free to

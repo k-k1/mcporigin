@@ -103,6 +103,7 @@ func TestVerifiedAccountsStops(t *testing.T) {
 		"too many":   {map[string]any{"a": ok, "b": http.StatusTooManyRequests}, 2},
 		"bad token":  {map[string]any{"a": ok, "b": http.StatusUnauthorized}, 2},
 		"down":       {map[string]any{"a": ok, "b": 500, "c": 502, "d": 503}, 4},
+		"bad login":  {map[string]any{"a": ok, "b": `{"login":" ","is_verified":true}`, "c": `{"login":"a/b","is_verified":true}`, "d": `{"login":"-","is_verified":true}`}, 4},
 		"no login":   {map[string]any{"a": ok, "b": `{}`, "c": `null`, "d": `{"login":null,"is_verified":true}`}, 4},
 	} {
 		g, asked := githubFake(t, c.answers)
@@ -176,6 +177,7 @@ func TestAccounts(t *testing.T) {
 	for name, input := range map[string]any{
 		"null": nil, "no accounts": feed.AccountCandidates{Prominence: good.Prominence},
 		"no source": feed.AccountCandidates{Accounts: good.Accounts}, "its own output": good, "missing": "",
+		"a null account": accountPool(""), "no account's name": accountPool("a/b"), "one twice": accountPool("zeta", "Zeta"),
 	} {
 		if err := writeJSON(out, good); err != nil {
 			t.Fatal(err)

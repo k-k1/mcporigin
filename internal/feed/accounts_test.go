@@ -57,7 +57,7 @@ func TestGitHubAccounts(t *testing.T) {
 
 	ov := loadOverlay(t)
 	l := &prominence.List{Source: prominence.Source, ID: "TEST1", Date: "2026-12-06", URL: "u", Top: 100,
-		Ranks: map[string]int{"first.com": 1, "second.com": 2, "stripe.com": 3, "fifth.com": 5, "typeform.com": 6,
+		Ranks: map[string]int{"first.com": 1, "second.com": 2, "stripe.com": 3, "fifth.com": 5, "typeform.com": 6, "acme.typeform.com": 1,
 			"chatgpt.site": 1, "alice.chatgpt.site": 1, "jojapi.com": 1, "smithery.ai": 1, "githubcopilot.com": 1}}
 	declined := []overlay.Declined{{GitHub: "declined"}, {Domain: "second.com"}}
 	got := GitHubAccounts(Build(es, ov, rs), ov, declined, l)

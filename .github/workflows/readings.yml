@@ -518,7 +518,7 @@ jobs:
       - name: Hand the GitHub accounts to the accounts job
         if: steps.recent.outputs.skip != 'true' && hashFiles('data/github-accounts.json') != ''
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 1
         uses: actions/upload-artifact@v7
         with:
           name: github-accounts-${{ github.run_attempt }}
@@ -869,7 +869,9 @@ jobs:
     needs: build
     if: "!cancelled() && needs.build.result == 'success' && needs.build.outputs.skip != 'true'"
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # It runs beside sign, deploy and approvals. Short, because the next run waits for this one's jobs.
+    timeout-minutes: 6
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -891,7 +893,7 @@ jobs:
         id: ask
         if: steps.pool.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 4
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./mcporigin accounts
