@@ -193,6 +193,9 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://www.jotform.com/developers/mcp/":                     true,
 		"https://yourcompany.jotform.com/":                            false,
 		"https://zoom.us/j/55544443210":                               false,
+		"https://zoom.us/rec/share/abc":                               false,
+		"https://zoom.us/recording":                                   true,
+		"https://www.zoom.us/pair":                                    true,
 		"https://zoom.us/":                                            true,
 		"https://developers.zoom.us/docs/mcp/":                        true,
 		"https://yourcompany.zoom.us/":                                false,
@@ -267,6 +270,7 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"o1.ingest.de.sentry.io",
 		"o1.ingest.us.sentry.io",
 		"o1.us.ingest.sentry.io",
+		"o1.de.ingest.sentry.io",
 	} {
 		if got := Registrable(ov, host); got != host {
 			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
@@ -277,17 +281,17 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 // One customer's issuer does not vouch for another customer's host, nor the vendor's for either.
 func TestRepositoryCustomerIssuers(t *testing.T) {
 	ov := loadOverlay(t)
-	for _, c := range []struct{ host, issuer string }{
-		{"acme.zoom.us", "https://other.zoom.us"},
-		{"acme.zoom.us", "https://zoom.us"},
-		{"x.mcp-eu.zoom.us", "https://zoom.us"},
-		{"x.docs.sentry.io", "https://sentry.io"},
-		{"acme.sentry.io", "https://other.sentry.io"},
-		{"o1.ingest.sentry.io", "https://o2.ingest.sentry.io"},
+	for _, c := range []struct{ name, host, issuer string }{
+		{"io.github.zoom/x", "acme.zoom.us", "https://other.zoom.us"},
+		{"io.github.zoom/x", "acme.zoom.us", "https://zoom.us"},
+		{"io.github.zoom/x", "x.mcp-eu.zoom.us", "https://zoom.us"},
+		{"io.github.getsentry/x", "x.docs.sentry.io", "https://sentry.io"},
+		{"io.github.getsentry/x", "acme.sentry.io", "https://other.sentry.io"},
+		{"io.github.getsentry/x", "o1.ingest.sentry.io", "https://o2.ingest.sentry.io"},
 	} {
-		got := Judge(registry.Entry{Name: "io.github.zoom/x", Status: "active"},
+		got := Judge(registry.Entry{Name: c.name, Status: "active"},
 			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, oauth(c.issuer), nil)
-		if got.Facts.R.Result == Pass || got.Facts.O.Result == Pass || got.Tier == TierFirstParty {
+		if got.Facts.R.Result != Fail || got.Facts.O.Result != Fail || got.Tier == TierFirstParty {
 			t.Errorf("%s with %s: R %+v, O %+v, tier %s", c.host, c.issuer, got.Facts.R, got.Facts.O, got.Tier)
 		}
 	}

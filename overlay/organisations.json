@@ -850,6 +850,10 @@
         {
           "host": "zoom.us",
           "path": "/j/"
+        },
+        {
+          "host": "zoom.us",
+          "path": "/rec/share/"
         }
       ],
       "evidence": [
@@ -869,7 +873,7 @@
         },
         {
           "date": "2027-01-01",
-          "note": "zoom.us/j/<number> is the page of a customer's meeting (userContent): the join_url of the meeting API.",
+          "note": "Customers' pages (userContent), both in the meeting API: zoom.us/j/<number> is a meeting's join_url, zoom.us/rec/share/<id> a recording's share_url.",
           "url": "https://developers.zoom.us/docs/api/meetings/"
         }
       ]
@@ -1267,7 +1271,8 @@
         "mcp-sa.zoom.us",
         "mcp-sg.zoom.us",
         "mcp-us.zoom.us",
-        "mcp.zoom.us"
+        "mcp.zoom.us",
+        "www.zoom.us"
       ],
       "evidence": [
         {
@@ -1279,6 +1284,11 @@
           "date": "2027-01-01",
           "note": "Own hosts: mcp.zoom.us, the regional gateways mcp-<region>.zoom.us and developers.zoom.us, the documentation that names them.",
           "url": "https://developers.zoom.us/docs/mcp/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Own host: www.zoom.us, where Zoom's support pages send users to pair a device (/pair).",
+          "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0059979"
         }
       ]
     },
