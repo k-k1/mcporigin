@@ -18,6 +18,31 @@ A candidate is not evidence. It is ranked and runs its own server, which a domai
 reseller does too. Review it, then either add an organisation or decline it. Leaving it for later
 is fine.
 
+### Vendors that publish under a GitHub account
+
+A vendor under `io.github.<account>` is `unconfirmed` until the overlay lists the account. Each daily
+run asks GitHub which of these accounts, on a ranked domain, are verified organisations (`SPEC.md`,
+Shortlist, GitHub account candidates): the first 20 in the step summary, all of them in
+`account-candidates.json` in the `data` artifact.
+
+The badge is a hint, not evidence that the account is the vendor's:
+
+- It says that the organisation verified *a* domain. **Open `https://github.com/<account>`**, which
+  names the domains, and compare them with the remote's.
+- The same domain, or one below it, is good evidence for `github` (`ipinfo`: `ipinfo.io`, remote on
+  `mcp.ipinfo.io`).
+- Only a subdomain (`zoom`: `developers.zoom.us`, remote on `mcp.zoom.us`) proves control of that name
+  alone. Cite the official site too.
+- Another domain needs its own tie to the organisation, as any second domain does (`getsentry`:
+  `sentry.io`, remote on `mcp.sentry.dev`).
+- A host where others run their servers ties the account to nothing. A verified organisation can have
+  a server on `apify.com` without being Apify: decline the account.
+- When the domain is already an organisation's (the summary names it in brackets), the account may be a
+  partner's or a team's: only the organisation's own goes under its `github`.
+
+A vendor without the badge is not found this way. A link from its official site to the account is
+evidence too.
+
 ## What an organisation entry needs
 
 **Evidence**: dated notes (`date`, `note`, `url` when there is a page to cite) that show that each
@@ -197,6 +222,12 @@ appearing:
 { "domain": "example.com", "date": "2026-12-08", "reason": "A domain broker, not a service." }
 ```
 
-`domain` is written as the candidates file writes it, and `reason` is one line. The file is no
+For a GitHub account, give `github` (the account, in lower case) in place of `domain`:
+
+```json
+{ "github": "example", "date": "2026-12-31", "reason": "Runs its server on a platform of others." }
+```
+
+Either is written as its candidates file writes it, and `reason` is one line. The file is no
 input to any fact, tier or the shortlist; `schema/declined.schema.json` and `go test ./...` check
 it. To reconsider, remove the line.

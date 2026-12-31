@@ -14,19 +14,24 @@ import (
 
 // Declined is a reviewed overlay candidate that is not an organisation (overlay/declined.json). It
 // is no input to any fact, which is why it is not part of organisations.json, whose hash the feed
-// states: it only keeps the domain out of the candidates.
+// states: it only keeps the domain, or the GitHub account, out of the candidates. An entry has one
+// of the two.
 type Declined struct {
-	Domain string `json:"domain"`
+	Domain string `json:"domain,omitempty"`
+	GitHub string `json:"github,omitempty"`
 	Date   string `json:"date"`
 	Reason string `json:"reason"`
 }
 
-// declinedDomain is the schema's pattern for a domain.
-var declinedDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
+// declinedDomain and declinedGitHub are the schema's patterns for a domain and an account.
+var (
+	declinedDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
+	declinedGitHub = regexp.MustCompile(`^[a-z0-9-]+$`)
+)
 
 // LoadDeclined reads the declined list. A file that schema/declined.schema.json rejects, and an
-// entry that could never match a candidate (not a registrable domain) or that contradicts ov, is an
-// error.
+// entry that could never match a candidate (not a registrable domain, or not an account) or that
+// contradicts ov, is an error.
 func LoadDeclined(path string, ov *Overlay) ([]Declined, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -38,22 +43,28 @@ func LoadDeclined(path string, ov *Overlay) ([]Declined, error) {
 	}
 	seen := map[string]bool{}
 	for _, d := range entries {
-		reg, err := publicsuffix.EffectiveTLDPlusOne(d.Domain)
-		switch {
-		case err != nil || reg != d.Domain || !declinedDomain.MatchString(d.Domain):
+		what, org := d.Domain, ov.ByDomain(d.Domain)
+		if d.GitHub != "" {
+			if !declinedGitHub.MatchString(d.GitHub) {
+				return nil, fmt.Errorf("%s: %q is not a GitHub account in lower case", path, d.GitHub)
+			}
+			what, org = "github.com/"+d.GitHub, ov.ByGitHub(d.GitHub)
+		} else if reg, err := publicsuffix.EffectiveTLDPlusOne(d.Domain); err != nil || reg != d.Domain || !declinedDomain.MatchString(d.Domain) {
 			return nil, fmt.Errorf("%s: %q is not a registrable domain in lower case", path, d.Domain)
-		case seen[d.Domain]:
-			return nil, fmt.Errorf("%s: %s is listed twice", path, d.Domain)
+		}
+		switch {
+		case seen[what]:
+			return nil, fmt.Errorf("%s: %s is listed twice", path, what)
 		case strings.TrimSpace(d.Reason) == "" || strings.ContainsAny(d.Reason, "\r\n"):
-			return nil, fmt.Errorf("%s: %s needs a reason of one line", path, d.Domain)
+			return nil, fmt.Errorf("%s: %s needs a reason of one line", path, what)
 		}
 		if _, err := time.Parse(time.DateOnly, d.Date); err != nil {
-			return nil, fmt.Errorf("%s: %s: date %q is not YYYY-MM-DD", path, d.Domain, d.Date)
+			return nil, fmt.Errorf("%s: %s: date %q is not YYYY-MM-DD", path, what, d.Date)
 		}
-		if org := ov.ByDomain(d.Domain); org != nil {
-			return nil, fmt.Errorf("%s: %s is declined and listed under organisation %s", path, d.Domain, org.ID)
+		if org != nil {
+			return nil, fmt.Errorf("%s: %s is declined and listed under organisation %s", path, what, org.ID)
 		}
-		seen[d.Domain] = true
+		seen[what] = true
 	}
 	return entries, nil
 }
@@ -83,7 +94,17 @@ func parseDeclined(b []byte) ([]Declined, error) {
 	}
 	out := make([]Declined, len(items))
 	for i, item := range items {
-		fields := map[string]*string{"domain": &out[i].Domain, "date": &out[i].Date, "reason": &out[i].Reason}
+		fields := map[string]*string{"date": &out[i].Date, "reason": &out[i].Reason}
+		_, domain := item["domain"]
+		_, account := item["github"]
+		switch {
+		case domain == account:
+			return nil, fmt.Errorf("entry %d: needs either a domain or a github account", i+1)
+		case domain:
+			fields["domain"] = &out[i].Domain
+		default:
+			fields["github"] = &out[i].GitHub
+		}
 		for k := range item {
 			if fields[k] == nil {
 				return nil, fmt.Errorf("entry %d: unknown key %q", i+1, k)
@@ -92,6 +113,9 @@ func parseDeclined(b []byte) ([]Declined, error) {
 		for k, dst := range fields {
 			if err := jsonString(item[k], dst); err != nil {
 				return nil, fmt.Errorf("entry %d: %s: %w", i+1, k, err)
+			}
+			if *dst == "" {
+				return nil, fmt.Errorf("entry %d: %s is empty", i+1, k)
 			}
 		}
 	}

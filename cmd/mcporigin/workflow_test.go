@@ -29,7 +29,7 @@ var (
 	// What an artifact may hold: published files and what is derived from them after Redaction.
 	artifactPaths = []string{
 		"public/v0/history.json", "data/summary.json", "data/overlay-candidates.json",
-		"data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
+		"data/account-candidates.json", "data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
 		// What the jobs hand each other: the deploy directory, which is what is published, its
 		// manifest and the signature.
 		"dist", "!dist/v0/manifest.json", "dist/v0/manifest.json", "signed/manifest.json", "signed/manifest.json.sigstore.json",

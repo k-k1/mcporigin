@@ -663,7 +663,7 @@ rank among their listed remotes, then name. A server lists only its listed remot
 *When there is no usable list.* The list's top 100,000 (for the overlay candidates, below; the
 shortlist uses its top 10,000) is downloaded on each run and kept between runs. A list created more
 than 30 days before the publication, or none, publishes no `shortlist.json` (and no `shortlist` in
-`/v0/origin.json`) and writes no overlay candidates; the rest of the feed is published as usual,
+`/v0/origin.json`) and writes no overlay or GitHub account candidates; the rest of the feed is published as usual,
 and an earlier run's candidates file is then removed.
 
 *Overlay candidates.* The shortlist's depth leaves out services that belong in the overlay, so the
@@ -692,6 +692,35 @@ a warning and declines nothing.
 Measured on the readings of run 47832038163 with Tranco list `8PN5V`, nothing declined: 363
 domains (380 servers, 408 remotes), 299 of them with an OAuth remote. At the shortlist's depth
 there would be 72.
+
+*GitHub account candidates.* A vendor that publishes under its GitHub account is `unconfirmed`
+(`github-namespace`) until the overlay lists the account, so the candidates above, which start from
+`first-party` remotes, cannot have it. Every run with a usable list also writes, outside the feed, the
+GitHub accounts that
+
+- have a remote of an `active` server that is `unconfirmed` by `github-namespace` and passes R,
+- on a registrable domain ranked within the prominence list's top **100,000** (so on no shared
+  platform),
+- are not under `github` of an overlay organisation, and
+- are not declined (`overlay/declined.json`, as `github`),
+
+and then asks GitHub about each (`GET /orgs/{org}`, one at a time). `account-candidates.json` holds
+those that GitHub says are organisations with `is_verified`, in the order of their best ranked domain,
+each with its ranked domains (and the overlay organisation that has the domain, if one does), servers,
+remote URLs and issuer hosts. An account whose name GitHub redirects to another is not one: the old
+name can be taken by anybody. `github` in the file counts the accounts asked about, by answer;
+`unanswered` ones got none (GitHub failed, or refused, after which the run asks no further), so that
+a short list does not pass for a complete one. No answer changes the feed or stops the run.
+
+The file proposes only: it changes no fact or tier, and a person lists an account with evidence
+([`overlay/README.md`](overlay/README.md)). `is_verified` says that the organisation proved control of
+*a* domain. It does not say of which one, nor that it runs the host.
+
+Measured on the publication of 2026-12-31T03:31Z with the Tranco list of that day, nothing declined: 245
+accounts (789 remotes) to ask about, 112 of them organisations, 31 of them verified (58 remotes, 12 of the
+accounts on a domain in the top 10,000). Of the seven vendors that prompted this (issue #151), it finds
+three: `zoom`, `getsentry` and `ipinfo`. `facebook`, `unpkg` and `upstash` have no badge, and R was
+`unknown` for `nasa`.
 
 *Why the top 10,000.* The aim is about a hundred entries. The depth was 100,000, which gave 131
 servers when it was chosen (issue #30); as more remotes were read, the same rule came to list 402

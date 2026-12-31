@@ -36,7 +36,8 @@ func runPublish(args []string) error {
 	pageSize := fs.Int("page-size", 100, "servers per page")
 	promPath := fs.String("prominence", "data/prominence.json", "prominence list from the prominence command; without it no shortlist is published")
 	candPath := fs.String("candidates", "data/overlay-candidates.json", "where to write the ranked first-party domains that are not overlay organisations yet")
-	declPath := fs.String("declined", "overlay/declined.json", "reviewed domains that are not an organisation, left out of the candidates")
+	declPath := fs.String("declined", "overlay/declined.json", "reviewed domains and GitHub accounts that are not an organisation's, left out of the candidates")
+	accPath := fs.String("github-accounts", "data/github-accounts.json", "where to write the GitHub accounts on ranked domains that the overlay does not list, for the accounts command")
 	platPath := fs.String("platform-candidates", "data/platform-candidates.json", "where to write the domains with many publishers that are not shared platforms yet")
 	nsPath := fs.String("namespace-review", "data/namespace-review.json", "where to write the namespaces with many servers, for review")
 	rowPath := fs.String("history-row", "data/history-row.json", "where to write this publication's aggregates, which history appends to the series")
@@ -108,7 +109,7 @@ func runPublish(args []string) error {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "publish: warning: declined candidates not applied: %v\n", err)
 	}
-	sl, cands := loadShortlist(*promPath, servers, ov, declined, now, os.Stderr)
+	sl, cands, accounts := loadShortlist(*promPath, servers, ov, declined, now, os.Stderr)
 	if err := feed.WriteWith(*out, servers, info, *pageSize, map[string][]byte{"schema/feed.schema.json": schema}, sl); err != nil {
 		return err
 	}
@@ -134,8 +135,27 @@ func runPublish(args []string) error {
 		}
 	}
 	if !written {
-		if err := removeCandidates(*candPath); err != nil {
+		if err := removeEarlier(*candPath, func(c feed.Candidates) bool {
+			return c.Prominence.Source == prominence.Source && c.Candidates != nil
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "publish: warning: earlier overlay candidates not removed: %v\n", err)
+		}
+	}
+	// What the accounts command asks GitHub about, on the same terms.
+	written = false
+	if accounts != nil {
+		if err := writeJSON(*accPath, accounts); err != nil {
+			fmt.Fprintf(os.Stderr, "publish: warning: GitHub accounts not written: %v\n", err)
+		} else {
+			written = true
+			fmt.Fprintf(os.Stderr, "publish: %d GitHub accounts to ask about in %s\n", len(accounts.Accounts), *accPath)
+		}
+	}
+	if !written {
+		if err := removeEarlier(*accPath, func(c feed.AccountCandidates) bool {
+			return c.Prominence.Source == prominence.Source && c.Accounts != nil
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "publish: warning: earlier GitHub accounts not removed: %v\n", err)
 		}
 	}
 	// Needs no prominence list: written on every run. It is for a reviewer, not part of the
@@ -161,10 +181,10 @@ func runPublish(args []string) error {
 	return nil
 }
 
-// removeCandidates removes an earlier run's candidates, which must not pass for this run's. The
-// path comes from a flag, so only a file that reads as a candidates file is removed: whatever else
+// removeEarlier removes an earlier run's candidates, which must not pass for this run's. The path
+// comes from a flag, so only a file that reads as a T and that is accepts is removed: whatever else
 // is there, an input named by mistake for one, is left alone.
-func removeCandidates(path string) error {
+func removeEarlier[T any](path string, is func(T) bool) error {
 	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) || err == nil && !fi.Mode().IsRegular() {
 		return nil
@@ -176,10 +196,10 @@ func removeCandidates(path string) error {
 	if err != nil {
 		return err
 	}
-	var c feed.Candidates
+	var c T
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&c) != nil || c.Prominence.Source != prominence.Source || c.Candidates == nil {
+	if dec.Decode(&c) != nil || !is(c) {
 		return nil
 	}
 	return os.Remove(path)

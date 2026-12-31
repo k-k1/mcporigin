@@ -431,6 +431,40 @@ jobs:
           print("\n</details>")
           PY
 
+      # For a reviewer only, as above. GitHub is asked about some 250 public accounts, one at a time;
+      # the token raises the rate limit and needs no permission.
+      - name: Ask GitHub about accounts
+        if: steps.recent.outputs.skip != 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./mcporigin accounts
+      - name: GitHub account candidates
+        if: steps.recent.outputs.skip != 'true'
+        continue-on-error: true
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          if not os.path.exists("data/account-candidates.json"):
+              print("\nNo GitHub account candidates file (see the step before this one).")
+              raise SystemExit
+          f = json.load(open("data/account-candidates.json"))
+          p, g, accounts = f["prominence"], f["github"], f["accounts"]
+          first = accounts[:20]
+          print(f"\n<details><summary>GitHub account candidates: {len(accounts)} verified organisations of {g['accounts']} accounts ({p['source']} list {p['list']} of {p['listDate']}, top {p['top']})</summary>\n")
+          if g["unanswered"]:
+              print(f"**Incomplete**: GitHub gave no answer about {g['unanswered']} accounts.\n")
+          print(f"The first {len(first)} in rank order; all of them are in account-candidates.json in the artifact. The badge names no domain here: open the account's page to see which ones it verified (overlay/README.md).\n")
+          print("| account | domains | servers | issuer hosts |\n|---|---|---|---|")
+          for a in first:
+              domains = ", ".join(d["domain"] + (f" ({d['organisation']})" if d.get("organisation") else "") for d in a["domains"][:3])
+              issuers = sorted({r["issuerHost"] for s in a["servers"] for r in s["remotes"] if r.get("issuerHost")})
+              more = f" and {len(issuers) - 3} more" if len(issuers) > 3 else ""
+              print(f"| [{a['account']}](https://github.com/{a['account']}) | {domains} | {len(a['servers'])} | {', '.join(issuers[:3]).replace('|', ' ')}{more} |")
+          print("\n</details>")
+          PY
+
       # For a reviewer only, as above.
       - name: Shared platform candidates
         if: steps.recent.outputs.skip != 'true'
@@ -476,6 +510,7 @@ jobs:
           path: |
             data/summary.json
             data/overlay-candidates.json
+            data/account-candidates.json
             data/platform-candidates.json
             data/namespace-review.json
             data/public.tar.gz

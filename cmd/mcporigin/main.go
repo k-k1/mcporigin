@@ -6,7 +6,7 @@
 // recomputes the series from them, site
 // combines the feed with the website into the directory the host deploys, manifest lists the bytes of
 // the feed in that directory, for the workflow to sign, approvals compares mcporigin's approvals in the
-// Eclipse AI Registry with the publication.
+// Eclipse AI Registry with the publication, accounts asks GitHub which accounts to review for the overlay.
 package main
 
 import (
@@ -65,6 +65,8 @@ func main() {
 		err = runSite(os.Args[2:])
 	case "manifest":
 		err = runManifest(os.Args[2:])
+	case "accounts":
+		err = runAccounts(ctx, os.Args[2:])
 	case "approvals":
 		err = runApprovals(ctx, os.Args[2:], os.Stdout)
 	default:
@@ -77,7 +79,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|registry-dns|judge|prominence|publish|history|changes|backfill|archive|cache|rejudge|site|manifest|approvals [flags]")
+	fmt.Fprintln(os.Stderr, "usage: mcporigin sync|snapshot|read|registry-dns|judge|prominence|publish|history|changes|backfill|archive|cache|rejudge|site|manifest|approvals|accounts [flags]")
 	os.Exit(2)
 }
 

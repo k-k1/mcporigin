@@ -34,10 +34,10 @@ func runProminence(ctx context.Context, args []string) error {
 	return writeJSON(*out, l)
 }
 
-// loadShortlist builds the shortlist and the overlay candidates from the prominence list at path,
+// loadShortlist builds the shortlist, the overlay candidates and the GitHub accounts to ask about from the prominence list at path,
 // or returns nils with a warning when there is no usable list: the rest of the feed is published
 // either way. A nil declined excludes nothing.
-func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, declined []overlay.Declined, now time.Time, warn io.Writer) (*feed.Shortlist, *feed.Candidates) {
+func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, declined []overlay.Declined, now time.Time, warn io.Writer) (*feed.Shortlist, *feed.Candidates, *feed.AccountCandidates) {
 	var l prominence.List
 	if err := readJSON(path, &l); err != nil {
 		var typeErr *json.UnmarshalTypeError
@@ -50,16 +50,16 @@ func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, decl
 		default:
 			fmt.Fprintf(warn, "publish: warning: prominence list: %v; shortlist not published\n", err)
 		}
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err := l.Validate(); err != nil {
 		fmt.Fprintf(warn, "publish: warning: %v; shortlist not published\n", err)
-		return nil, nil
+		return nil, nil, nil
 	}
 	if age, _ := l.Age(now); age > feed.ShortlistMaxListAge {
 		fmt.Fprintf(warn, "publish: warning: prominence list %s is from %s, older than %d days; shortlist not published\n",
 			l.ID, l.Date, int(feed.ShortlistMaxListAge.Hours()/24))
-		return nil, nil
+		return nil, nil, nil
 	}
 	// Candidates first: the cuts remove ranks from the list, and the shortlist's is the shallower.
 	// A list cached by a run that downloaded less is used as deep as it goes, and says so.
@@ -69,8 +69,9 @@ func loadShortlist(path string, servers []feed.Server, ov *overlay.Overlay, decl
 			l.ID, l.Top, prominence.CandidateTop)
 	}
 	cands := feed.OverlayCandidates(servers, ov, declined, &l, now)
+	accounts := feed.GitHubAccounts(servers, ov, declined, &l)
 	// A failed download keeps the cached list, which may be deeper than the shortlist goes.
 	l.Cut(prominence.Top)
 	sl := feed.BuildShortlist(servers, ov, &l, now)
-	return &sl, &cands
+	return &sl, &cands, &accounts
 }
