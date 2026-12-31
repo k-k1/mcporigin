@@ -50,7 +50,7 @@ func TestPublishRegistryDNSKeys(t *testing.T) {
 		"-registry", reg, "-registry-dns", state, "-overlay", "../../overlay/organisations.json",
 		"-schema", "../../schema/feed.schema.json", "-readings", missing, "-prominence", missing,
 		"-out", out, "-history-row", history, "-candidates", filepath.Join(dir, "candidates.json"),
-		"-platform-candidates", filepath.Join(dir, "platforms.json"), "-namespace-review", filepath.Join(dir, "namespace.json"),
+		"-platform-candidates", filepath.Join(dir, "platforms.json"), "-namespace-review", filepath.Join(dir, "namespace.json"), "-github-accounts", filepath.Join(dir, "github-accounts.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestPublishWritesPlatformCandidates(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
 		"-platform-candidates", out, "-history-row", filepath.Join(dir, "history-row.json"),
-		"-namespace-review", filepath.Join(dir, "namespace-review.json"),
+		"-namespace-review", filepath.Join(dir, "namespace-review.json"), "-github-accounts", filepath.Join(dir, "github-accounts.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestPublishNamespaceReview(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"), "-candidates", filepath.Join(dir, "overlay-candidates.json"),
 		"-platform-candidates", filepath.Join(dir, "platforms.json"), "-history-row", filepath.Join(dir, "history-row.json"),
-		"-namespace-review", out,
+		"-namespace-review", out, "-github-accounts", filepath.Join(dir, "github-accounts.json"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestPublishPlatformCandidatesUnwritable(t *testing.T) {
 		"-readings", filepath.Join(dir, "none.json"), "-prominence", filepath.Join(dir, "none.json"),
 		"-out", filepath.Join(dir, "public"),
 		"-platform-candidates", dir, // a directory
-		"-namespace-review", dir,
+		"-namespace-review", dir, "-github-accounts", filepath.Join(dir, "github-accounts.json"),
 		"-history-row", filepath.Join(dir, "history-row.json"),
 	}); err != nil {
 		t.Fatal(err)
@@ -365,7 +365,7 @@ func TestPublishOverlayCandidates(t *testing.T) {
 		return []string{
 			"-registry", path("registry.json"), "-overlay", "../../overlay/organisations.json", "-schema", "../../schema/feed.schema.json",
 			"-readings", path("readings.json"), "-prominence", list, "-declined", declined,
-			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"), "-namespace-review", path("namespaces.json"),
+			"-out", path("public"), "-candidates", path("overlay-candidates.json"), "-platform-candidates", path("platforms.json"), "-namespace-review", path("namespaces.json"), "-github-accounts", path("github-accounts.json"),
 			"-history-row", path("history-row.json"),
 		}
 	}

@@ -29,7 +29,7 @@ var (
 	// What an artifact may hold: published files and what is derived from them after Redaction.
 	artifactPaths = []string{
 		"public/v0/history.json", "data/summary.json", "data/overlay-candidates.json",
-		"data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
+		"data/github-accounts.json", "data/account-candidates.json", "data/platform-candidates.json", "data/namespace-review.json", "data/public.tar.gz", "data/dist.tar.gz",
 		// What the jobs hand each other: the deploy directory, which is what is published, its
 		// manifest and the signature.
 		"dist", "!dist/v0/manifest.json", "dist/v0/manifest.json", "signed/manifest.json", "signed/manifest.json.sigstore.json",
@@ -355,7 +355,7 @@ func readingsJobs(t *testing.T) map[string]wfJob {
 		jobs[j.Name] = j
 		order = append(order, j.Name)
 	}
-	if !slices.Equal(order, []string{"build", "sign", "deploy", "alert", "approvals", "approvals-issue"}) {
+	if !slices.Equal(order, []string{"build", "sign", "deploy", "alert", "approvals", "approvals-issue", "accounts"}) {
 		t.Fatalf("the jobs are %q", order)
 	}
 	return jobs
@@ -412,7 +412,7 @@ func TestWorkflowPermissions(t *testing.T) {
 			t.Errorf("%s's permissions are %v", name, got)
 		}
 	}
-	for _, name := range []string{"build", "deploy", "approvals"} {
+	for _, name := range []string{"build", "deploy", "approvals", "accounts"} {
 		if got := jobs[name].Permissions; got != nil {
 			t.Errorf("%s sets permissions %v: it has the workflow's", name, got)
 		}
@@ -497,7 +497,8 @@ func TestWorkflowDeploysWhatWasSigned(t *testing.T) {
 	build, deploy := jobs["build"], jobs["deploy"]
 	names := stepNames(build)
 	want := []string{"Manifest", "Hand the manifest to the signing job", "Hand the deploy directory to the deploy job"}
-	if got := names[max(0, len(names)-3):]; !slices.Equal(got, want) {
+	// After them only the hand-off to the accounts job, which touches nothing (TestWorkflowAccountsJob).
+	if got := names[max(0, len(names)-4):]; !slices.Equal(got, append(slices.Clone(want), "Hand the GitHub accounts to the accounts job")) {
 		t.Errorf("the build ends with %q", got)
 	}
 	for _, name := range want {
@@ -657,6 +658,8 @@ func TestWorkflowArtifactsPairUp(t *testing.T) {
 			[]string{"dist", "!dist/v0/manifest.json"}, false},
 		{"sign", "Hand the signed pair to the deploy job", "deploy", "Get the signed manifest", "signed", "signed",
 			[]string{"signed/manifest.json", "signed/manifest.json.sigstore.json"}, true},
+		{"build", "Hand the GitHub accounts to the accounts job", "accounts", "Get the GitHub accounts", "github-accounts", "data",
+			[]string{"data/github-accounts.json"}, true},
 	}
 	for _, h := range hands {
 		up, down := stepNamed(t, jobs[h.from], h.upload), stepNamed(t, jobs[h.to], h.download)
@@ -825,6 +828,49 @@ func TestWorkflowAlertScript(t *testing.T) {
 				t.Errorf("%s: gh was given %q:\n%s", c.name, n, calls)
 			}
 		}
+	}
+}
+
+// GitHub's answers are for a reviewer: no job waits for them, the hand-off that feeds them comes after
+// everything the publication needs and may fail, and the job holds no secret. What it shows and keeps
+// is this run's: nothing is uploaded unless the command succeeded.
+func TestWorkflowAccountsJob(t *testing.T) {
+	jobs := readingsJobs(t)
+	job := jobs["accounts"]
+	if job.Needs.Value != "build" || !requires(job.If, "needs.build.outputs.skip != 'true'") {
+		t.Errorf("accounts runs when %q after %q", job.If, job.Needs.Value)
+	}
+	for name, j := range jobs {
+		needs := []string{j.Needs.Value}
+		if j.Needs.Kind == yaml.SequenceNode {
+			_ = j.Needs.Decode(&needs)
+		}
+		if slices.Contains(needs, "accounts") {
+			t.Errorf("%s waits for GitHub", name)
+		}
+	}
+	build := jobs["build"].Steps
+	if last := build[len(build)-1]; last.Name != "Hand the GitHub accounts to the accounts job" || !last.ContinueOnError || last.TimeoutMinutes == 0 || last.TimeoutMinutes > 5 {
+		t.Errorf("the build job ends with %+v", last)
+	}
+	for _, s := range build {
+		if strings.Contains(s.Run, "mcporigin accounts") {
+			t.Errorf("the build job asks GitHub in %q", s.Name)
+		}
+	}
+	if strings.Contains(fmt.Sprint(job.Env, job.Steps), "secrets.") {
+		t.Error("accounts has a secret")
+	}
+	for _, s := range job.Steps {
+		if strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["persist-credentials"] != "false" {
+			t.Errorf("checkout %q leaves its token", s.Name)
+		}
+		if strings.HasPrefix(s.Uses, "actions/upload-artifact@") && s.If != "steps.ask.outcome == 'success'" {
+			t.Errorf("the candidates are uploaded when %q", s.If)
+		}
+	}
+	if ask := stepNamed(t, job, "Ask GitHub about accounts"); time.Duration(ask.TimeoutMinutes)*time.Minute < githubBudget+20*time.Second || !ask.ContinueOnError {
+		t.Errorf("%+v", ask)
 	}
 }
 

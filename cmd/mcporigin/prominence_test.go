@@ -44,7 +44,7 @@ func TestLoadShortlistFallsBack(t *testing.T) {
 			}
 		}
 		var w bytes.Buffer
-		sl, _ := loadShortlist(p, nil, &overlay.Overlay{}, nil, now, &w)
+		sl, _, _ := loadShortlist(p, nil, &overlay.Overlay{}, nil, now, &w)
 		if (sl == nil) != (c.warn != "") || !strings.Contains(w.String(), c.warn) {
 			t.Errorf("%s: shortlist %v, warning %q", name, sl != nil, w.String())
 		}
@@ -85,7 +85,7 @@ func TestLoadShortlistDepth(t *testing.T) {
 	for d := range deeper.Ranks {
 		servers = append(servers, server(d))
 	}
-	sl, cands := loadShortlist(p, servers, ov, nil, now, &w)
+	sl, cands, _ := loadShortlist(p, servers, ov, nil, now, &w)
 	if sl == nil {
 		t.Fatalf("no shortlist: %s", w.String())
 	}
@@ -109,7 +109,7 @@ func TestLoadShortlistDepth(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Reset()
-	_, cands = loadShortlist(p, servers, ov, nil, now, &w)
+	_, cands, _ = loadShortlist(p, servers, ov, nil, now, &w)
 	if cands == nil || cands.Prominence.Top != 10000 || !strings.Contains(w.String(), "only to 10000") {
 		t.Errorf("candidates %+v, warning %q", cands, w.String())
 	}
@@ -157,7 +157,7 @@ func TestLoadShortlistWarningHoldsNoRanks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w bytes.Buffer
-	sl, _ := loadShortlist(p, nil, &overlay.Overlay{}, nil, time.Now(), &w)
+	sl, _, _ := loadShortlist(p, nil, &overlay.Overlay{}, nil, time.Now(), &w)
 	if sl != nil || !strings.Contains(w.String(), "warning") || strings.Contains(w.String(), "54321") || strings.Contains(w.String(), "secret") {
 		t.Errorf("shortlist %v, warning %q", sl != nil, w.String())
 	}
