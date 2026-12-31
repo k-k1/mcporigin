@@ -217,6 +217,10 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		{"com.typeform/typeform", "https://api.typeform.com/mcp", "https://api.typeform.com", "typeform"},
 		{"com.typeform/typeform", "https://api.eu.typeform.com/mcp", "https://api.typeform.com", "typeform"},
 		{"com.typeform/typeform", "https://api.typeform.eu/mcp", "https://api.typeform.eu", "typeform"},
+		{"io.github.ipinfo/mcp", "https://mcp.ipinfo.io/", "https://ipinfo.io", "ipinfo"},
+		{"io.github.getsentry/sentry-mcp", "https://mcp.sentry.dev/mcp", "https://mcp.sentry.dev", "sentry"},
+		{"io.github.zoom/zoom-meetings", "https://mcp.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-eu.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 	} {
 		rd := &reading.Reading{Status: 200}
 		if c.issuer != "" {
@@ -242,6 +246,9 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"form.typeform.com",
 		"yourcompany.jotform.com",
 		"form.jotform.com",
+		"yourcompany.zoom.us",
+		"yourcompany.sentry.io",
+		"o1.ingest.sentry.io",
 	} {
 		if got := Registrable(ov, host); got != host {
 			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
