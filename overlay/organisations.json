@@ -1093,7 +1093,10 @@
       "id": "sentry-organisations",
       "name": "Sentry organisations",
       "domains": [
-        "sentry.io"
+        "sentry.io",
+        "ingest.sentry.io",
+        "ingest.de.sentry.io",
+        "ingest.us.sentry.io"
       ],
       "own": [
         "de.sentry.io",
@@ -1103,7 +1106,7 @@
       "evidence": [
         {
           "date": "2027-01-01",
-          "note": "An organisation gets names of its own: events go to o<number>.ingest.sentry.io.",
+          "note": "An organisation gets names of its own: events go to o<number>.ingest.sentry.io, o<number>.<location>.ingest.sentry.io and o<number>.ingest.de.sentry.io (ingest.us.sentry.io is the same for the US region).",
           "url": "https://docs.sentry.io/security-legal-pii/security/ip-ranges/"
         },
         {

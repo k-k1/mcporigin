@@ -249,6 +249,8 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"yourcompany.zoom.us",
 		"yourcompany.sentry.io",
 		"o1.ingest.sentry.io",
+		"o1.ingest.de.sentry.io",
+		"o1.ingest.us.sentry.io",
 	} {
 		if got := Registrable(ov, host); got != host {
 			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
