@@ -207,6 +207,20 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://miro.com/app/board/uXjVexample=/":                    false,
 		"https://miro.com/app/live-embed/uXjVexample=/":               false,
 		"https://miro.com/app/dashboard/":                             true,
+		"https://miro.com/app/embed/uXjVexample=/":                    false,
+		"https://miro.com/templates/profile/someone/":                 false,
+		"https://miro.com/templates/profile/miro/":                    true,
+		"https://miro.com/templates/":                                 true,
+		"https://disney.miro.com/":                                    false,
+		"https://help.miro.com/hc/":                                   true,
+		"https://buildkite.com/bazel/bazel-watcher":                   false,
+		"https://buildkite.com/docs/apis/mcp-server":                  true,
+		"https://buildkite.com/buildkite":                             true,
+		"https://buildkite.com/":                                      true,
+		"https://packages.buildkite.com/example-org/registry/":        false,
+		"https://api.mapbox.com/styles/v1/someone/abc.html":           false,
+		"https://api.mapbox.com/styles/v1/mapbox/streets-v12.html":    true,
+		"https://docs.mapbox.com/":                                    true,
 	} {
 		C := Judge(registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: website},
 			registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
@@ -276,6 +290,7 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"yourcompany.jotform.com",
 		"form.jotform.com",
 		"yourcompany.zoom.us",
+		"disney.miro.com",
 		"yourcompany.sentry.io",
 		"o1.ingest.sentry.io",
 		"o1.ingest.de.sentry.io",
@@ -295,6 +310,7 @@ func TestRepositoryCustomerIssuers(t *testing.T) {
 	for _, c := range []struct{ name, host, issuer string }{
 		{"io.github.zoom/x", "acme.zoom.us", "https://other.zoom.us"},
 		{"io.github.zoom/x", "acme.zoom.us", "https://zoom.us"},
+		{"io.github.miroapp/x", "acme.miro.com", "https://miro.com"},
 		{"io.github.zoom/x", "x.mcp-eu.zoom.us", "https://zoom.us"},
 		{"io.github.getsentry/x", "x.docs.sentry.io", "https://sentry.io"},
 		{"io.github.getsentry/x", "acme.sentry.io", "https://other.sentry.io"},
@@ -313,14 +329,17 @@ func TestRepositoryCustomerIssuers(t *testing.T) {
 func TestRepositoryMapboxBrand(t *testing.T) {
 	ov := loadOverlay(t)
 	for _, c := range []struct {
-		name, url string
-		l, c      string
+		name, title, url string
+		l, c             string
 	}{
-		{"io.github.opslane/macbox-chat", "https://api.macbox.ai/mcp", Pass, Pass},
-		{"io.github.pipeworx-io/mapbox", "https://gateway.pipeworx.io/mapbox/mcp", Pass, Fail},
-		{"com.mapbox-login/x", "https://mapbox-login.com/mcp", Fail, Pass},
+		{"io.github.opslane/macbox-chat", "", "https://api.macbox.ai/mcp", Pass, Pass},
+		{"io.github.pipeworx-io/mapbox", "", "https://gateway.pipeworx.io/mapbox/mcp", Pass, Fail},
+		{"com.mapbox-login/x", "", "https://mapbox-login.com/mcp", Fail, Pass},
+		// What a commonWord gives up: the term in the title alone, and joined to another word.
+		{"com.example/maps", "Mapbox Maps", "https://example.com/mcp", Pass, Pass},
+		{"com.mapboxlogin/x", "", "https://mapboxlogin.com/mcp", Pass, Pass},
 	} {
-		f := Judge(registry.Entry{Name: c.name, Status: "active"},
+		f := Judge(registry.Entry{Name: c.name, Title: c.title, Status: "active"},
 			registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil, nil).Facts
 		if f.L.Result != c.l || f.C.Result != c.c {
 			t.Errorf("%s: L %+v, C %+v; want L %s, C %s", c.url, f.L, f.C, c.l, c.c)

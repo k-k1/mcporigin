@@ -18,7 +18,7 @@
       "evidence": [
         {
           "date": "2027-01-02",
-          "note": "Registry io.github.algolia/algolia-productivity at https://mcp.algolia.com/mcp; the publication of 2027-01-01 shows its PRM naming https://dashboard.algolia.com. io.github.algolia/algolia-docsearch at https://docsearch-mcp.algolia.com/mcp uses no OAuth; no page of Algolia's naming that URL was found, and it is on the same domain."
+          "note": "Registry io.github.algolia/algolia-productivity at https://mcp.algolia.com/mcp; the publication of 2027-01-01 shows its PRM naming https://dashboard.algolia.com."
         },
         {
           "date": "2027-01-02",
@@ -29,6 +29,11 @@
           "date": "2027-01-02",
           "note": "The GitHub organisation algolia is verified: its page says it controls algolia.com and www.algolia.com.",
           "url": "https://github.com/algolia"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.algolia/algolia-docsearch at https://docsearch-mcp.algolia.com/mcp uses no OAuth. Algolia's DocSearch MCP overview links to that Registry entry by name; its installation page gives another address of the service, https://mcp.algolia.com/1/docsearch/mcp.",
+          "url": "https://docsearch.algolia.com/docs/mcp/overview/"
         }
       ]
     },
@@ -117,6 +122,27 @@
           "term": "Buildkite"
         }
       ],
+      "userContent": [
+        {
+          "host": "buildkite.com",
+          "own": [
+            "about",
+            "buildkite",
+            "docs",
+            "home",
+            "login",
+            "organizations",
+            "platform",
+            "pricing",
+            "resources",
+            "signup",
+            "solutions"
+          ]
+        },
+        {
+          "host": "packages.buildkite.com"
+        }
+      ],
       "evidence": [
         {
           "date": "2027-01-02",
@@ -131,6 +157,16 @@
           "date": "2027-01-02",
           "note": "The GitHub organisation buildkite is verified: its page says it controls buildkite.com.",
           "url": "https://github.com/buildkite"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite.",
+          "url": "https://buildkite.com/bazel/bazel-watcher"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent).",
+          "url": "https://buildkite.com/docs/package-registries/ecosystems/javascript"
         }
       ]
     },
@@ -671,6 +707,15 @@
           "commonWord": true
         }
       ],
+      "userContent": [
+        {
+          "host": "api.mapbox.com",
+          "path": "/styles/v1/",
+          "own": [
+            "mapbox"
+          ]
+        }
+      ],
       "evidence": [
         {
           "date": "2027-01-02",
@@ -693,8 +738,13 @@
         },
         {
           "date": "2027-01-02",
-          "note": "The GitHub organisation mapbox is verified: its page says it controls www.mapbox.com. That proves the one name; the documentation above is what ties the rest of the domain.",
+          "note": "The GitHub organisation mapbox is verified: its page says it controls www.mapbox.com. That proves the one name; the documentation and the two server.json files above tie the three MCP hosts.",
           "url": "https://github.com/mapbox"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Maps at api.mapbox.com/styles/v1/<username>/ are users' (userContent): the Styles API puts the style owner's username there. Mapbox's own styles are under mapbox.",
+          "url": "https://docs.mapbox.com/api/maps/styles/"
         }
       ]
     },
@@ -719,7 +769,18 @@
         },
         {
           "host": "miro.com",
+          "path": "/app/embed/"
+        },
+        {
+          "host": "miro.com",
           "path": "/app/live-embed/"
+        },
+        {
+          "host": "miro.com",
+          "path": "/templates/profile/",
+          "own": [
+            "miro"
+          ]
         }
       ],
       "evidence": [
@@ -744,12 +805,13 @@
         },
         {
           "date": "2027-01-02",
-          "note": "Embedded boards at miro.com/app/live-embed/<board> are users' too (userContent).",
+          "note": "Embedded boards at miro.com/app/live-embed/<board> are users' too (userContent). So are those at the older /app/embed/<board>, which redirects there.",
           "url": "https://developers.miro.com/docs/miro-live-embed-introduction.md"
         },
         {
           "date": "2027-01-02",
-          "note": "disney.miro.com, seen in certificate logs, redirects to that customer's sign-in. No way for a customer to run a server below miro.com was found."
+          "note": "Profiles at miro.com/templates/profile/<name>/ are those of the people who publish templates (userContent); miro is Miro's own.",
+          "url": "https://miro.com/templates/profile/miro/"
         }
       ]
     },
@@ -1558,6 +1620,40 @@
           "date": "2026-12-09",
           "note": "exact: the documentation names https://jojapi.com/mcp/{api-slug} for an API and none below it, so an own listing ends at its slug (one final slash allowed) and a path below it is not own.",
           "url": "https://docs.jojapi.com/consumers/mcp"
+        }
+      ]
+    },
+    {
+      "id": "miro-accounts",
+      "name": "Miro customers' names",
+      "domains": [
+        "miro.com"
+      ],
+      "own": [
+        "academy.miro.com",
+        "community.miro.com",
+        "developers.miro.com",
+        "help.miro.com",
+        "mcp.miro.com",
+        "status.miro.com",
+        "trust.miro.com",
+        "www.miro.com"
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "A customer has a name directly below the domain: disney.miro.com redirects (301) to Disney's own sign-in, sso.myid.disney.com.",
+          "url": "https://disney.miro.com/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own host: mcp.miro.com, named by Miro's documentation on developers.miro.com, which is its own host too.",
+          "url": "https://developers.miro.com/docs/connecting-to-miro-mcp.md"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own hosts: academy, community, help, status and trust, linked from Miro's own pages; www.miro.com redirects (301) to miro.com.",
+          "url": "https://miro.com/"
         }
       ]
     }
