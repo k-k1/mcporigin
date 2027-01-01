@@ -597,12 +597,19 @@ func (o *Overlay) PlatformAccount(host string) bool {
 	if o.Registrable(host) == "" {
 		return false
 	}
-	if p, d := o.SharedPlatform(host); p != nil && !o.keeps(p, d, host) {
+	if o.OnSharedPlatform(host) {
 		return true
 	}
 	// A suffix the list does not have is a single label; a private one is not.
 	suffix, icann := publicsuffix.PublicSuffix(host)
 	return !icann && strings.Contains(suffix, ".")
+}
+
+// OnSharedPlatform reports whether host, in the same form, is on a listed platform that names
+// accounts in the host: within one of its domains, and not a host the organisation there keeps.
+func (o *Overlay) OnSharedPlatform(host string) bool {
+	p, d := o.SharedPlatform(host)
+	return p != nil && !o.keeps(p, d, host)
 }
 
 // HandedOut reports whether host, in the same form, is a customer's name on an organisation's

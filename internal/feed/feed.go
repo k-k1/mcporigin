@@ -148,6 +148,8 @@ type RemoteOrigin struct {
 	WarningBy string   `json:"warningBy,omitempty"`
 	ReadAt    string   `json:"readAt,omitempty"`
 	Reading   *Outcome `json:"reading,omitempty"`
+	// Overlay is for the history's counts (CountOverlay) and is not published.
+	Overlay judge.OverlayMatch `json:"-"`
 }
 
 // RelativeTo is what a first-party tier is relative to: an overlay organisation or a namespace
@@ -242,6 +244,7 @@ func judgeRemote(e registry.Entry, index int, rem registry.Remote, ov *overlay.O
 		Index: index, URL: publicURL, URLUnchanged: publicURL != "" && publicURL == rem.URL,
 		Tier: res.Tier, Auth: res.Auth,
 		Facts: res.Facts, Reasons: res.Reasons, UnconfirmedBy: res.UnconfirmedBy, WarningBy: res.WarningBy, ReadAt: res.ReadAt, Reading: outcome,
+		Overlay: res.Overlay,
 	}
 	if res.Tier == judge.TierFirstParty {
 		if res.Facts.O.Result == judge.Pass {

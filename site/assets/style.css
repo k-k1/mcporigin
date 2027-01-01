@@ -418,6 +418,11 @@ code.nowrap, code .nowrap { white-space: nowrap; }
 .chart-panel .spec-mark { stroke: var(--notice-border); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .chart-panel .series { fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart-panel .dot { fill: var(--link); stroke: var(--card); stroke-width: 2; }
+.bars { list-style: none; margin: 0.5rem 0 0.25rem; padding: 0; display: grid; gap: 0.6rem; }
+.bars li { display: grid; grid-template-columns: 1fr auto; column-gap: 0.75rem; align-items: baseline; font-size: 0.9rem; }
+.bars strong { font-variant-numeric: tabular-nums; }
+.bars svg { grid-column: 1 / -1; width: 100%; height: 0.75rem; margin-top: 0.15rem; }
+.bars rect { fill: var(--link); }
 .chart-data { margin-top: 0.6rem; }
 .chart-data summary { width: fit-content; color: var(--link); cursor: pointer; font-weight: 600; padding-block: 0.4rem; }
 .chart-data .table-wrap { max-height: 24rem; overflow: auto; }

@@ -121,6 +121,7 @@ func runPublish(args []string) error {
 	row := feed.Summarize(info, servers, sl)
 	row.RunID = *runID
 	row.RegistryDNS = dnsCounts
+	row.Overlay = feed.CountOverlay(ov, servers)
 	if err := writeJSON(*rowPath, row); err != nil {
 		return fmt.Errorf("history row: %w", err)
 	}

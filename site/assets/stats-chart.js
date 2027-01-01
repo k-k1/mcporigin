@@ -58,6 +58,23 @@ export function registryDNSRows(published) {
   return [...days.values()];
 }
 
+/** The overlay's lists, in the order of the file. */
+export const OVERLAY_LISTS = ["organisations", "sharedPlatforms", "integrators", "delegatedIdentityProviders"];
+
+/** overlayCounts is the newest row that counts the overlay (SPEC.md, History: `overlay`), or null
+ * when none does. Each list has its entries and remotes, and each of the two its share of the
+ * largest of its kind, in percent, for a bar. share is of all active remotes. */
+export function overlayCounts(rows) {
+  const row = rows.findLast(({ overlay, remotes }) =>
+    overlay && count(overlay.remotes) && count(remotes?.active) && OVERLAY_LISTS.every((k) => count(overlay[k]?.entries) && count(overlay[k]?.remotes)));
+  if (!row) return null;
+  const bars = (kind) => {
+    const max = Math.max(...OVERLAY_LISTS.map((k) => row.overlay[k][kind]));
+    return OVERLAY_LISTS.map((key) => ({ key, value: row.overlay[key][kind], width: percent(row.overlay[key][kind], max) ?? 0 }));
+  };
+  return { at: row.at, spec: row.spec, matched: row.overlay.remotes, active: row.remotes.active, share: percent(row.overlay.remotes, row.remotes.active) ?? 0, entries: bars("entries"), remotes: bars("remotes") };
+}
+
 /** parseHistory returns the rows of one kind (SPEC.md, History: `source`) that have a time, oldest
  * first: the runs' rows unless another is asked for. It throws when the file is not a
  * series. */
@@ -65,7 +82,7 @@ export function parseHistory(data, source = "run") {
   if (data?.historyVersion !== 1 || !Array.isArray(data.rows)) throw new Error("not a history series of version 1");
   return data.rows
     .filter((row) => row?.source === source)
-    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), recovered: row?.recovered === true, servers: row?.servers, remotes: row?.remotes, active: row?.active, registryDNS: row?.registryDNS }))
+    .map((row) => ({ at: row?.generatedAt, time: Date.parse(row?.generatedAt), spec: String(row?.specVersion ?? ""), recovered: row?.recovered === true, servers: row?.servers, remotes: row?.remotes, active: row?.active, registryDNS: row?.registryDNS, overlay: row?.overlay }))
     .filter((r) => !Number.isNaN(r.time))
     .sort((a, b) => a.time - b.time);
 }

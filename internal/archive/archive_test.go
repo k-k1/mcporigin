@@ -297,6 +297,41 @@ func TestRejudgeTwoRuns(t *testing.T) {
 	}
 }
 
+// Every rejudged row counts the overlay it was judged with, the servers kept in memory from the run
+// before included.
+func TestRejudgeCountsTheOverlay(t *testing.T) {
+	raw, public := twoRuns(t)
+	// The fixture's publisher as an organisation, so that O passes for some of its remotes.
+	path := filepath.Join(t.TempDir(), "overlay.json")
+	if err := os.WriteFile(path, []byte(`{"organisations": [{"id": "example", "name": "Example", "domains": ["example.com"],
+		"brands": [{"term": "Example"}], "evidence": [{"date": "2027-01-01", "note": "x"}]}], "delegatedIdentityProviders": []}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := options(t)
+	var err error
+	if o.Overlay, err = overlay.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	for form, s := range map[string]Reader{"raw": raw, "public": public} {
+		series, _, _ := rejudged(t, s, o)
+		for i, b := range series.Rows {
+			var r feed.HistoryRow
+			if err := json.Unmarshal(b, &r); err != nil {
+				t.Fatal(err)
+			}
+			if r.Overlay == nil {
+				t.Fatalf("%s row %d has no overlay counts", form, i)
+			}
+			if got, want := r.Overlay.Organisations.Remotes, r.Active.Facts["O"]["pass"]; got != want || got == 0 {
+				t.Errorf("%s row %d: organisations apply to %d remotes, O passes for %d", form, i, got, want)
+			}
+			if got, want := r.Overlay.Organisations.Entries, len(o.Overlay.Organisations); got != want {
+				t.Errorf("%s row %d: %d entries, want %d", form, i, got, want)
+			}
+		}
+	}
+}
+
 func TestRejudgeKeepsRowsOnlyUnderTheSameRules(t *testing.T) {
 	raw, public := twoRuns(t)
 	o := options(t)

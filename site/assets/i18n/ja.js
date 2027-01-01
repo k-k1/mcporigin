@@ -250,6 +250,11 @@ export default {
     registryDNS: { keyRate: "DNS 鍵の公開率", coverage: "結果が確定したドメインの割合", errors: "DNS 照会エラー", notChecked: "最近の照会なし" },
     noRegistryDNS: "DNS 鍵の観測データは公開準備中です。",
     registry: { servers: "active なサーバー", remotes: "そのリモート", namespace: "逆引き DNS の名前空間", host: "名前空間内のホスト", claim: "外部からのブランド名乗り", lookalike: "そっくりドメイン" },
+    overlay: { organisations: "組織", sharedPlatforms: "共用プラットフォーム", integrators: "インテグレーター", delegatedIdentityProviders: "委任先の ID プロバイダー" },
+    overlayEntries: "リストの登録数",
+    overlayRemotes: "当てはまる active なリモート",
+    overlayShare: (matched, active, share) => `active なリモート ${active} 件のうち、いずれかの登録が当てはまるのは ${matched} 件（${share}%）です。重複は除いています。`,
+    noOverlay: "この件数を含む公開データはまだありません。",
     registration: { cimd: "CIMD のみ", dcr: "DCR のみ", both: "CIMD と DCR", none: "どちらもなし" },
     summary: (n, first, last) =>
       n === 1 ? `公開データはまだ 1 回分です（${first}）。2 回目から線で結びます。` : `公開データ ${n.toLocaleString("en")} 回分（${first} から ${last} まで）。`,

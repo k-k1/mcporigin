@@ -3,7 +3,7 @@
 import { h, formatTime, tierLabel } from "./common.js";
 import { strings } from "./i18n/index.js";
 import { initLanguage } from "./lang.js";
-import { GROUPS, currentRows, drawPanel, nearest, parseHistory, registryDNSCounts, registryDNSRows, registryRows, specChanges, valuesOf } from "./stats-chart.js";
+import { GROUPS, currentRows, drawPanel, nearest, overlayCounts, parseHistory, registryDNSCounts, registryDNSRows, registryRows, specChanges, valuesOf } from "./stats-chart.js";
 
 const T = strings();
 const S = T.stats;
@@ -102,6 +102,33 @@ function table(group, rows, caption) {
       h("table", {}, h("caption", { class: "visually-hidden", text: caption }), h("thead", {}, head), h("tbody", {}, body))));
 }
 
+// bars is one measure of the overlay's lists. The values stand beside the bars, so it needs no axis,
+// no data table and nothing to point at.
+function bars(title, items) {
+  return h("figure", { class: "chart-panel" }, h("figcaption", {}, h("h3", { text: title })),
+    h("ul", { class: "bars" }, items.map(({ key, value, width }) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("aria-hidden", "true");
+      const bar = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      for (const [k, v] of Object.entries({ width: `${width}%`, height: "100%", rx: 3 })) bar.setAttribute(k, String(v));
+      svg.append(bar);
+      return h("li", {}, h("span", { text: S.overlay[key] }), " ", h("strong", { text: count(value) }), svg);
+    })));
+}
+
+function renderOverlay(rows) {
+  const target = document.getElementById("overlay-counts");
+  const c = overlayCounts(rows);
+  if (!c) {
+    target.replaceChildren(h("p", { class: "muted", text: S.noOverlay }));
+    return;
+  }
+  const share = c.share.toLocaleString("en", { maximumFractionDigits: 1 });
+  target.replaceChildren(
+    h("p", {}, S.overlayShare(count(c.matched), count(c.active), share), " ", h("span", { class: "muted", text: S.at(formatTime(c.at), c.spec) })),
+    h("div", { class: "chart-grid" }, bars(S.overlayEntries, c.entries), bars(S.overlayRemotes, c.remotes)));
+}
+
 // extra is the rows of one kind from a series beside the main one, or none: the page stands without
 // them.
 async function extra(path, source) {
@@ -129,6 +156,7 @@ function render(rows, earlier, asPublished, published) {
     const caption = target.closest("section").querySelector("h2").textContent;
     target.replaceChildren(h("div", { class: "chart-grid" }, made.map((p) => p.box)), table(group, of, caption));
   }
+  renderOverlay(rows);
   const resize = () => panels.forEach((p) => p.draw());
   resize();
   let stop;

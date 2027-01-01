@@ -1250,9 +1250,25 @@ domain, and no rank or bucket of a prominence list.
 | `active.facts` | By letter (`N`, `H`, `R`, `O`, `C`, `L`, `S`), the number of each result (`pass`, `fail`, `unknown`, `n/a`). |
 | `active.read`, `active.notRead` | The remotes with a reading in the publication, and without. |
 | `shortlist` | `servers` and `remotes` of `shortlist.json`. Absent when the publication has none, which is not a shortlist of zero. |
+| `overlay` | How much rests on the overlay's lists: for `organisations`, `sharedPlatforms`, `integrators` and `delegatedIdentityProviders`, `entries` (in the list) and `remotes` (that an entry applies to, as below); and `remotes`, those that an entry of any list applies to, each once. |
 
-A `run` row has every field above; only `runId`, `overlayCommit` and `shortlist` can be absent, as
-described. `$defs/history` of the schema is what a series is held to before it is carried on or
+`overlay` counts remotes of `active` servers, as the judgement matched them. An entry applies to a
+remote when:
+
+- `organisations`: O passes.
+- `sharedPlatforms`: the remote is on a listed platform, by its host (within a listed domain) or, for
+  a `pathAccount`, by its namespace, host and path. What the entry keeps as `own` is not.
+- `integrators`: its name is in a listed integrator's namespace or one below it, and not one of the
+  entry's `own`.
+- `delegatedIdentityProviders`: R passes because of a listed provider.
+
+That is not a verdict: the tier can be the same without the entry. The brands of `organisations` are
+also what C and L compare with, and a remote that fails C or L is not counted for it. A row of
+`history.json` from before the field, a recovered row and a backfilled one have no `overlay`, which
+is not zero; a `rejudge` row has it, with the entries of the overlay it was judged with.
+
+A `run` row has every field above; only `runId`, `overlayCommit`, `shortlist` and `overlay` can be
+absent, as described. `$defs/history` of the schema is what a series is held to before it is carried on or
 published; keys it does not name, in any object of a row, are kept as they are.
 A row of a later kind made without readings has `null` (or no field) where it could not compute: in
 `active.tiers`, `unconfirmedBy`, `auth`, `oauth`, `read`, `notRead` and the facts `R` and `O`. `null`
@@ -1766,6 +1782,10 @@ published version with these files and `warningBy`.
 
 Adding `/v0/manifest.json` and its Sigstore bundle (spec `0.24-draft`, which follows `0.23-draft`)
 added two files and changed no existing field, fact or tier, so `schemaVersion` stays 3.
+
+Adding `overlay` to the rows of the history added an optional field of a row and changed no fact, tier
+or rule, so `specVersion`, `schemaVersion` and `historyVersion` stay: a new `specVersion` would be
+marked in every chart as a change of rules.
 
 Splitting the notable list (spec `0.25-draft`) removed `/v0/notable.json` and, from `origin.json`, the
 optional `notable` that sized it; `/v0/notable/<n>.json` and the optional `notableParts` replace them.

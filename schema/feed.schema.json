@@ -1672,6 +1672,14 @@
       }
     },
     "count": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "overlayCount": {
+      "type": "object",
+      "required": ["entries", "remotes"],
+      "properties": {
+        "entries": {"$ref": "#/$defs/count"},
+        "remotes": {"$ref": "#/$defs/count"}
+      }
+    },
     "statusCounts": {
       "type": "object",
       "required": ["active", "deprecated", "deleted", "other"],
@@ -1828,6 +1836,18 @@
         "overlaySha256": {"description": "The overlay's SHA-256, in a backfilled row.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
         "servers": {"$ref": "#/$defs/statusCounts"},
         "remotes": {"$ref": "#/$defs/statusCounts"},
+        "overlay": {
+          "description": "The overlay's lists: their entries, and the remotes of active servers that an entry applies to. The top-level remotes counts each remote once.",
+          "type": "object",
+          "required": ["organisations", "sharedPlatforms", "integrators", "delegatedIdentityProviders", "remotes"],
+          "properties": {
+            "organisations": {"$ref": "#/$defs/overlayCount"},
+            "sharedPlatforms": {"$ref": "#/$defs/overlayCount"},
+            "integrators": {"$ref": "#/$defs/overlayCount"},
+            "delegatedIdentityProviders": {"$ref": "#/$defs/overlayCount"},
+            "remotes": {"$ref": "#/$defs/count"}
+          }
+        },
         "registryDNS": {
           "description": "Counts of distinct eligible namespace domains by their recent DNS observations.",
           "type": "object",

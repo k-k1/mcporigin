@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/k-k1/mcporigin/internal/judge"
+	"github.com/k-k1/mcporigin/internal/overlay"
 	"github.com/k-k1/mcporigin/internal/registrydns"
 	"github.com/k-k1/mcporigin/schema"
 )
@@ -60,6 +61,61 @@ type HistoryRow struct {
 	Shortlist *HistoryShortlist `json:"shortlist,omitempty"`
 	// RegistryDNS is the publisher DNS observations available at publication.
 	RegistryDNS *registrydns.Counts `json:"registryDNS,omitempty"`
+	// Overlay is absent where the judgements themselves are not at hand: in a row counted from
+	// published files, and in the backfill, which has no readings.
+	Overlay *HistoryOverlay `json:"overlay,omitempty"`
+}
+
+// HistoryOverlay is how much of a publication rests on the lists kept by hand (SPEC.md, History):
+// each list's entries, and the remotes of active servers that an entry of it applies to.
+type HistoryOverlay struct {
+	Organisations              OverlayCount `json:"organisations"`
+	SharedPlatforms            OverlayCount `json:"sharedPlatforms"`
+	Integrators                OverlayCount `json:"integrators"`
+	DelegatedIdentityProviders OverlayCount `json:"delegatedIdentityProviders"`
+	// Remotes counts each remote once, however many lists apply to it.
+	Remotes int `json:"remotes"`
+}
+
+type OverlayCount struct {
+	Entries int `json:"entries"`
+	Remotes int `json:"remotes"`
+}
+
+// CountOverlay counts what ov's entries apply to in servers, which Build has to have made with ov:
+// the matches are not in the published form of a server.
+func CountOverlay(ov *overlay.Overlay, servers []Server) *HistoryOverlay {
+	c := &HistoryOverlay{
+		Organisations:              OverlayCount{Entries: len(ov.Organisations)},
+		SharedPlatforms:            OverlayCount{Entries: len(ov.SharedPlatforms)},
+		Integrators:                OverlayCount{Entries: len(ov.Integrators)},
+		DelegatedIdentityProviders: OverlayCount{Entries: len(ov.DelegatedIdentityProviders)},
+	}
+	for _, s := range servers {
+		if s.Meta.Official.Status != "active" {
+			continue
+		}
+		for _, r := range s.Meta.Origin.Remotes {
+			m := r.Overlay
+			for _, l := range []struct {
+				applies bool
+				count   *OverlayCount
+			}{
+				{m.Organisation, &c.Organisations},
+				{m.SharedPlatform, &c.SharedPlatforms},
+				{m.Integrator, &c.Integrators},
+				{m.IdentityProvider, &c.DelegatedIdentityProviders},
+			} {
+				if l.applies {
+					l.count.Remotes++
+				}
+			}
+			if m.Any() {
+				c.Remotes++
+			}
+		}
+	}
+	return c
 }
 
 // HistoryActive counts the remotes of the servers whose Registry status is active. What needs a

@@ -75,6 +75,13 @@
     <p>OAuth を使う active なリモートを、認可サーバーが対応する方式で分けた件数です。CIMD（Client ID Metadata Documents）、DCR（Dynamic Client Registration）、両方、どちらもなし、の 4 つです。「どちらもなし」には有効なメタデータがないものも含みます。</p>
     <div data-chart="registration"></div>
   </section>
+
+  <section aria-labelledby="overlay">
+    <h2 id="overlay">手作業で管理しているリスト</h2>
+    <p>判定のほとんどはルールだけで決まります。ただし、どのドメインが同じ会社のものかなど、ルールでは分からない事実もあります。それを根拠付きで手作業でまとめたファイルが <a href="https://github.com/k-k1/mcporigin/blob/main/overlay/organisations.json">オーバーレイ</a>です。最新の公開データでの各リストの登録数と、当てはまるリモートの件数を示します。</p>
+    <p>登録が当てはまっても、それが判定を決めたとは限りません。登録がなくても分類が同じこともあります。また、組織の登録には件数に表れない役割もあります。ブランド名乗りとそっくりドメインの判定は、組織の名前との比較で行うためです。Public Suffix List と Tranco のランキングも使っていますが、ここで手作業で管理しているものではないため、数えていません。</p>
+    <div id="overlay-counts"></div>
+  </section>
 </main>
 <footer class="site">
   <p>データは<a href="https://registry.modelcontextprotocol.io">公式 MCP Registry</a> から取得し、mcporigin の判定を加えたものです。<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0-1.0</a> で公開しています。mcporigin は独立したプロジェクトで、MCP プロジェクトや Registry とは提携しておらず、承認や支援も受けていません。<a href="https://github.com/k-k1/mcporigin/issues/new/choose">訂正を報告する</a></p>
