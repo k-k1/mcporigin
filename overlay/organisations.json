@@ -166,7 +166,7 @@
         },
         {
           "date": "2027-01-02",
-          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite. So are changelog, which redirects to /resources/changelog/, and sso and oauth, which its documentation names.",
+          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite. changelog redirects (301) to /resources/changelog/.",
           "url": "https://buildkite.com/bazel/bazel-watcher"
         },
         {
@@ -176,8 +176,18 @@
         },
         {
           "date": "2027-01-02",
-          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent). v2 is the registry's own route for container images.",
+          "note": "Buildkite's single sign-on page is buildkite.com/sso.",
+          "url": "https://buildkite.com/docs/platform/sso"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent).",
           "url": "https://buildkite.com/docs/package-registries/ecosystems/javascript"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/v2/ is the registry's own route: the OCI distribution specification fixes the path, and it answers 401 without a token.",
+          "url": "https://specs.opencontainers.org/distribution-spec/"
         }
       ]
     },
