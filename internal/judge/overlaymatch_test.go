@@ -84,4 +84,23 @@ func TestOverlayMatch(t *testing.T) {
 			t.Errorf("%s: Any is %v", name, got.Any())
 		}
 	}
+	// The cases above are the ones their names say: the same flags could come from other results.
+	for name, c := range map[string]struct {
+		server, url, issuer, o, c, match string
+	}{
+		"C fails, O is n/a":              {"com.example/cloudco", "https://mcp.example.com/mcp", "", NA, Fail, ""},
+		"C fails, O passes":              {"com.cloudco/mailco", "https://mcp.cloudco.com/mcp", "", Pass, Fail, ""},
+		"organisation before provider":   {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", "https://mcp.cloudco.dev", Pass, Pass, "organisation"},
+		"same domain before provider":    {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", "https://login.cloudco.com", Pass, Pass, "sameDomain"},
+		"the provider's own, one domain": {"com.loginco/mcp", "https://mcp.loginco.com/mcp", "https://loginco.com", NA, Pass, "sameDomain"},
+	} {
+		rd := open
+		if c.issuer != "" {
+			rd = issuer(c.issuer)
+		}
+		f := Judge(registry.Entry{Name: c.server, Status: "active"}, registry.Remote{Type: "streamable-http", URL: c.url}, ov, rd, nil).Facts
+		if f.O.Result != c.o || f.C.Result != c.c || f.R.Match != c.match {
+			t.Errorf("%s: O %s, C %s, R by %q; want %s, %s, %q", name, f.O.Result, f.C.Result, f.R.Match, c.o, c.c, c.match)
+		}
+	}
 }

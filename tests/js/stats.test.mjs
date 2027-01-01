@@ -251,7 +251,7 @@ test("the overlay's counts come from the newest row that has them", () => {
   // Each measure has its own scale, from zero to its largest.
   assert.deepEqual(c.remotes.map((b) => b.width), [12.5, 50, 100, 25]);
   assert.equal(c.entries[0].width, 100);
-  for (const bad of [{ remotes: 1 }, { ...data.rows[2].overlay, integrators: undefined }, overlay([1, 1, 1, -1], [1, 1, 1, 1], 1), overlay([1, 1, 1, 1], [1, 1, 1, 1], 1001)]) {
+  for (const bad of [{ remotes: 1 }, { ...data.rows[2].overlay, integrators: undefined }, overlay([1, 1, 1, -1], [1, 1, 1, 1], 1), overlay([1, 1, 1, 1], [1001, 0, 0, 0], 1001)]) {
     data.rows[3].overlay = bad;
     assert.equal(overlayCounts(parseHistory(data)).at, data.rows[2].generatedAt);
   }

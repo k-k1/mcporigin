@@ -1259,16 +1259,17 @@ remote when:
 - `sharedPlatforms`: the remote is on a listed platform, by its host (within a listed domain) or, for
   a `pathAccount`, by its namespace, host and path. What the entry keeps as `own` is not, nor is a
   remote whose H is `unknown` for a variable.
-- `integrators`: its name is a listed integrator's, as C decides it (Facts): in the namespace or one
-  below it, and not one of the entry's `own`, which are excepted only in the namespace exactly as
-  listed.
+- `integrators`: its name is in a listed integrator's namespace or one below it, and not one of the
+  entry's `own`, which are excepted only in the namespace exactly as listed. It counts also where C
+  fails for a brand or a website first and does not name the integrator.
 - `delegatedIdentityProviders`: R passes because of a listed provider.
 
 That is not a verdict: the tier can be the same without the entry. The brands and domains of
 `organisations` are also what C and L compare with. Failing either does not count a remote under
 `organisations`, and does not keep out one whose O passes. A row of
 `history.json` from before the field, a recovered row and a backfilled one have no `overlay`, which
-is not zero; a `rejudge` row has it, with the entries of the overlay it was judged with.
+is not zero; a `rejudge` row judged since the field was added has it, with the entries of
+the overlay it was judged with.
 
 A `run` row has every field above; only `runId`, `overlayCommit`, `shortlist` and `overlay` can be
 absent, as described. `$defs/history` of the schema is what a series is held to before it is carried on or
