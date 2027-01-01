@@ -210,6 +210,7 @@ func judgeRun(ctx context.Context, s Reader, form string, e Entry, m *memo, rule
 	}
 	row := feed.Summarize(feed.Info{GeneratedAt: e.GeneratedAt, SpecVersion: rules.SpecVersion}, servers, nil)
 	row.Source, row.RunID = feed.HistorySourceRejudge, e.RunID
+	row.Overlay = feed.CountOverlay(m.overlay, servers)
 	return json.Marshal(row)
 }
 

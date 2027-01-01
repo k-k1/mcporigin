@@ -258,6 +258,11 @@ export default {
     registryDNS: { keyRate: "Domains publishing a key", coverage: "Conclusive lookup coverage", errors: "DNS errors", notChecked: "Awaiting a recent lookup" },
     noRegistryDNS: "DNS key observations have yet to be published.",
     registry: { servers: "Active servers", remotes: "Their remotes", namespace: "Reverse-DNS namespace", host: "Host within the namespace", claim: "Brand claim from outside", lookalike: "Look-alike domain" },
+    overlay: { organisations: "Organisations", sharedPlatforms: "Shared platforms", integrators: "Integrators", delegatedIdentityProviders: "Delegated identity providers" },
+    overlayEntries: "Entries in the list",
+    overlayRemotes: "Active remotes they apply to",
+    overlayShare: (matched, active, share) => `An entry applies to ${matched} of ${active} active remotes (${share}%), each counted once.`,
+    noOverlay: "No publication has these counts yet.",
     registration: { cimd: "CIMD only", dcr: "DCR only", both: "CIMD and DCR", none: "Neither" },
     summary: (n, first, last) =>
       n === 1 ? `1 publication so far, of ${first}. Lines appear from the second one.` : `${n.toLocaleString("en")} publications, from ${first} to ${last}.`,

@@ -119,6 +119,11 @@ func TestRecoveredRowMatchesPublish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Except what no published file says: which entries of the overlay applied.
+	if want.Overlay == nil || got.Overlay != nil {
+		t.Errorf("overlay: publish counted %+v, the files give %+v", want.Overlay, got.Overlay)
+	}
+	want.Overlay = nil
 	want.RunID, want.Recovered = "42", true
 	a, _ := json.Marshal(want)
 	b, _ := json.Marshal(got)

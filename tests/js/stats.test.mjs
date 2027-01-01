@@ -2,7 +2,7 @@
 // `node --test tests/js/*.test.mjs`; no DOM is needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUPS, HEIGHT, currentRows, drawPanel, layout, nearest, parseHistory, registryDNSRows, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
+import { GROUPS, HEIGHT, currentRows, drawPanel, layout, nearest, OVERLAY_LISTS, overlayCounts, parseHistory, registryDNSRows, registryRows, specChanges, tickLabel, valuesOf, xLabels, yScale } from "../../site/assets/stats-chart.js";
 import { CATALOGUES } from "../../site/assets/i18n/index.js";
 
 const DAY = 86400000;
@@ -233,4 +233,39 @@ test("drawPanel draws a short and a long series without a style attribute or a b
       }
     }
   }
+});
+
+const overlay = (entries, remotes, all) => ({ ...Object.fromEntries(OVERLAY_LISTS.map((k, i) => [k, { entries: entries[i], remotes: remotes[i] }])), remotes: all });
+
+test("the overlay's counts come from the newest row that has them", () => {
+  const data = series(4);
+  data.rows.forEach((r) => (r.remotes = { active: 1000 }));
+  assert.equal(overlayCounts(parseHistory(data)), null);
+  data.rows[1].overlay = overlay([1, 1, 1, 1], [1, 1, 1, 1], 4);
+  data.rows[2].overlay = overlay([28, 17, 7, 2], [5, 20, 40, 10], 70);
+  // The last row lacks the field; a damaged one is passed over like it.
+  const c = overlayCounts(parseHistory(data));
+  assert.equal(c.at, data.rows[2].generatedAt);
+  assert.deepEqual([c.matched, c.active, c.share], [70, 1000, 7]);
+  assert.deepEqual(c.entries.map((b) => b.value), [28, 17, 7, 2]);
+  // Each measure has its own scale, from zero to its largest.
+  assert.deepEqual(c.remotes.map((b) => b.width), [12.5, 50, 100, 25]);
+  assert.equal(c.entries[0].width, 100);
+  for (const bad of [{ remotes: 1 }, { ...data.rows[2].overlay, integrators: undefined }, overlay([1, 1, 1, -1], [1, 1, 1, 1], 1), overlay([1, 1, 1, 1], [1001, 0, 0, 0], 1001)]) {
+    data.rows[3].overlay = bad;
+    assert.equal(overlayCounts(parseHistory(data)).at, data.rows[2].generatedAt);
+  }
+});
+
+test("lists that apply to nothing have no bar, not a broken one", () => {
+  const data = series(1);
+  data.rows[0].remotes = { active: 0 };
+  data.rows[0].overlay = overlay([0, 0, 0, 0], [0, 0, 0, 0], 0);
+  const c = overlayCounts(parseHistory(data));
+  assert.equal(c.share, 0);
+  assert.ok([...c.entries, ...c.remotes].every((b) => b.width === 0));
+});
+
+test("every overlay list has a label in both languages", () => {
+  for (const lang of ["en", "ja"]) assert.deepEqual(Object.keys(CATALOGUES[lang].stats.overlay), OVERLAY_LISTS, lang);
 });

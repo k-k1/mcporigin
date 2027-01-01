@@ -172,6 +172,23 @@ type Result struct {
 	WarningBy string `json:"warningBy,omitempty"`
 	Facts     Facts  `json:"facts"`
 	ReadAt    string `json:"readAt,omitempty"`
+	// Overlay is which of the overlay's lists have an entry that applies to the remote. It is
+	// counted in the history and not published for a remote.
+	Overlay OverlayMatch `json:"-"`
+}
+
+// OverlayMatch says, for each list of the overlay, whether an entry of it applies to a remote
+// (SPEC.md, History). It is not a verdict: an entry can apply and leave the tier as it was.
+type OverlayMatch struct {
+	Organisation     bool // O passes
+	SharedPlatform   bool // the host, or the host and path, is an account on a listed platform
+	Integrator       bool // the name is a listed integrator's, not one of its own servers
+	IdentityProvider bool // R passes because of a listed provider
+}
+
+// Any reports whether an entry of any list applies.
+func (m OverlayMatch) Any() bool {
+	return m.Organisation || m.SharedPlatform || m.Integrator || m.IdentityProvider
 }
 
 // Registrable returns the registrable domain of host (SPEC.md, Definitions): its eTLD+1 by the
@@ -434,6 +451,12 @@ func Judge(e registry.Entry, rem registry.Remote, ov *overlay.Overlay, rd *readi
 	}
 	if res.Tier == TierUnconfirmed {
 		res.UnconfirmedBy = unconfirmedBy(f, isGitHub, account, rd != nil, selected)
+	}
+	res.Overlay = OverlayMatch{
+		Organisation:     f.O.Result == Pass,
+		SharedPlatform:   validHost(host) && ov.OnSharedPlatform(host) || pathAccount,
+		Integrator:       ov.Integrator(e.Name) != nil,
+		IdentityProvider: f.R.Result == Pass && f.R.Match == "identityProvider",
 	}
 	return res
 }
