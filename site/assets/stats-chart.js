@@ -62,11 +62,11 @@ export function registryDNSRows(published) {
 export const OVERLAY_LISTS = ["organisations", "sharedPlatforms", "integrators", "delegatedIdentityProviders"];
 
 /** overlayCounts is the newest row that counts the overlay (SPEC.md, History: `overlay`), or null
- * when none does. Each list has its entries and remotes, and each of the two its share of the
+ * when none does. A row that counts more remotes than there are is passed over. Each list has its entries and remotes, and each of the two its share of the
  * largest of its kind, in percent, for a bar. share is of all active remotes. */
 export function overlayCounts(rows) {
   const row = rows.findLast(({ overlay, remotes }) =>
-    overlay && count(overlay.remotes) && count(remotes?.active) && OVERLAY_LISTS.every((k) => count(overlay[k]?.entries) && count(overlay[k]?.remotes)));
+    overlay && count(overlay.remotes) && count(remotes?.active) && overlay.remotes <= remotes.active && OVERLAY_LISTS.every((k) => count(overlay[k]?.entries) && count(overlay[k]?.remotes)));
   if (!row) return null;
   const bars = (kind) => {
     const max = Math.max(...OVERLAY_LISTS.map((k) => row.overlay[k][kind]));

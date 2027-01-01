@@ -12,10 +12,11 @@ import (
 
 const matchOverlay = `{
  "organisations": [
-  {"id":"cloudco","name":"Cloudco","domains":["cloudco.com","cloudco.dev"],"brands":[{"term":"Cloudco"}],"evidence":[{"date":"2027-01-01","note":"x"}]}
+  {"id":"cloudco","name":"Cloudco","domains":["cloudco.com","cloudco.dev"],"brands":[{"term":"Cloudco"}],"evidence":[{"date":"2027-01-01","note":"x"}]},
+  {"id":"mailco","name":"Mailco","domains":["mailco.com"],"brands":[{"term":"Mailco"}],"evidence":[{"date":"2027-01-01","note":"x"}]}
  ],
  "delegatedIdentityProviders": [
-  {"id":"loginco","name":"Loginco","domains":["loginco.com"],"evidence":[{"date":"2027-01-01","note":"x"}]}
+  {"id":"loginco","name":"Loginco","domains":["loginco.com","login.cloudco.com","mcp.cloudco.dev"],"evidence":[{"date":"2027-01-01","note":"x"}]}
  ],
  "sharedPlatforms": [
   {"id":"apps","name":"Apps","domains":["apps.example"],"evidence":[{"date":"2027-01-01","note":"x"}]},
@@ -47,7 +48,7 @@ func TestOverlayMatch(t *testing.T) {
 		"nothing listed":                                  {"com.example/mcp", "https://mcp.example.com/mcp", open, OverlayMatch{}},
 		"an organisation's own server":                    {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", open, OverlayMatch{Organisation: true}},
 		"an organisation's, not read: O is unknown":       {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", nil, OverlayMatch{}},
-		"named for an organisation: C fails, O too":       {"com.example/cloudco", "https://mcp.example.com/mcp", open, OverlayMatch{}},
+		"named for an organisation: C fails, O is n/a":    {"com.example/cloudco", "https://mcp.example.com/mcp", open, OverlayMatch{}},
 		"a platform's customer":                           {"com.example/mcp", "https://x.apps.example/mcp", open, OverlayMatch{SharedPlatform: true}},
 		"a platform's domain itself":                      {"com.example/mcp", "https://apps.example/mcp", open, OverlayMatch{SharedPlatform: true}},
 		"a platform of the PSL only":                      {"com.example/mcp", "https://x.vercel.app/mcp", open, OverlayMatch{}},
@@ -65,6 +66,13 @@ func TestOverlayMatch(t *testing.T) {
 		"a listed provider":                               {"com.example/mcp", "https://mcp.example.com/mcp", issuer("https://t.loginco.com"), OverlayMatch{IdentityProvider: true}},
 		"a provider not listed: R fails":                  {"com.example/mcp", "https://mcp.example.com/mcp", issuer("https://other.example.net"), OverlayMatch{}},
 		"the provider's own server: R passes without it":  {"com.loginco/mcp", "https://mcp.loginco.com/mcp", issuer("https://loginco.com"), OverlayMatch{}},
+		"an organisation's, named for another: C fails":   {"com.cloudco/mailco", "https://mcp.cloudco.com/mcp", open, OverlayMatch{Organisation: true}},
+		"the organisation ties it before the provider":    {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", issuer("https://mcp.cloudco.dev"), OverlayMatch{Organisation: true}},
+		"the domain ties it before the provider":          {"com.cloudco/mcp", "https://mcp.cloudco.com/mcp", issuer("https://login.cloudco.com"), OverlayMatch{Organisation: true}},
+		"own name, below the integrator's namespace":      {"com.wrapco.eu/wrapco", "https://mcp.wrapco.com/mcp", open, OverlayMatch{Integrator: true}},
+		"own name, the namespace in another case":         {"com.Wrapco/wrapco", "https://mcp.wrapco.com/mcp", open, OverlayMatch{Integrator: true}},
+		"a variable in the host":                          {"com.example/mcp", "https://{x}.apps.example/mcp", nil, OverlayMatch{}},
+		"no host":                                         {"com.example/mcp", "https:///mcp", nil, OverlayMatch{}},
 		"two lists": {"com.wrapco/notes", "https://x.apps.example/mcp", issuer("https://t.loginco.com"),
 			OverlayMatch{SharedPlatform: true, Integrator: true, IdentityProvider: true}},
 	} {

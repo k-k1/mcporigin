@@ -51,8 +51,29 @@ func TestOverlayCountsOfABuild(t *testing.T) {
 	if got, want := r.Overlay.Organisations.Remotes, r.Active.Facts["O"][judge.Pass]; got != want || got == 0 {
 		t.Errorf("organisations apply to %d remotes, O passes for %d", got, want)
 	}
-	if _, _, err := NewHistory().Append(r); err != nil {
+	// Rows from before the field stay as they are, beside one that has it.
+	old := series(t, "2026-12-30T00:00:00Z", "2026-12-31T00:00:00Z")
+	next, appended, err := old.Append(r)
+	if err != nil || !appended {
+		t.Fatalf("append: %v %v", appended, err)
+	}
+	enc, err := next.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := ParseHistory(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckExtends(old, read); err != nil {
 		t.Error(err)
+	}
+	var last HistoryRow
+	if err := json.Unmarshal(read.Rows[2], &last); err != nil || last.Overlay == nil || *last.Overlay != *r.Overlay {
+		t.Errorf("the row read back has %+v, want %+v (%v)", last.Overlay, r.Overlay, err)
+	}
+	if strings.Contains(string(read.Rows[1]), "overlay\"") {
+		t.Errorf("an old row got the field: %s", read.Rows[1])
 	}
 	b, err := json.Marshal(servers)
 	if err != nil {

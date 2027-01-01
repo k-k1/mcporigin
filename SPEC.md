@@ -1257,13 +1257,16 @@ remote when:
 
 - `organisations`: O passes.
 - `sharedPlatforms`: the remote is on a listed platform, by its host (within a listed domain) or, for
-  a `pathAccount`, by its namespace, host and path. What the entry keeps as `own` is not.
-- `integrators`: its name is in a listed integrator's namespace or one below it, and not one of the
-  entry's `own`.
+  a `pathAccount`, by its namespace, host and path. What the entry keeps as `own` is not, nor is a
+  remote whose H is `unknown` for a variable.
+- `integrators`: its name is a listed integrator's, as C decides it (Facts): in the namespace or one
+  below it, and not one of the entry's `own`, which are excepted only in the namespace exactly as
+  listed.
 - `delegatedIdentityProviders`: R passes because of a listed provider.
 
-That is not a verdict: the tier can be the same without the entry. The brands of `organisations` are
-also what C and L compare with, and a remote that fails C or L is not counted for it. A row of
+That is not a verdict: the tier can be the same without the entry. The brands and domains of
+`organisations` are also what C and L compare with. Failing either does not count a remote under
+`organisations`, and does not keep out one whose O passes. A row of
 `history.json` from before the field, a recovered row and a backfilled one have no `overlay`, which
 is not zero; a `rejudge` row has it, with the entries of the overlay it was judged with.
 
