@@ -2,6 +2,42 @@
   "$schema": "../schema/overlay.schema.json",
   "organisations": [
     {
+      "id": "algolia",
+      "name": "Algolia",
+      "domains": [
+        "algolia.com"
+      ],
+      "github": [
+        "algolia"
+      ],
+      "brands": [
+        {
+          "term": "Algolia"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.algolia/algolia-productivity at https://mcp.algolia.com/mcp; the publication of 2027-01-01 shows its PRM naming https://dashboard.algolia.com."
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Algolia's documentation names https://mcp.algolia.com/mcp as its Productivity MCP endpoint.",
+          "url": "https://www.algolia.com/doc/guides/model-context-protocol/productivity-mcp"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The GitHub organisation algolia is verified: its page says it controls algolia.com and www.algolia.com.",
+          "url": "https://github.com/algolia"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.algolia/algolia-docsearch at https://docsearch-mcp.algolia.com/mcp uses no OAuth. Algolia's DocSearch MCP overview links to that Registry entry by name; its installation page gives another address of the service, https://mcp.algolia.com/1/docsearch/mcp.",
+          "url": "https://docsearch.algolia.com/docs/mcp/overview/"
+        }
+      ]
+    },
+    {
       "id": "amplitude",
       "name": "Amplitude",
       "domains": [
@@ -69,6 +105,89 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.atlassian/atlassian-mcp-server at https://mcp.atlassian.com/v2/mcp; its PRM names an authorization server on auth.atlassian.com."
+        }
+      ]
+    },
+    {
+      "id": "buildkite",
+      "name": "Buildkite",
+      "domains": [
+        "buildkite.com"
+      ],
+      "github": [
+        "buildkite"
+      ],
+      "brands": [
+        {
+          "term": "Buildkite"
+        }
+      ],
+      "userContent": [
+        {
+          "host": "buildkite.com",
+          "own": [
+            "about",
+            "buildkite",
+            "changelog",
+            "docs",
+            "home",
+            "login",
+            "oauth",
+            "organizations",
+            "platform",
+            "pricing",
+            "resources",
+            "signup",
+            "solutions",
+            "sso"
+          ]
+        },
+        {
+          "host": "packages.buildkite.com",
+          "own": [
+            "v2"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.buildkite/buildkite-mcp-server at https://mcp.buildkite.com/mcp and /mcp/readonly; the publication of 2027-01-01 shows its PRM naming https://mcp.buildkite.com."
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Buildkite's documentation names both URLs as its remote MCP server.",
+          "url": "https://buildkite.com/docs/apis/mcp-server/remote/configuring-ai-tools"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The GitHub organisation buildkite is verified: its page says it controls buildkite.com.",
+          "url": "https://github.com/buildkite"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite. changelog redirects (301) to /resources/changelog/.",
+          "url": "https://buildkite.com/bazel/bazel-watcher"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Buildkite's OAuth endpoints are at buildkite.com/oauth/.",
+          "url": "https://buildkite.com/docs/apis/oauth-device-authorization"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Buildkite's single sign-on page is buildkite.com/sso.",
+          "url": "https://buildkite.com/docs/platform/sso"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent).",
+          "url": "https://buildkite.com/docs/package-registries/ecosystems/javascript"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/v2/ is the registry's own route: the OCI distribution specification fixes the path, and it answers 401 without a token.",
+          "url": "https://specs.opencontainers.org/distribution-spec/"
         }
       ]
     },
@@ -427,6 +546,37 @@
       ]
     },
     {
+      "id": "grafana",
+      "name": "Grafana",
+      "domains": [
+        "grafana.com"
+      ],
+      "github": [
+        "grafana"
+      ],
+      "brands": [
+        {
+          "term": "Grafana"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.grafana/mcp-grafana at https://mcp.grafana.com/mcp; the publication of 2027-01-01 shows its PRM naming https://mcp.grafana.com/mcp."
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Grafana Labs' documentation names https://mcp.grafana.com/mcp as the Grafana Cloud MCP server. Customers' stacks are on grafana.net (<stack>.grafana.net), which is not listed here.",
+          "url": "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The GitHub organisation grafana is verified: its page says it controls grafana.com.",
+          "url": "https://github.com/grafana"
+        }
+      ]
+    },
+    {
       "id": "huggingface",
       "name": "Hugging Face",
       "domains": [
@@ -560,6 +710,134 @@
         {
           "date": "2026-12-05",
           "note": "Registry app.linear/linear at https://mcp.linear.app/mcp; its PRM names https://mcp.linear.app."
+        }
+      ]
+    },
+    {
+      "id": "mapbox",
+      "name": "Mapbox",
+      "domains": [
+        "mapbox.com"
+      ],
+      "github": [
+        "mapbox"
+      ],
+      "brands": [
+        {
+          "term": "Mapbox",
+          "commonWord": true
+        }
+      ],
+      "userContent": [
+        {
+          "host": "api.mapbox.com",
+          "path": "/styles/v1/",
+          "own": [
+            "mapbox"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.mapbox/mcp-server at https://mcp.mapbox.com/mcp and io.github.mapbox/mcp-devkit-server at https://mcp-devkit.mapbox.com/mcp; the publication of 2027-01-01 shows its PRM naming https://mcp.mapbox.com and https://mcp-devkit.mapbox.com. io.github.mapbox/mcp-docs-server at https://mcp-docs.mapbox.com/mcp uses no OAuth."
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Mapbox's documentation names https://mcp.mapbox.com/mcp as its MCP endpoint.",
+          "url": "https://docs.mapbox.com/location-ai/mcp-servers/mcp-server/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The server.json in Mapbox's own repository names https://mcp-docs.mapbox.com/mcp.",
+          "url": "https://github.com/mapbox/mcp-docs-server"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The server.json in Mapbox's own repository names https://mcp-devkit.mapbox.com/mcp.",
+          "url": "https://github.com/mapbox/mcp-devkit-server"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The GitHub organisation mapbox is verified: its page says it controls www.mapbox.com. That proves the one name; the documentation and the two server.json files above tie the three MCP hosts.",
+          "url": "https://github.com/mapbox"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Maps at api.mapbox.com/styles/v1/<username>/ are users' (userContent): the Styles API puts the style owner's username there. Mapbox's own styles are under mapbox.",
+          "url": "https://docs.mapbox.com/api/maps/styles/"
+        }
+      ]
+    },
+    {
+      "id": "miro",
+      "name": "Miro",
+      "domains": [
+        "miro.com"
+      ],
+      "github": [
+        "miroapp"
+      ],
+      "brands": [
+        {
+          "term": "Miro"
+        }
+      ],
+      "userContent": [
+        {
+          "host": "miro.com",
+          "path": "/app/board/"
+        },
+        {
+          "host": "miro.com",
+          "path": "/app/embed/"
+        },
+        {
+          "host": "miro.com",
+          "path": "/app/live-embed/"
+        },
+        {
+          "host": "miro.com",
+          "path": "/templates/profile/",
+          "own": [
+            "miro"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "Registry io.github.miroapp/mcp-server at https://mcp.miro.com/; the publication of 2027-01-01 shows its PRM naming https://mcp.miro.com/."
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Miro's documentation names https://mcp.miro.com/ as its MCP endpoint.",
+          "url": "https://developers.miro.com/docs/connecting-to-miro-mcp.md"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "The GitHub organisation miroapp is verified: its page says it controls miro.com.",
+          "url": "https://github.com/miroapp"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Boards at miro.com/app/board/<board> are users' (userContent): Miro's own README gives one as the user's.",
+          "url": "https://github.com/miroapp/miro-ai"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Embedded boards at miro.com/app/live-embed/<board> are users' too (userContent).",
+          "url": "https://developers.miro.com/docs/miro-live-embed-introduction.md"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "So are those at the older miro.com/app/embed/<board>: one on Miro's blog redirects (307) to the same board under /app/live-embed/.",
+          "url": "https://miro.com/blog/how-expert-facilitators-run-great-online-meetings/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Profiles at miro.com/templates/profile/<name>/ are those of the people who publish templates (userContent); miro is Miro's own.",
+          "url": "https://miro.com/templates/profile/miro/"
         }
       ]
     },
@@ -1368,6 +1646,46 @@
           "date": "2026-12-09",
           "note": "exact: the documentation names https://jojapi.com/mcp/{api-slug} for an API and none below it, so an own listing ends at its slug (one final slash allowed) and a path below it is not own.",
           "url": "https://docs.jojapi.com/consumers/mcp"
+        }
+      ]
+    },
+    {
+      "id": "miro-accounts",
+      "name": "Miro customers' names",
+      "domains": [
+        "miro.com"
+      ],
+      "own": [
+        "academy.miro.com",
+        "api.miro.com",
+        "community.miro.com",
+        "developers.miro.com",
+        "help.miro.com",
+        "mcp.miro.com",
+        "status.miro.com",
+        "trust.miro.com",
+        "www.miro.com"
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-02",
+          "note": "A customer has a name directly below the domain: disney.miro.com redirects (301) to Disney's own sign-in, sso.myid.disney.com.",
+          "url": "https://disney.miro.com/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own host: mcp.miro.com, named by Miro's documentation on developers.miro.com, which is its own host too.",
+          "url": "https://developers.miro.com/docs/connecting-to-miro-mcp.md"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own hosts: academy, community, help, status and trust, linked from Miro's own pages; www.miro.com redirects (301) to miro.com.",
+          "url": "https://miro.com/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own host: api.miro.com, Miro's REST API and its token endpoint.",
+          "url": "https://developers.miro.com/reference/exchange-authorization-code-with-access-token"
         }
       ]
     }
