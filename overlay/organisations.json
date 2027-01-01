@@ -467,6 +467,32 @@
       ]
     },
     {
+      "id": "ipinfo",
+      "name": "IPinfo",
+      "domains": [
+        "ipinfo.io"
+      ],
+      "github": [
+        "ipinfo"
+      ],
+      "brands": [
+        {
+          "term": "IPinfo"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-01",
+          "note": "Registry io.github.ipinfo/mcp at https://mcp.ipinfo.io/; the publication of 2026-12-31 shows its PRM naming https://ipinfo.io."
+        },
+        {
+          "date": "2027-01-01",
+          "note": "The GitHub organisation ipinfo is verified for its domain (GitHub API is_verified; its website is https://ipinfo.io). Reported in #153.",
+          "url": "https://github.com/ipinfo"
+        }
+      ]
+    },
+    {
       "id": "jotform",
       "name": "Jotform",
       "domains": [
@@ -684,6 +710,62 @@
       ]
     },
     {
+      "id": "sentry",
+      "name": "Sentry",
+      "domains": [
+        "sentry.dev",
+        "sentry.io"
+      ],
+      "github": [
+        "getsentry"
+      ],
+      "brands": [
+        {
+          "term": "Sentry",
+          "commonWord": true
+        }
+      ],
+      "userContent": [
+        {
+          "host": "sentry.io",
+          "path": "/organizations/",
+          "own": [
+            "new"
+          ]
+        },
+        {
+          "host": "sentry.io",
+          "path": "/share/"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-01",
+          "note": "Registry io.github.getsentry/sentry-mcp at https://mcp.sentry.dev/mcp; the publication of 2026-12-31 shows its PRM naming https://mcp.sentry.dev."
+        },
+        {
+          "date": "2027-01-01",
+          "note": "What ties sentry.dev to sentry.io: the MCP page of Sentry's documentation redirects (301) to https://mcp.sentry.dev/.",
+          "url": "https://docs.sentry.io/product/sentry-mcp/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Sentry's own source names https://mcp.sentry.dev/mcp as its MCP endpoint (MCP_CONFIG).",
+          "url": "https://github.com/getsentry/sentry/blob/master/src/sentry/web/api.py"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "The GitHub organisation getsentry is verified for its domain (GitHub API is_verified; its website is https://sentry.io). Reported in #153.",
+          "url": "https://github.com/getsentry"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Pages at sentry.io/organizations/<organisation>/ and sentry.io/share/ are customers' (userContent): Sentry's own routes. /organizations/new/ creates one.",
+          "url": "https://github.com/getsentry/sentry/blob/master/src/sentry/web/urls.py"
+        }
+      ]
+    },
+    {
       "id": "stripe",
       "name": "Stripe",
       "domains": [
@@ -746,6 +828,53 @@
         {
           "date": "2026-12-05",
           "note": "Registry com.vercel/vercel-mcp at https://mcp.vercel.com; its PRM names https://vercel.com. vercel.app is deliberately absent: it is a public suffix whose subdomains belong to Vercel's customers."
+        }
+      ]
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "domains": [
+        "zoom.us"
+      ],
+      "github": [
+        "zoom"
+      ],
+      "brands": [
+        {
+          "term": "Zoom",
+          "commonWord": true
+        }
+      ],
+      "userContent": [
+        {
+          "host": "zoom.us",
+          "path": "/j/"
+        },
+        {
+          "host": "zoom.us",
+          "path": "/rec/share/"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-01",
+          "note": "Registry io.github.zoom/zoom-meetings and 13 more at https://mcp.zoom.us/mcp/...; the publication of 2026-12-31 shows their PRM naming https://zoom.us."
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Zoom's developer documentation names https://mcp.zoom.us/mcp/zoom/streamable.",
+          "url": "https://developers.zoom.us/docs/mcp/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "The GitHub organisation zoom is verified for developers.zoom.us, a name of the domain (GitHub API is_verified; its website is https://developers.zoom.us). Reported in #153.",
+          "url": "https://github.com/zoom"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Customers' pages (userContent), both in the meeting API: zoom.us/j/<number> is a meeting's join_url, zoom.us/rec/share/<id> a recording's share_url.",
+          "url": "https://developers.zoom.us/docs/api/meetings/"
         }
       ]
     }
@@ -999,6 +1128,45 @@
       ]
     },
     {
+      "id": "sentry-organisations",
+      "name": "Sentry organisations",
+      "domains": [
+        "sentry.io",
+        "ingest.sentry.io",
+        "ingest.de.sentry.io",
+        "ingest.us.sentry.io",
+        "de.ingest.sentry.io",
+        "us.ingest.sentry.io"
+      ],
+      "own": [
+        "de.sentry.io",
+        "docs.sentry.io",
+        "us.sentry.io"
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-01",
+          "note": "An organisation has a name directly below the domain: the documentation's example is example-org.sentry.io. Measured too: a name nobody has included redirects to its own /auth/login/.",
+          "url": "https://docs.sentry.io/platforms/dotnet/guides/google-cloud-functions/configuration/msbuild/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Its events go to a name below .ingest.sentry.io, .ingest.de.sentry.io or .ingest.us.sentry.io.",
+          "url": "https://sentry.io/changelog/ingestion-ip-addresses-are-changing/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "The documentation also writes o<number>.<location>.ingest.sentry.io. No such name in use was found; de and us are listed in case.",
+          "url": "https://docs.sentry.io/security-legal-pii/security/ip-ranges/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Own hosts: us.sentry.io and de.sentry.io, the API's regional domains, and docs.sentry.io, the documentation that names them.",
+          "url": "https://docs.sentry.io/api/"
+        }
+      ]
+    },
+    {
       "id": "sslip-io",
       "name": "sslip.io",
       "domains": [
@@ -1085,6 +1253,42 @@
           "date": "2026-12-09",
           "note": "Own account: yomitasu-jp is the service's own site, which Yomitasu's site lists among the registered sites as the service's own description (usage, prices, FAQ, terms). The operating company's other sites (seo-contencial-co-jp) and the developer's (tsuyoshikashiwazaki-jp) are listed like any customer's, so they are not own.",
           "url": "https://www.yomitasu.jp/sites/yomitasu-jp/"
+        }
+      ]
+    },
+    {
+      "id": "zoom-accounts",
+      "name": "Zoom accounts (Vanity URLs)",
+      "domains": [
+        "zoom.us"
+      ],
+      "own": [
+        "developers.zoom.us",
+        "mcp-au.zoom.us",
+        "mcp-ca.zoom.us",
+        "mcp-eu.zoom.us",
+        "mcp-in.zoom.us",
+        "mcp-sa.zoom.us",
+        "mcp-sg.zoom.us",
+        "mcp-us.zoom.us",
+        "mcp.zoom.us",
+        "www.zoom.us"
+      ],
+      "evidence": [
+        {
+          "date": "2027-01-01",
+          "note": "A customer can have a name directly below the domain, such as yourcompany.zoom.us.",
+          "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0061540"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Own hosts: mcp.zoom.us, the regional gateways mcp-<region>.zoom.us and developers.zoom.us, the documentation that names them.",
+          "url": "https://developers.zoom.us/docs/mcp/"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "Own host: www.zoom.us, where Zoom's support pages send users to pair a device (/pair).",
+          "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0059979"
         }
       ]
     },

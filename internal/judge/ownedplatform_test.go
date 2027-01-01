@@ -192,6 +192,18 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://www.jotform.com/form-templates/":                     true,
 		"https://www.jotform.com/developers/mcp/":                     true,
 		"https://yourcompany.jotform.com/":                            false,
+		"https://zoom.us/j/55544443210":                               false,
+		"https://zoom.us/rec/share/abc":                               false,
+		"https://zoom.us/recording":                                   true,
+		"https://www.zoom.us/pair":                                    true,
+		"https://zoom.us/":                                            true,
+		"https://developers.zoom.us/docs/mcp/":                        true,
+		"https://yourcompany.zoom.us/":                                false,
+		"https://sentry.io/organizations/example-org/projects/x/":     false,
+		"https://sentry.io/share/issue/0123456789abcdef/":             false,
+		"https://sentry.io/organizations/new/":                        true,
+		"https://sentry.io/welcome/":                                  true,
+		"https://example-org.sentry.io/projects/x/":                   false,
 	} {
 		C := Judge(registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: website},
 			registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
@@ -217,6 +229,16 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		{"com.typeform/typeform", "https://api.typeform.com/mcp", "https://api.typeform.com", "typeform"},
 		{"com.typeform/typeform", "https://api.eu.typeform.com/mcp", "https://api.typeform.com", "typeform"},
 		{"com.typeform/typeform", "https://api.typeform.eu/mcp", "https://api.typeform.eu", "typeform"},
+		{"io.github.ipinfo/mcp", "https://mcp.ipinfo.io/", "https://ipinfo.io", "ipinfo"},
+		{"io.github.getsentry/sentry-mcp", "https://mcp.sentry.dev/mcp", "https://mcp.sentry.dev", "sentry"},
+		{"io.github.zoom/zoom-meetings", "https://mcp.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-au.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-ca.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-eu.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-in.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-sa.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-sg.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.zoom/zoom-meetings", "https://mcp-us.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 	} {
 		rd := &reading.Reading{Status: 200}
 		if c.issuer != "" {
@@ -242,9 +264,35 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		"form.typeform.com",
 		"yourcompany.jotform.com",
 		"form.jotform.com",
+		"yourcompany.zoom.us",
+		"yourcompany.sentry.io",
+		"o1.ingest.sentry.io",
+		"o1.ingest.de.sentry.io",
+		"o1.ingest.us.sentry.io",
+		"o1.us.ingest.sentry.io",
+		"o1.de.ingest.sentry.io",
 	} {
 		if got := Registrable(ov, host); got != host {
 			t.Errorf("Registrable(%q) = %q, want the host itself", host, got)
+		}
+	}
+}
+
+// One customer's issuer does not vouch for another customer's host, nor the vendor's for either.
+func TestRepositoryCustomerIssuers(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct{ name, host, issuer string }{
+		{"io.github.zoom/x", "acme.zoom.us", "https://other.zoom.us"},
+		{"io.github.zoom/x", "acme.zoom.us", "https://zoom.us"},
+		{"io.github.zoom/x", "x.mcp-eu.zoom.us", "https://zoom.us"},
+		{"io.github.getsentry/x", "x.docs.sentry.io", "https://sentry.io"},
+		{"io.github.getsentry/x", "acme.sentry.io", "https://other.sentry.io"},
+		{"io.github.getsentry/x", "o1.ingest.sentry.io", "https://o2.ingest.sentry.io"},
+	} {
+		got := Judge(registry.Entry{Name: c.name, Status: "active"},
+			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, oauth(c.issuer), nil)
+		if got.Facts.R.Result != Fail || got.Facts.O.Result != Fail || got.Tier == TierFirstParty {
+			t.Errorf("%s with %s: R %+v, O %+v, tier %s", c.host, c.issuer, got.Facts.R, got.Facts.O, got.Tier)
 		}
 	}
 }
