@@ -128,19 +128,25 @@
           "own": [
             "about",
             "buildkite",
+            "changelog",
             "docs",
             "home",
             "login",
+            "oauth",
             "organizations",
             "platform",
             "pricing",
             "resources",
             "signup",
-            "solutions"
+            "solutions",
+            "sso"
           ]
         },
         {
-          "host": "packages.buildkite.com"
+          "host": "packages.buildkite.com",
+          "own": [
+            "v2"
+          ]
         }
       ],
       "evidence": [
@@ -160,12 +166,17 @@
         },
         {
           "date": "2027-01-02",
-          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite.",
+          "note": "Pages at buildkite.com/<organisation>/ are customers' (userContent): public pipelines, such as Bazel's. The first segments under own are Buildkite's pages linked from its home page, organizations (its settings route) and its own organisation, buildkite. So are changelog, which redirects to /resources/changelog/, and sso and oauth, which its documentation names.",
           "url": "https://buildkite.com/bazel/bazel-watcher"
         },
         {
           "date": "2027-01-02",
-          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent).",
+          "note": "Buildkite's OAuth endpoints are at buildkite.com/oauth/.",
+          "url": "https://buildkite.com/docs/apis/oauth-device-authorization"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "packages.buildkite.com/<organisation>/<registry>/ holds customers' package registries (userContent). v2 is the registry's own route for container images.",
           "url": "https://buildkite.com/docs/package-registries/ecosystems/javascript"
         }
       ]
@@ -805,8 +816,13 @@
         },
         {
           "date": "2027-01-02",
-          "note": "Embedded boards at miro.com/app/live-embed/<board> are users' too (userContent). So are those at the older /app/embed/<board>, which redirects there.",
+          "note": "Embedded boards at miro.com/app/live-embed/<board> are users' too (userContent).",
           "url": "https://developers.miro.com/docs/miro-live-embed-introduction.md"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "So are those at the older miro.com/app/embed/<board>: one on Miro's blog redirects (307) to the same board under /app/live-embed/.",
+          "url": "https://miro.com/blog/how-expert-facilitators-run-great-online-meetings/"
         },
         {
           "date": "2027-01-02",
@@ -1631,6 +1647,7 @@
       ],
       "own": [
         "academy.miro.com",
+        "api.miro.com",
         "community.miro.com",
         "developers.miro.com",
         "help.miro.com",
@@ -1654,6 +1671,11 @@
           "date": "2027-01-02",
           "note": "Own hosts: academy, community, help, status and trust, linked from Miro's own pages; www.miro.com redirects (301) to miro.com.",
           "url": "https://miro.com/"
+        },
+        {
+          "date": "2027-01-02",
+          "note": "Own host: api.miro.com, Miro's REST API and its token endpoint.",
+          "url": "https://developers.miro.com/reference/exchange-authorization-code-with-access-token"
         }
       ]
     }
