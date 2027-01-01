@@ -204,6 +204,9 @@ func TestRepositoryOwnedUserContent(t *testing.T) {
 		"https://sentry.io/organizations/new/":                        true,
 		"https://sentry.io/welcome/":                                  true,
 		"https://example-org.sentry.io/projects/x/":                   false,
+		"https://miro.com/app/board/uXjVexample=/":                    false,
+		"https://miro.com/app/live-embed/uXjVexample=/":               false,
+		"https://miro.com/app/dashboard/":                             true,
 	} {
 		C := Judge(registry.Entry{Name: "com.example/x", Status: "active", WebsiteURL: website},
 			registry.Remote{Type: "streamable-http", URL: "https://mcp.example.com/mcp"}, ov, nil, nil).Facts.C
@@ -239,6 +242,14 @@ func TestRepositoryOwnedPlatforms(t *testing.T) {
 		{"io.github.zoom/zoom-meetings", "https://mcp-sa.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 		{"io.github.zoom/zoom-meetings", "https://mcp-sg.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
 		{"io.github.zoom/zoom-meetings", "https://mcp-us.zoom.us/mcp/meeting/streamable", "https://zoom.us", "zoom"},
+		{"io.github.algolia/algolia-productivity", "https://mcp.algolia.com/mcp", "https://dashboard.algolia.com", "algolia"},
+		{"io.github.algolia/algolia-docsearch", "https://docsearch-mcp.algolia.com/mcp", "", "algolia"},
+		{"io.github.buildkite/buildkite-mcp-server", "https://mcp.buildkite.com/mcp", "https://mcp.buildkite.com", "buildkite"},
+		{"io.github.grafana/mcp-grafana", "https://mcp.grafana.com/mcp", "https://mcp.grafana.com/mcp", "grafana"},
+		{"io.github.mapbox/mcp-server", "https://mcp.mapbox.com/mcp", "https://mcp.mapbox.com", "mapbox"},
+		{"io.github.mapbox/mcp-devkit-server", "https://mcp-devkit.mapbox.com/mcp", "https://mcp-devkit.mapbox.com", "mapbox"},
+		{"io.github.mapbox/mcp-docs-server", "https://mcp-docs.mapbox.com/mcp", "", "mapbox"},
+		{"io.github.miroapp/mcp-server", "https://mcp.miro.com/", "https://mcp.miro.com/", "miro"},
 	} {
 		rd := &reading.Reading{Status: 200}
 		if c.issuer != "" {
@@ -293,6 +304,26 @@ func TestRepositoryCustomerIssuers(t *testing.T) {
 			registry.Remote{Type: "streamable-http", URL: "https://" + c.host + "/mcp"}, ov, oauth(c.issuer), nil)
 		if got.Facts.R.Result != Fail || got.Facts.O.Result != Fail || got.Tier == TierFirstParty {
 			t.Errorf("%s with %s: R %+v, O %+v, tier %s", c.host, c.issuer, got.Facts.R, got.Facts.O, got.Tier)
+		}
+	}
+}
+
+// Mapbox is a commonWord: a name one letter away is not an imitation, and a server that others
+// name after it is still a claim.
+func TestRepositoryMapboxBrand(t *testing.T) {
+	ov := loadOverlay(t)
+	for _, c := range []struct {
+		name, url string
+		l, c      string
+	}{
+		{"io.github.opslane/macbox-chat", "https://api.macbox.ai/mcp", Pass, Pass},
+		{"io.github.pipeworx-io/mapbox", "https://gateway.pipeworx.io/mapbox/mcp", Pass, Fail},
+		{"com.mapbox-login/x", "https://mapbox-login.com/mcp", Fail, Pass},
+	} {
+		f := Judge(registry.Entry{Name: c.name, Status: "active"},
+			registry.Remote{Type: "streamable-http", URL: c.url}, ov, nil, nil).Facts
+		if f.L.Result != c.l || f.C.Result != c.c {
+			t.Errorf("%s: L %+v, C %+v; want L %s, C %s", c.url, f.L, f.C, c.l, c.c)
 		}
 	}
 }
